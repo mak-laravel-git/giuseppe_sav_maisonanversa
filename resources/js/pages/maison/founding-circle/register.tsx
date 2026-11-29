@@ -73,7 +73,7 @@ export default function OfficialRegister({ places }: { places: Place[] }) {
                 noIndex
                 title={t('The Official Register')}
                 description={t(
-                    'One hundred places. One first chapter. Every member of the Founding Circle is inscribed in the order in which they found the house.',
+                    'Every member of the Founding Circle is inscribed in the official register of the House, under the number they chose. Once all one hundred places are taken, the first chapter closes for good.',
                 )}
             />
 
@@ -88,17 +88,17 @@ export default function OfficialRegister({ places }: { places: Place[] }) {
                     <span className="mx-auto mt-5 block h-px w-16 bg-gold" />
                     <p className="mx-auto mt-6 max-w-xl text-[15px] leading-[1.7] text-choc3">
                         {t(
-                            'One hundred places. One first chapter. Every member of the Founding Circle is inscribed in the order in which they found the house, and remains part of its history for as long as the house exists.',
+                            'Every member of the Founding Circle is inscribed in the official register of the House, under the number they chose. Once all one hundred places are taken, the first chapter closes for good.',
                         )}
                     </p>
 
                     <dl className="mx-auto mt-12 grid max-w-3xl grid-cols-3 gap-6">
                         <div>
                             <dt className="font-sans text-[9px] tracking-[0.18em] text-gold2 uppercase">
-                                {t('Inscribed')}
+                                {t('Taken')}
                             </dt>
                             <dd className="mt-2 font-serif text-4xl">
-                                {foundingRegister.inscribed_count}
+                                {foundingRegister.taken_count}
                             </dd>
                         </div>
                         <div>

@@ -1,8 +1,8 @@
+import { usePage } from '@inertiajs/react';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { PlaceholderImage } from '@/components/maison/placeholder-image';
 import { useShellActions } from '@/components/maison/shell/shell-actions';
 import { MaisonButton } from '@/components/maison/ui/maison-button';
-import type { Edition } from '@/types/edition';
 
 export type HomeHeroButton = {
     label: string;
@@ -24,15 +24,10 @@ export type HomeHeroContent = {
 /**
  * The full-bleed arrival: mansion atmosphere, the wordmark, three doorways and
  * the stock counter in the corner. Copy and buttons come from the homepage
- * hero record; the number itself stays the live founding-edition inventory.
+ * hero record; the number itself stays the live count of places remaining.
  */
-export function HomeHero({
-    edition,
-    hero,
-}: {
-    edition: Edition;
-    hero: HomeHeroContent;
-}) {
+export function HomeHero({ hero }: { hero: HomeHeroContent }) {
+    const { foundingRegister } = usePage().props;
     const { openNewsletter } = useShellActions();
 
     return (
@@ -137,7 +132,10 @@ export function HomeHero({
             {hero.showCounter ? (
                 <div className="absolute right-8 bottom-16 z-2 hidden text-right max-[480px]:hidden sm:block md:right-20 md:bottom-20">
                     <div className="font-serif text-[72px] leading-none font-light text-gold lining-nums">
-                        {String(edition.available).padStart(2, '0')}
+                        {String(foundingRegister.remaining_count).padStart(
+                            2,
+                            '0',
+                        )}
                     </div>
                     <div className="my-2 ml-auto h-px w-8 bg-gold/30" />
                     <div className="font-sans text-[8px] font-light tracking-[0.3em] text-sand uppercase">

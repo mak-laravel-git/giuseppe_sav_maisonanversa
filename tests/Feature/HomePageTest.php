@@ -21,21 +21,22 @@ test('available stock is the unsold sellable pieces', function () {
     );
 });
 
-test('the home page wires the progress bar to the edition figures', function () {
+test('the home page wires the progress bar to the live places taken', function () {
     $source = file_get_contents(resource_path('js/components/maison/home/home-preorder.tsx'));
 
     expect($source)
-        ->toContain('edition.reserved')
-        ->toContain('edition.total')
+        ->toContain('taken_count: taken, places_total: total')
+        ->toContain('{shown} / {total}')
         ->toContain('IntersectionObserver')
-        ->toContain('role="progressbar"');
+        ->toContain('role="progressbar"')
+        ->not->toContain('Manually updated');
 });
 
-test('the hero stock counter reads available, not a hardcoded remainder', function () {
+test('the hero stock counter reads the live places remaining, not a hardcoded remainder', function () {
     $source = file_get_contents(resource_path('js/components/maison/home/home-hero.tsx'));
 
     expect($source)
-        ->toContain('edition.available')
+        ->toContain('foundingRegister.remaining_count')
         ->not->toContain('>27<')
         ->not->toContain("'27'");
 });

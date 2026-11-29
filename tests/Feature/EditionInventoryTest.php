@@ -16,6 +16,8 @@ use App\Services\Edition\LimitedEditionLedger;
 use App\Services\Edition\SimpleStock;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 test('number 001 is archived and never allocated', function () {
     $product = Product::founding();
@@ -141,6 +143,19 @@ test('simple stock decrements and sells out independently of numbered editions',
         ->and(app(EditionInventory::class)->snapshot($product->fresh())['soldOut'])->toBeTrue();
 
     expect(fn () => $stock->reserve($product->fresh()))->toThrow(EditionSoldOutException::class);
+});
+
+test('the edition cache is cleared again once the surrounding transaction commits', function () {
+    $product = Product::founding();
+    $inventory = app(EditionInventory::class);
+
+    DB::transaction(function () use ($inventory, $product): void {
+        $inventory->bust($product);
+        // Stands in for another request caching the not yet committed state.
+        Cache::put($inventory->cacheKey($product), ['available' => 99], 60);
+    });
+
+    expect(Cache::has($inventory->cacheKey($product)))->toBeFalse();
 });
 
 test('paid fulfillment assigns an edition number', function () {

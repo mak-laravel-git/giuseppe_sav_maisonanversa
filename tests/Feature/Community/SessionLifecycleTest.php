@@ -313,9 +313,9 @@ test('the session page shares the register counters the nav reads, also after a 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('maison/sessions/show')
-            ->has('foundingRegister.inscribed_count')
+            ->has('foundingRegister.taken_count')
             ->reloadOnly('notifications', fn (Assert $reload) => $reload
-                ->has('foundingRegister.inscribed_count')
+                ->has('foundingRegister.taken_count')
             )
         );
 });

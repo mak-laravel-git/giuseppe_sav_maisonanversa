@@ -1,4 +1,6 @@
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
+import { FOUNDING_PRODUCT_SLUG } from '@/lib/maison-navigation';
 import type { Locale } from '@/types/locale';
 import doorHouseArt from './art/door-house.html?raw';
 import wordmarkArt from './art/wordmark.html?raw';
@@ -47,6 +49,11 @@ export function OpeningScene({
     const art = useRef<HTMLDivElement>(null);
 
     const register = useOpeningRegister();
+    const { foundingRegister } = usePage().props;
+
+    // The founding edition quotes the site's one live count; another product, its own.
+    const isFoundingOpening =
+        register?.product.productSlug === FOUNDING_PRODUCT_SLUG;
 
     /*
      * A window that is hovered or focused, in the house or through its name in the
@@ -122,7 +129,9 @@ export function OpeningScene({
                             <p className="op-limit op-in op-t2">
                                 {fillCopy(copy.limit, {
                                     total: register.total,
-                                    n: register.available,
+                                    n: isFoundingOpening
+                                        ? foundingRegister.remaining_count
+                                        : register.available,
                                 })}
                             </p>
                         </>

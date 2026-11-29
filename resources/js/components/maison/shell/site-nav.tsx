@@ -23,7 +23,7 @@ import { cn } from '@/lib/utils';
 export function SiteNav() {
     const { url } = usePage();
     const { foundingRegister, auth } = usePage().props;
-    const inscribedCount = foundingRegister?.inscribed_count ?? 0;
+    const takenCount = foundingRegister?.taken_count ?? 0;
     const placesTotal = foundingRegister?.places_total ?? 100;
     const latestEntry = foundingRegister?.latest_entry;
     const isAuthenticated = auth?.user != null;
@@ -148,7 +148,7 @@ export function SiteNav() {
                                     >
                                         <span>{t('The register')}</span>
                                         <span className="text-gold">
-                                            {inscribedCount}/{placesTotal}
+                                            {takenCount}/{placesTotal}
                                         </span>
                                     </a>
                                     {latestEntry && (

@@ -39,7 +39,7 @@ export default function Home({
     return (
         <>
             <MaisonSeoHead />
-            <HomeHero edition={edition} hero={hero} />
+            <HomeHero hero={hero} />
             <HomeMarquee />
             <HomeIntro />
             <HomeStory />

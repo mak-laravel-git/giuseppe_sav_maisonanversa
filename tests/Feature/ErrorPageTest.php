@@ -23,7 +23,7 @@ test('unprefixed unknown paths still share the public shell props', function () 
         ->assertNotFound()
         ->assertInertia(fn ($page) => $page
             ->component('errors/404')
-            ->has('foundingRegister.inscribed_count')
+            ->has('foundingRegister.taken_count')
             ->has('foundingRegister.places_total')
             ->has('site')
             ->has('locale')
@@ -36,7 +36,7 @@ test('a missing route model renders the 404 with the public shell props', functi
         ->assertNotFound()
         ->assertInertia(fn ($page) => $page
             ->component('errors/404')
-            ->has('foundingRegister.inscribed_count')
+            ->has('foundingRegister.taken_count')
             ->has('foundingRegister.places_total')
             ->has('site')
             ->has('auth.user')

@@ -33,6 +33,10 @@ export function ProductDetail({
     const { priceLabel, deliveryLabel } = useCheckoutDisplay(checkout);
     const isSoldOut = edition.soldOut || product.status === 'archived';
     const isComingSoon = product.status === 'coming_soon';
+    // The founding racket quotes the same count as the register and the homepage.
+    const numbersAvailable = isFoundingProduct
+        ? foundingRegister.remaining_count
+        : edition.available;
     const canReserve = !isSoldOut && !isComingSoon;
     const specs = productSectionItems(product.sections, 'specs');
     const guarantees = productSectionItems(product.sections, 'guarantees');
@@ -64,7 +68,7 @@ export function ProductDetail({
                                 className="size-1.5 shrink-0 rounded-full bg-gold"
                             />
                             <p className="font-sans text-[9px] tracking-[0.2em] text-stone uppercase">
-                                {edition.available} {t('Numbers still')}{' '}
+                                {numbersAvailable} {t('Numbers still')}{' '}
                                 {t('available')}
                                 {deliveryLabel ? <> · {deliveryLabel}</> : null}
                             </p>

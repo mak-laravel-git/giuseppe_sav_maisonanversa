@@ -8,6 +8,7 @@ use App\Models\EditionPiece;
 use App\Models\Product;
 use App\Support\OpeningRegisterPresenter;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 
 class EditionInventory
 {
@@ -86,6 +87,10 @@ class EditionInventory
         return $snapshot;
     }
 
+    /**
+     * Clears now, and again once any open transaction commits, so a request that
+     * reads in between cannot leave the old state cached.
+     */
     public function bust(?Product $product = null): void
     {
         $product ??= Product::founding();
@@ -94,14 +99,21 @@ class EditionInventory
             return;
         }
 
-        Cache::forget($this->cacheKey($product));
-        // The opening's number tiles show the same state, so they refresh with it.
-        Cache::forget(OpeningRegisterPresenter::cacheKey($product));
+        $this->forget($product);
+
+        DB::afterCommit(fn () => $this->forget($product));
     }
 
     public function cacheKey(Product $product): string
     {
         return 'maison.edition.snapshot.'.$product->id;
+    }
+
+    private function forget(Product $product): void
+    {
+        Cache::forget($this->cacheKey($product));
+        // The opening's number tiles show the same state, so they refresh with it.
+        Cache::forget(OpeningRegisterPresenter::cacheKey($product));
     }
 
     /**

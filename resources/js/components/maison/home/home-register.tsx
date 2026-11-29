@@ -8,7 +8,7 @@ export function HomeRegister() {
     const { locale } = useLocale();
     const { foundingRegister } = usePage().props;
     const total = foundingRegister.places_total || 100;
-    const inscribed = foundingRegister.inscribed_count;
+    const taken = foundingRegister.taken_count;
 
     return (
         <section className="bg-choc px-6 py-20 text-cream md:px-16 md:py-24">
@@ -23,7 +23,7 @@ export function HomeRegister() {
                     <GoldRule className="my-6 bg-sand/50" />
                     <p className="max-w-md text-[15px] leading-[1.75] text-sand">
                         {t(
-                            'Every member of the Founding Circle is inscribed in the official register of the House, in the order they joined. Once all one hundred places are taken, the first chapter closes for good.',
+                            'Every member of the Founding Circle is inscribed in the official register of the House, under the number they chose. Once all one hundred places are taken, the first chapter closes for good.',
                         )}
                     </p>
                     <Link
@@ -38,14 +38,14 @@ export function HomeRegister() {
                     <div className="w-full max-w-md md:text-right">
                         <p className="font-serif leading-none">
                             <span className="text-[clamp(56px,8vw,84px)] text-cream">
-                                {inscribed}
+                                {taken}
                             </span>
                             <span className="ml-2 text-[clamp(22px,3vw,32px)] text-sand">
                                 / {total}
                             </span>
                         </p>
                         <p className="mt-3 font-sans text-[10px] tracking-[0.22em] text-sand uppercase">
-                            {t('Places inscribed')}
+                            {t('Places taken')}
                         </p>
                     </div>
 
@@ -57,7 +57,7 @@ export function HomeRegister() {
                             <span
                                 key={index}
                                 className={
-                                    index < inscribed
+                                    index < taken
                                         ? 'size-3.5 bg-cream sm:size-4'
                                         : 'size-3.5 border border-sand/45 sm:size-4'
                                 }

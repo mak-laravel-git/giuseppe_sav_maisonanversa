@@ -8,10 +8,13 @@ use App\Models\EditionPiece;
 use App\Models\FoundingCircleRegisterEntry;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\FoundingCircle\FoundingCirclePlaces;
 use Illuminate\Support\Collection;
 
 class FoundingCircleRegisterPresenter
 {
+    public function __construct(private FoundingCirclePlaces $foundingPlaces) {}
+
     /**
      * @return list<array{
      *     number: string,
@@ -27,8 +30,9 @@ class FoundingCircleRegisterPresenter
     public function ledger(?User $viewer = null): array
     {
         $product = Product::founding();
-        $total = (int) ($product?->edition_total ?? 100);
-        $archived = $product?->archiveEditionNumberList() ?? [];
+        $total = $this->foundingPlaces->total($product);
+        $archived = $this->foundingPlaces->archivedNumbers($product);
+        $taken = $this->foundingPlaces->takenNumbers($product);
 
         /** @var Collection<int, FoundingCircleRegisterEntry> $entries */
         $entries = FoundingCircleRegisterEntry::query()
@@ -46,9 +50,10 @@ class FoundingCircleRegisterPresenter
             $places[] = $this->place(
                 $sequence,
                 $entry,
-                in_array($sequence, $archived, true),
+                $archived->contains($sequence),
                 $viewer,
                 $returning->contains($sequence),
+                $taken->contains($sequence),
             );
         }
 
@@ -191,6 +196,7 @@ class FoundingCircleRegisterPresenter
         bool $archived,
         ?User $viewer,
         bool $returning = false,
+        bool $taken = false,
     ): array {
         $number = str_pad((string) $sequence, 3, '0', STR_PAD_LEFT);
 
@@ -199,6 +205,20 @@ class FoundingCircleRegisterPresenter
                 'number' => $number,
                 'sequence' => $sequence,
                 'state' => 'returning',
+                'label_key' => 'Reserved',
+                'name' => null,
+                'year' => null,
+                'italic' => true,
+                'you' => false,
+            ];
+        }
+
+        // A sold racket without its own register row still takes its number.
+        if ($entry === null && $taken && ! $archived) {
+            return [
+                'number' => $number,
+                'sequence' => $sequence,
+                'state' => 'reserved',
                 'label_key' => 'Reserved',
                 'name' => null,
                 'year' => null,

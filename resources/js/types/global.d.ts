@@ -63,7 +63,7 @@ declare module '@inertiajs/core' {
             checkout: CheckoutShared;
             registration: RegistrationShared;
             foundingRegister: {
-                inscribed_count: number;
+                taken_count: number;
                 remaining_count: number;
                 places_total: number;
                 latest_entry: { number: string; label: string } | null;

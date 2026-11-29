@@ -14,7 +14,6 @@ use App\Services\FoundingCircle\FoundingCircleRegisterSnapshot;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -47,7 +46,7 @@ test('the public register always has one hundred places and hides a private name
             ->where('places.7.you', false)
             ->where('places.0.label_key', 'Maison Archive')
             ->where('places.1.label_key', 'Available')
-            ->where('foundingRegister.inscribed_count', 1)
+            ->where('foundingRegister.taken_count', 2)
             ->where('foundingRegister.places_total', 100)
         );
 });
@@ -205,17 +204,15 @@ test('admin hide forces a private label and a duplicate or archived number is re
     expect($other->fresh()->hasRole(RoleEnum::FOUNDING_CIRCLE->value))->toBeFalse();
 });
 
-test('the shared snapshot cache refreshes after an inscription', function () {
-    Cache::flush();
-
+test('the shared counters show a new inscription at once', function () {
     $snapshot = app(FoundingCircleRegisterSnapshot::class);
 
-    expect($snapshot->share()['inscribed_count'])->toBe(0);
+    expect($snapshot->share()['taken_count'])->toBe(1);
 
     $member = User::factory()->create();
     app(FoundingCircleRegistrar::class)->assign($member, 15);
 
-    expect($snapshot->share()['inscribed_count'])->toBe(1)
+    expect($snapshot->share()['taken_count'])->toBe(2)
         ->and($snapshot->share()['latest_entry']['number'])->toBe('015');
 });
 
@@ -225,7 +222,7 @@ test('homepage shares register counters and the public page is noindex', functio
         ->assertInertia(fn (Assert $page) => $page
             ->component('maison/home')
             ->where('foundingRegister.places_total', 100)
-            ->has('foundingRegister.inscribed_count')
+            ->has('foundingRegister.taken_count')
             ->has('foundingRegister.remaining_count')
         );
 
@@ -234,7 +231,7 @@ test('homepage shares register counters and the public page is noindex', functio
         ->toContain('font-sans text-[10px] tracking-[0.16em] text-stone uppercase')
         ->and(file_get_contents(resource_path('js/pages/maison/home.tsx')))->toContain('HomeRegister')
         ->and(file_get_contents(resource_path('js/lib/maison-navigation.ts')))->toContain('/founding-circle/register')
-        ->and(file_get_contents(resource_path('js/components/maison/shell/site-nav.tsx')))->toContain('foundingRegister?.inscribed_count');
+        ->and(file_get_contents(resource_path('js/components/maison/shell/site-nav.tsx')))->toContain('foundingRegister?.taken_count');
 });
 
 test('a partial notifications reload still shares the register counters the nav reads', function () {
@@ -243,7 +240,7 @@ test('a partial notifications reload still shares the register counters the nav 
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->reloadOnly('notifications', fn (Assert $reload) => $reload
-                ->has('foundingRegister.inscribed_count')
+                ->has('foundingRegister.taken_count')
                 ->has('foundingRegister.places_total')
             )
         );

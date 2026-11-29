@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShellActions } from '@/components/maison/shell/shell-actions';
@@ -20,9 +21,9 @@ const DEFAULT_INCLUDES = [
 
 /**
  * The pre-order band. The bar and the count animate once when the section
- * scrolls into view, reading from the same `edition` prop the hero counter
- * uses — so they cannot drift apart the way the prototype's hardcoded 73 and
- * 27 already had.
+ * scrolls into view, reading the same live places taken as the register and the
+ * hero counter — so they cannot drift apart the way the prototype's hardcoded 73
+ * and 27 already had.
  */
 export function HomePreorder({
     edition,
@@ -34,13 +35,20 @@ export function HomePreorder({
     const items = includes && includes.length > 0 ? includes : DEFAULT_INCLUDES;
 
     const { t } = useTranslation();
+    const { foundingRegister } = usePage().props;
+    const { taken_count: taken, places_total: total } = foundingRegister;
     const { openPurchase, openCertificate, openNewsletter } = useShellActions();
     const { priceLabel, deliveryLabel } = useCheckoutDisplay();
     const purchasesPaused = usePurchasesPaused();
     const section = useRef<HTMLDivElement>(null);
-    const [shown, setShown] = useState(0);
-    const [fill, setFill] = useState(0);
+    const [revealed, setRevealed] = useState(false);
+    const [progress, setProgress] = useState(0);
     const started = useRef(false);
+    // Derived on every render, so a count that changes after the animation shows.
+    const shown = Math.round(taken * progress);
+    const fill = revealed
+        ? Math.min(100, Math.round((taken / total) * 100))
+        : 0;
 
     useEffect(() => {
         const node = section.current;
@@ -59,22 +67,17 @@ export function HomePreorder({
                 }
 
                 started.current = true;
-                setFill(
-                    Math.min(
-                        100,
-                        Math.round((edition.reserved / edition.total) * 100),
-                    ),
-                );
+                setRevealed(true);
 
                 const start = performance.now();
                 const duration = 1400;
 
                 const step = (time: number) => {
-                    const progress = Math.min(1, (time - start) / duration);
+                    const elapsed = Math.min(1, (time - start) / duration);
 
-                    setShown(Math.round(edition.reserved * progress));
+                    setProgress(elapsed);
 
-                    if (progress < 1) {
+                    if (elapsed < 1) {
                         requestAnimationFrame(step);
                     }
                 };
@@ -87,7 +90,7 @@ export function HomePreorder({
         observer.observe(node);
 
         return () => observer.disconnect();
-    }, [edition.reserved, edition.total]);
+    }, []);
 
     return (
         <div
@@ -116,15 +119,15 @@ export function HomePreorder({
                                     {t('Founding Edition Progress')}
                                 </span>
                                 <span className="font-serif text-[22px] text-gold lining-nums">
-                                    {shown} / {edition.total}
+                                    {shown} / {total}
                                 </span>
                             </div>
                             <div
                                 className="h-0.75 bg-gold/15"
                                 role="progressbar"
-                                aria-valuenow={edition.reserved}
+                                aria-valuenow={taken}
                                 aria-valuemin={0}
-                                aria-valuemax={edition.total}
+                                aria-valuemax={total}
                                 aria-label={t('Founding Edition Progress')}
                             >
                                 <div
@@ -132,11 +135,6 @@ export function HomePreorder({
                                     style={{ width: `${fill}%` }}
                                 />
                             </div>
-                            <p className="font-sans text-[9px] tracking-[0.16em] text-stone/80 uppercase">
-                                {t(
-                                    'Manually updated · live progress active at launch',
-                                )}
-                            </p>
                         </div>
 
                         {deliveryLabel ? (
