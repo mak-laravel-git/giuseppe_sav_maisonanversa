@@ -14,8 +14,9 @@ use Illuminate\Support\Facades\DB;
  * Only the English and French translation rows listed in the data file are written;
  * the Dutch source, every other column and every other page stay untouched. The
  * rows carry the current source hash, so DeepL does not translate them again.
+ * Later client lists are passed with --file.
  */
-#[Signature('story:apply-copy-fixes {--file= : JSON file with the lines to replace} {--dry-run : Show what would change without writing} {--diff : Print the current text next to the new text for every line that changes}')]
+#[Signature('story:apply-copy-fixes {--file= : JSON file with the lines to replace} {--dry-run : Show what would change without writing} {--diff : Print the current text next to the new text for every line that differs} {--skip-changed : Leave a line untouched when it no longer holds the text the list expects}')]
 #[Description('Replace the listed Our Story EN/FR lines with the client-approved wording')]
 class ApplyStoryCopyFixes extends Command
 {
@@ -44,6 +45,7 @@ class ApplyStoryCopyFixes extends Command
 
         $rows = [];
         $writes = [];
+        $skipped = 0;
 
         foreach ($fixes as $locale => $columns) {
             foreach ($columns as $column => $fix) {
@@ -60,28 +62,40 @@ class ApplyStoryCopyFixes extends Command
                     ->where('column', $column)
                     ->value('value');
 
+                $differsFromList = $current !== null
+                    && $current !== $fix['to']
+                    && ! $this->same((string) $current, $fix['from']);
+                $isSkipped = $differsFromList && $this->option('skip-changed');
+
                 $status = match (true) {
                     $current === $fix['to'] => 'already approved',
                     $current === null => 'update (no row yet: the page shows the source text)',
-                    $this->same((string) $current, $fix['from']) => 'update',
-                    default => 'update (differs from the list)',
+                    $isSkipped => 'skipped (differs from the list)',
+                    $differsFromList => 'update (differs from the list)',
+                    default => 'update',
                 };
 
                 if ($this->option('diff') && $current !== $fix['to']) {
-                    $this->line("<fg=yellow>{$locale} · {$column}</>");
+                    $this->line("<fg=yellow>{$locale} · {$column}</>".($isSkipped ? ' (skipped)' : ''));
                     $this->line('  now: '.($current ?? '(no row)'));
                     $this->line('  new: '.$fix['to']);
                 }
 
                 $rows[] = [$locale, $column, $status];
 
-                if ($current !== $fix['to']) {
+                if ($isSkipped) {
+                    $skipped++;
+                } elseif ($current !== $fix['to']) {
                     $writes[] = [$locale, $column, $fix['to']];
                 }
             }
         }
 
         $this->table(['Locale', 'Column', 'Status'], $rows);
+
+        if ($skipped > 0) {
+            $this->warn("Skipped {$skipped} of ".count($rows).' lines that differ from the list.');
+        }
 
         if ($this->option('dry-run')) {
             $this->info(count($writes).' of '.count($rows).' lines would change. Dry run: nothing was written.');
@@ -98,11 +112,11 @@ class ApplyStoryCopyFixes extends Command
                         'locale' => $locale,
                         'column' => $column,
                     ],
-                    [
+                    fn (bool $exists): array => [
                         'value' => $value,
                         'source_hash' => $page->translationSourceHash($column),
                         'updated_at' => now(),
-                        'created_at' => now(),
+                        ...($exists ? [] : ['created_at' => now()]),
                     ],
                 );
             }

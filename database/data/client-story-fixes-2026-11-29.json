@@ -1,0 +1,80 @@
+{
+    "en": {
+        "hero_eyebrow": {
+            "from": "Ons verhaal",
+            "to": "Our story"
+        },
+        "hero_body": {
+            "from": "Koffie. Stijl. De stad. En dan de baan.",
+            "to": "Coffee. Style. The city. And then the court."
+        },
+        "city_eyebrow": {
+            "from": "01 · De stad",
+            "to": "01 · The city"
+        },
+        "city_title": {
+            "from": "Antwerpen",
+            "to": "Antwerp"
+        },
+        "ritual_eyebrow": {
+            "from": "02 · Het ritueel",
+            "to": "02 · The ritual"
+        },
+        "ritual_step_1_body": {
+            "from": "Met zorg, ook op een gewone ochtend.",
+            "to": "With care, even on an ordinary morning."
+        },
+        "ritual_step_2_title": {
+            "from": "Koffie",
+            "to": "Coffee"
+        },
+        "ritual_step_3_title": {
+            "from": "De stad",
+            "to": "The city"
+        },
+        "ritual_step_4_title": {
+            "from": "De baan",
+            "to": "The court"
+        },
+        "ritual_step_4_body": {
+            "from": "Sportkleren aan. En spelen.",
+            "to": "Sportswear on. And play."
+        },
+        "origins_title": {
+            "from": "Koffie. Mode. Geschiedenis. Sport.",
+            "to": "Coffee. Fashion. History. Sport."
+        },
+        "name_eyebrow": {
+            "from": "04 · De naam",
+            "to": "04 · The name"
+        },
+        "make_eyebrow": {
+            "from": "05 · Wat we maken",
+            "to": "05 · What we make"
+        },
+        "make_button_label": {
+            "from": "Ontdek Heritage Nº 001",
+            "to": "Discover Heritage Nº 001"
+        },
+        "make_caption_one": {
+            "from": "Het certificaat",
+            "to": "The certificate"
+        },
+        "make_caption_two": {
+            "from": "Het paspoort",
+            "to": "The passport"
+        },
+        "make_caption_three": {
+            "from": "De brief",
+            "to": "The letter"
+        },
+        "founder_eyebrow": {
+            "from": "06 · De oprichter",
+            "to": "06 · The founder"
+        },
+        "founder_role": {
+            "from": "Oprichter, Maison Anversa",
+            "to": "Founder, Maison Anversa"
+        }
+    }
+}
