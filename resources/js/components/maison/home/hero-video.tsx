@@ -125,12 +125,14 @@ function HeroVideoPlayer({ source }: { source: HeroVideoSet }) {
         let timeout: number | undefined;
 
         const start = () => {
-            // A background tab may hold playback back; try again once visible.
+            window.clearTimeout(timeout);
+
+            // A background tab may hold playback back, so the timeout does not
+            // run there; try again once visible.
             if (!video || startedRef.current || document.hidden) {
                 return;
             }
 
-            window.clearTimeout(timeout);
             timeout = window.setTimeout(() => {
                 if (!startedRef.current) {
                     giveUp();

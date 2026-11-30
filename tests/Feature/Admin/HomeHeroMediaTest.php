@@ -90,6 +90,14 @@ test('an unplayable or oversized upload is rejected', function (string $slot, Cl
     'poster over 8 MB' => ['desktop_poster', fn () => UploadedFile::fake()->image('poster.jpg')->size(8193)],
 ]);
 
+test('a wrong video is explained without technical type names', function (string $slot, string $message) {
+    uploadHeroMedia($slot, UploadedFile::fake()->image('hero.jpg'))
+        ->assertSessionHasErrors(['file' => $message]);
+})->with([
+    'mp4' => ['desktop_mp4', 'Deze video is geen H.264-MP4. Exporteer hem als MP4 (H.264) en upload hem opnieuw.'],
+    'webm' => ['mobile_webm', 'Dit is geen WebM-video.'],
+]);
+
 test('an unknown slot does not exist', function () {
     uploadHeroMedia('tablet_mp4', heroMp4())->assertNotFound();
 });

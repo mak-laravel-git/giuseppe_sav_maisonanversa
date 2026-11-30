@@ -59,7 +59,7 @@ enum ClubImportError: string
             self::InstagramInvalid => __('This is not a valid Instagram name.', $parameters),
             self::CourtsInvalid => __('Number of courts must be a whole number from 0 to 200.', $parameters),
             self::TooLong => __('The :column value is longer than :max characters.', $parameters),
-            self::Formula => __('The :column cell contains a formula.', $parameters),
+            self::Formula => __('The :column cell holds a formula or a spreadsheet error. Type the value itself.', $parameters),
             self::IdInvalid => __('The id must be a number from an export.', $parameters),
             self::UnknownId => __('No club has this id.', $parameters),
             self::IdMismatch => __('This id belongs to a club with a different name and city.', $parameters),

@@ -409,6 +409,80 @@ test('an Excel workbook is read from its first sheet', function () {
         ->toBe(['postal_code' => '9000', 'number_of_courts' => 4, 'phone' => '+32470123456']);
 });
 
+/**
+ * @param  Closure(Spreadsheet): void  $fill
+ */
+function uploadClubWorkbook(Closure $fill, bool $storeResults = true): DataImport
+{
+    $workbook = new Spreadsheet;
+    $workbook->getActiveSheet()->fromArray([['name', 'sport', 'city', 'notes']]);
+    $fill($workbook);
+    $path = tempnam(sys_get_temp_dir(), 'clubs');
+    (new Xlsx($workbook))->save($path);
+
+    if (! $storeResults) {
+        // Some programs save the formula and leave its result out.
+        $zip = new ZipArchive;
+        $zip->open($path);
+        $sheet = (string) $zip->getFromName('xl/worksheets/sheet1.xml');
+        $zip->addFromString('xl/worksheets/sheet1.xml', (string) preg_replace('#(</f>)<v>[^<]*</v>#', '$1', $sheet));
+        $zip->close();
+    }
+
+    uploadClubFile((string) file_get_contents($path), 'clubs.xlsx')->assertSessionHasNoErrors();
+    unlink($path);
+
+    return DataImport::query()->latest('id')->firstOrFail();
+}
+
+test('a formula the file holds no result for is not guessed', function () {
+    $import = uploadClubWorkbook(function (Spreadsheet $workbook): void {
+        $workbook->getActiveSheet()->fromArray(['=_xlfn.XLOOKUP("a",E1:E2,E1:E2)', 'padel', 'Gent'], null, 'A2');
+    }, storeResults: false);
+
+    expect(clubRowErrors($import))->toBe(['formula'])
+        ->and(Club::query()->count())->toBe(0);
+});
+
+test('a failed formula or an error value is not imported as text', function (string $cell) {
+    $import = uploadClubWorkbook(function (Spreadsheet $workbook) use ($cell): void {
+        $workbook->getActiveSheet()->fromArray(['Padel', 'padel', 'Gent', $cell], null, 'A2');
+    });
+
+    expect(clubRowErrors($import))->toBe(['formula']);
+})->with([
+    'division by zero' => '=1/0',
+    'broken reference' => '=#REF!',
+    'error typed as value' => '#N/A',
+]);
+
+test('a spreadsheet error in a CSV file is not imported as text', function () {
+    $import = previewClubs([clubLine(['city' => '#REF!'])]);
+
+    expect(clubRowErrors($import))->toBe(['formula']);
+});
+
+test('a text cell that starts with an equals sign is kept', function () {
+    $import = uploadClubWorkbook(function (Spreadsheet $workbook): void {
+        $workbook->getActiveSheet()->fromArray(['Padel', 'padel', 'Gent'], null, 'A2');
+        $workbook->getActiveSheet()->setCellValueExplicit('D2', '= bring own rackets', DataType::TYPE_STRING);
+    });
+
+    confirmClubImport($import);
+
+    expect(Club::query()->sole()->notes)->toBe('= bring own rackets');
+});
+
+test('other common spellings of a column name are read', function () {
+    uploadClubFile("name;sports;city;Postcode;E-mail\nPadel Noord;padel;Gent;9000;info@noord.be\n")
+        ->assertSessionHasNoErrors();
+    $import = confirmClubImport(DataImport::query()->sole());
+
+    expect($import->meta['ignored_columns'])->toBe([])
+        ->and(Club::query()->sole()->only(['postal_code', 'email']))
+        ->toBe(['postal_code' => '9000', 'email' => 'info@noord.be']);
+});
+
 test('a row that cannot be imported says why', function (array $cells, string $error) {
     $import = previewClubs([clubLine($cells)]);
 

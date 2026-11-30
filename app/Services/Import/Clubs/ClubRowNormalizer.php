@@ -46,15 +46,18 @@ class ClubRowNormalizer
 
     private const BOTH_SPORTS = ['both', 'beide', 'lesdeux', 'allebei'];
 
+    private const INSTAGRAM_PAGES = ['p', 'reel', 'reels', 'tv', 'stories', 'explore'];
+
     /**
      * @param  array<string, string>  $cells  Keyed by sheet column.
+     * @param  list<string>  $broken  Columns holding a formula or a spreadsheet error instead of a value.
      * @return array{
      *     values: array<string, mixed>,
      *     errors: list<array{code: string, parameters: array<string, string|int>}>,
      *     warnings: list<string>
      * }
      */
-    public function normalize(array $cells, bool $fromCsv): array
+    public function normalize(array $cells, array $broken = []): array
     {
         $values = [];
         $errors = [];
@@ -65,7 +68,7 @@ class ClubRowNormalizer
                 continue;
             }
 
-            if ($fromCsv && str_starts_with($cell, '=')) {
+            if (in_array($column, $broken, true)) {
                 $errors[] = $this->error(ClubImportError::Formula, ['column' => $column]);
 
                 continue;
@@ -179,7 +182,9 @@ class ClubRowNormalizer
         $handle = (string) preg_replace('#^(https?://)?(www\.)?instagram\.com/#i', '', $text);
         $handle = ltrim(Str::before(Str::before($handle, '?'), '/'), '@');
 
+        // A link to a post or a story names no profile.
         return preg_match('/^[A-Za-z0-9._]{1,30}$/', $handle) === 1
+            && ! in_array(Str::lower($handle), self::INSTAGRAM_PAGES, true)
             ? [$handle, null]
             : [null, ClubImportError::InstagramInvalid];
     }

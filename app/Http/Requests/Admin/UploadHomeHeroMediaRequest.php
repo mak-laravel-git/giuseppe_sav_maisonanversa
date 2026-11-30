@@ -50,4 +50,26 @@ class UploadHomeHeroMediaRequest extends FormRequest
             'file' => ['bail', 'required', 'file', ...$file],
         ];
     }
+
+    /**
+     * A wrong video is explained by the format to export, not by MIME types.
+     *
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        /** @var HomeHeroMediaSlot $slot */
+        $slot = $this->route('slot');
+
+        $format = match (true) {
+            $slot->isMp4() => __('This video is not an H.264 MP4. Export it as MP4 (H.264) and upload it again.'),
+            $slot->isWebm() => __('This is not a WebM video.'),
+            default => null,
+        };
+
+        return $format === null ? [] : [
+            'file.extensions' => $format,
+            'file.mimetypes' => $format,
+        ];
+    }
 }

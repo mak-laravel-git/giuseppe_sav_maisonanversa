@@ -31,6 +31,32 @@ it('reports a file whose index sits behind the media data', function () {
     expect(inspectMp4Bytes(Mp4Fixture::bytes(fastStart: false))['fastStart'])->toBeFalse();
 });
 
+it('finds the codec when the handler follows the media information', function () {
+    $handler = Mp4Fixture::box('hdlr', pack('N', 0).pack('N', 0).'vide'.str_repeat("\0", 13));
+    $description = Mp4Fixture::box('stsd', pack('N', 0).pack('N', 1).Mp4Fixture::box('hvc1', str_repeat("\0", 78)));
+    $media = Mp4Fixture::box('minf', Mp4Fixture::box('stbl', $description));
+    $movie = Mp4Fixture::box('moov', Mp4Fixture::box('trak', Mp4Fixture::box('mdia', $media.$handler)));
+
+    expect(inspectMp4Bytes(Mp4Fixture::box('ftyp', 'isom').$movie)['videoCodecs'])->toBe(['hvc1']);
+});
+
+it('accepts a track that describes no codec next to the video', function () {
+    $handler = Mp4Fixture::box('hdlr', pack('N', 0).pack('N', 0).'text'.str_repeat("\0", 13));
+    $empty = Mp4Fixture::box('stsd', pack('N', 0).pack('N', 0));
+    $extra = Mp4Fixture::box('trak', Mp4Fixture::box('mdia', $handler.Mp4Fixture::box('minf', Mp4Fixture::box('stbl', $empty))));
+    $bytes = Mp4Fixture::bytes();
+    // Add the extra track inside the movie box and grow the box to match.
+    $start = strpos($bytes, 'moov') - 4;
+    $length = unpack('N', substr($bytes, $start, 4))[1];
+    $bytes = substr($bytes, 0, $start)
+        .pack('N', $length + strlen($extra))
+        .substr($bytes, $start + 4, $length - 4)
+        .$extra
+        .substr($bytes, $start + $length);
+
+    expect(inspectMp4Bytes($bytes)['videoCodecs'])->toBe(['avc1']);
+});
+
 it('follows a 64 bit box size', function () {
     $payload = 'frames';
     $large = pack('N', 1).'mdat'.pack('J', 16 + strlen($payload)).$payload;

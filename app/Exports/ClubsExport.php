@@ -9,16 +9,32 @@ use App\Support\SpreadsheetText;
 use Illuminate\Database\Eloquent\Builder;
 use Maatwebsite\Excel\Concerns\FromQuery;
 use Maatwebsite\Excel\Concerns\WithCustomCsvSettings;
+use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Events\AfterSheet;
 
 /**
  * Every club, in the columns the import reads. `visibility` is for information
  * only.
  */
-class ClubsExport extends ClubSheetExport implements FromQuery, WithCustomCsvSettings, WithHeadings, WithMapping
+class ClubsExport extends ClubSheetExport implements FromQuery, WithCustomCsvSettings, WithEvents, WithHeadings, WithMapping
 {
     public function __construct(private readonly bool $csv = false) {}
+
+    /**
+     * @return array<class-string, callable>
+     */
+    public function registerEvents(): array
+    {
+        return [
+            AfterSheet::class => function (AfterSheet $event): void {
+                if (! $this->csv) {
+                    $this->formatTextColumns($event->sheet->getDelegate(), $this->headings());
+                }
+            },
+        ];
+    }
 
     /**
      * @return Builder<Club>

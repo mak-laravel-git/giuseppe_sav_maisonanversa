@@ -4,11 +4,12 @@ use App\Services\Import\Clubs\ClubRowNormalizer;
 
 /**
  * @param  array<string, string>  $cells
+ * @param  list<string>  $broken
  * @return array{values: array<string, mixed>, errors: list<array<string, mixed>>, warnings: list<string>}
  */
-function normalizeClubCells(array $cells, bool $fromCsv = true): array
+function normalizeClubCells(array $cells, array $broken = []): array
 {
-    return (new ClubRowNormalizer)->normalize($cells, $fromCsv);
+    return (new ClubRowNormalizer)->normalize($cells, $broken);
 }
 
 it('reads the sport column', function (string $cell, array $sports) {
@@ -72,11 +73,20 @@ it('removes the protection the export puts before formula characters', function 
         ->toBe(['phone' => '+32 470 12 34 56', 'notes' => '=not a formula']);
 });
 
-it('reports a formula in a CSV file only', function () {
-    expect(normalizeClubCells(['notes' => '=HYPERLINK("x")'])['errors'])
-        ->toBe([['code' => 'formula', 'parameters' => ['column' => 'notes']]])
-        ->and(normalizeClubCells(['notes' => '= text from a workbook'], fromCsv: false)['errors'])->toBe([]);
+it('reports a column the reader could not use', function () {
+    $result = normalizeClubCells(['name' => 'Padel', 'notes' => '#REF!'], ['notes']);
+
+    expect($result['errors'])->toBe([['code' => 'formula', 'parameters' => ['column' => 'notes']]])
+        ->and($result['values'])->toBe(['name' => 'Padel']);
 });
+
+it('rejects a link to an Instagram post instead of a profile', function (string $cell) {
+    expect(array_column(normalizeClubCells(['instagram' => $cell])['errors'], 'code'))
+        ->toBe(['instagram_invalid']);
+})->with([
+    'https://www.instagram.com/p/Cx1abc/',
+    'instagram.com/reel/Cx1abc',
+]);
 
 it('rejects a value it cannot use', function (string $column, string $cell, string $code) {
     $result = normalizeClubCells([$column => $cell]);

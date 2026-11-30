@@ -53,7 +53,7 @@ class ValidateClubImportJob implements ShouldQueue
             return;
         }
 
-        $rows = $importer->analyze($sheet['rows'], $sheet['csv']);
+        $rows = $importer->analyze($sheet['rows'], $sheet['broken']);
 
         $stored = $manager->transition(
             $import,

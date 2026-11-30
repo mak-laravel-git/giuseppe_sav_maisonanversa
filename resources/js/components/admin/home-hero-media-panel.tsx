@@ -30,10 +30,11 @@ const KINDS: Record<
     SlotKind,
     { accept: string; maxSize: number; format: string }
 > = {
-    mp4: { accept: 'video/mp4,.mp4', maxSize: 30, format: 'MP4 (H.264)' },
-    webm: { accept: 'video/webm,.webm', maxSize: 30, format: 'WebM' },
+    // Extensions, because the drop zone prints this list as it is.
+    mp4: { accept: '.mp4', maxSize: 30, format: 'MP4 (H.264)' },
+    webm: { accept: '.webm', maxSize: 30, format: 'WebM' },
     poster: {
-        accept: 'image/png,image/jpeg,image/webp',
+        accept: '.jpg,.jpeg,.png,.webp',
         maxSize: 8,
         format: 'PNG, JPG or WEBP',
     },
@@ -106,7 +107,7 @@ export function HomeHeroMediaPanel({
                         <p className="text-xs text-muted-foreground">
                             {t(group.note)}
                         </p>
-                        <div className="grid gap-4 lg:grid-cols-3">
+                        <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
                             {group.slots.map((definition) => (
                                 <MediaSlot
                                     key={definition.slot}
@@ -248,6 +249,10 @@ function MediaSlot({
                 }
                 hint={t(kind.format)}
                 error={error}
+                classNames={{
+                    dropzone: 'px-3',
+                    dropzoneContent: 'w-full min-w-0 [&_p]:wrap-anywhere',
+                }}
             />
         </div>
     );

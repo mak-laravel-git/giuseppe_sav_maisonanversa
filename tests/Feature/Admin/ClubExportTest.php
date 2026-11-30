@@ -93,7 +93,8 @@ test('the Excel export holds every club as text, without merged ones', function 
     Club::factory()->create(['name' => 'Gone', 'status' => ClubStatus::Merged]);
 
     $sheet = IOFactory::load(downloadClubFile('admin.clubs.exports.download'))->getActiveSheet();
-    $rows = $sheet->toArray(null, false, false);
+    // The rows below the data are only formatted.
+    $rows = array_values(array_filter($sheet->toArray(null, false, false), fn (array $row): bool => $row[1] !== null));
 
     expect($rows[0])->toBe(['id', 'name', 'sport', 'street', 'postal_code', 'city', 'country', 'website', 'email', 'phone', 'instagram', 'number_of_courts', 'status', 'notes', 'visibility'])
         ->and(array_column(array_slice($rows, 1), 1))->toBe(['No City Club', 'Padel Liège', 'Twin', 'Twin'])
@@ -101,7 +102,10 @@ test('the Excel export holds every club as text, without merged ones', function 
         ->and($sheet->getCell('J3')->getValue())->toBe('+32 470 12 34 56')
         ->and($sheet->getCell('N3')->getDataType())->toBe(DataType::TYPE_STRING)
         ->and($rows[2][2])->toBe('both')
-        ->and($rows[2][14])->toBe('draft');
+        ->and($rows[2][14])->toBe('draft')
+        // Postal codes and phone numbers typed later stay text, also below the data.
+        ->and($sheet->getStyle('E500')->getNumberFormat()->getFormatCode())->toBe('@')
+        ->and($sheet->getStyle('J500')->getNumberFormat()->getFormatCode())->toBe('@');
 });
 
 test('the CSV export opens in Belgian Excel and runs no formulas', function () {

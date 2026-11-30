@@ -40,6 +40,7 @@ class ClubImporter
      * The preview: nothing is written to the clubs.
      *
      * @param  array<int, array<string, string>>  $rows  Cells keyed by line number.
+     * @param  array<int, list<string>>  $broken  Unusable columns keyed by line number.
      * @return list<array{
      *     line_number: int,
      *     action: DataImportRowAction,
@@ -50,14 +51,14 @@ class ClubImporter
      *     errors: list<array{code: string, parameters: array<string, string|int>}>
      * }>
      */
-    public function analyze(array $rows, bool $fromCsv): array
+    public function analyze(array $rows, array $broken = []): array
     {
         $matcher = $this->matcher();
         $seen = [];
         $analysis = [];
 
         foreach ($rows as $line => $cells) {
-            $analysis[] = $this->analyzeRow($line, $cells, $fromCsv, $matcher, $seen);
+            $analysis[] = $this->analyzeRow($line, $cells, $broken[$line] ?? [], $matcher, $seen);
         }
 
         return $analysis;
@@ -131,10 +132,11 @@ class ClubImporter
 
     /**
      * @param  array<string, string>  $cells
+     * @param  list<string>  $broken
      * @param  array<string, int>  $seen  Club keys of earlier lines => line number.
      * @return array<string, mixed>
      */
-    private function analyzeRow(int $line, array $cells, bool $fromCsv, ClubMatcher $matcher, array &$seen): array
+    private function analyzeRow(int $line, array $cells, array $broken, ClubMatcher $matcher, array &$seen): array
     {
         $text = fn (string $column): string => trim(SpreadsheetText::unescape($cells[$column] ?? ''));
         $id = $text('id');
@@ -161,7 +163,7 @@ class ClubImporter
             }
         }
 
-        ['values' => $values, 'errors' => $invalid, 'warnings' => $warnings] = $this->normalizer->normalize($cells, $fromCsv);
+        ['values' => $values, 'errors' => $invalid, 'warnings' => $warnings] = $this->normalizer->normalize($cells, $broken);
         $errors = [...$errors, ...$invalid];
 
         if ($errors === [] && $id === '') {

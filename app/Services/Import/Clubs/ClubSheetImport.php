@@ -13,8 +13,8 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Reader\IReadFilter;
 
 /**
- * How the first sheet of a club file is read. CSV cells stay text, so a phone
- * number keeps its "+" and a postal code its leading zero.
+ * How a CSV club file is read: its cells stay text, so a phone number keeps its
+ * "+" and a postal code its leading zero. The size guard also serves workbooks.
  */
 class ClubSheetImport implements IReadFilter, WithCustomCsvSettings, WithCustomValueBinder, WithHeadingRow, WithMultipleSheets, WithReadFilter
 {

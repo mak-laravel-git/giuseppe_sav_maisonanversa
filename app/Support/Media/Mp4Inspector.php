@@ -11,7 +11,8 @@ final class Mp4Inspector
 {
     private const CONTAINERS = ['moov', 'trak', 'mdia', 'minf', 'stbl'];
 
-    private const MAX_BOXES = 10_000;
+    /** Fragmented files carry a pair of boxes for every few seconds of video. */
+    private const MAX_BOXES = 100_000;
 
     private int $boxesRead = 0;
 
@@ -19,6 +20,8 @@ final class Mp4Inspector
     private array $videoCodecs = [];
 
     private ?string $handler = null;
+
+    private ?string $codec = null;
 
     /**
      * @param  resource  $handle
@@ -93,6 +96,7 @@ final class Mp4Inspector
 
             if ($box['type'] === 'trak') {
                 $this->handler = null;
+                $this->codec = null;
             }
 
             if (in_array($box['type'], self::CONTAINERS, true)) {
@@ -102,15 +106,15 @@ final class Mp4Inspector
             } elseif ($box['type'] === 'hdlr' && $parent === 'mdia') {
                 // version/flags (4) and pre_defined (4) come before the handler type.
                 $this->handler = $this->bytes($box['body'] + 8, 4, $box['end']);
-            } elseif ($box['type'] === 'stsd' && $this->handler === 'vide') {
+            } elseif ($box['type'] === 'stsd') {
                 // version/flags (4), entry count (4), entry size (4), then the codec name.
-                $codec = $this->bytes($box['body'] + 12, 4, $box['end']);
+                // A track without entries, such as a timed text track, has none.
+                $this->codec = $this->bytes($box['body'] + 12, 4, $box['end']);
+            }
 
-                if ($codec === null) {
-                    return false;
-                }
-
-                $this->videoCodecs[] = $codec;
+            // The handler and the codec may come in either order within a track.
+            if ($box['type'] === 'trak' && $this->handler === 'vide') {
+                $this->videoCodecs[] = $this->codec ?? 'none';
             }
 
             $offset = $box['end'];
