@@ -390,6 +390,7 @@ test('every foreign key to users is one the account reset accounts for', functio
         'community_session_scores.reviewed_by',
         'community_session_scores.submitted_by',
         'community_sessions.host_id',
+        'data_imports.user_id',
         'edition_pieces.reserved_by_user_id',
         'event_rsvps.user_id',
         'founding_circle_claims.reviewed_by_id',

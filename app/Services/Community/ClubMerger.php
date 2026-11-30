@@ -40,6 +40,21 @@ final class ClubMerger
     ];
 
     /**
+     * Admin-only details. Without a chosen source the survivor's value stays,
+     * and the duplicate fills it when the survivor has none, so a merge never
+     * drops contact data.
+     *
+     * @var list<string>
+     */
+    private const DETAIL_FIELDS = [
+        'email',
+        'instagram',
+        'number_of_courts',
+        'notes',
+        'outreach_status',
+    ];
+
+    /**
      * Corner columns whose DeepL translations follow the chosen field source.
      *
      * @var list<string>
@@ -117,6 +132,13 @@ final class ClubMerger
 
         foreach (self::SOURCEABLE_FIELDS as $field) {
             $source = $payload['sources'][$field] ?? 'survivor';
+            $club = $source === 'duplicate' ? $duplicate : $survivor;
+            $attributes[$field] = $club->getAttribute($field);
+        }
+
+        foreach (self::DETAIL_FIELDS as $field) {
+            $source = $payload['sources'][$field]
+                ?? (blank($survivor->getAttribute($field)) ? 'duplicate' : 'survivor');
             $club = $source === 'duplicate' ? $duplicate : $survivor;
             $attributes[$field] = $club->getAttribute($field);
         }

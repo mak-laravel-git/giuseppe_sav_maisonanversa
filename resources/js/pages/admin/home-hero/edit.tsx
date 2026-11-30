@@ -8,6 +8,8 @@ import {
     AdminPanel,
     AdminResourceShell,
 } from '@/components/admin/admin-resource-shell';
+import { HomeHeroMediaPanel } from '@/components/admin/home-hero-media-panel';
+import type { HomeHeroMedia } from '@/components/admin/home-hero-media-panel';
 import { HomeHeroTranslationsDialog } from '@/components/admin/home-hero-translations-dialog';
 import FileUpload from '@/components/file-upload';
 import type { ExistingFile } from '@/components/file-upload';
@@ -52,11 +54,18 @@ type HeroForm = {
     tertiary_target: string;
     image: File | null;
     remove_image: boolean;
+    media_type: 'image' | 'video';
 };
 
 type HeroRecord = Omit<HeroForm, 'image' | 'remove_image'> & {
     image_url: string | null;
+    media: HomeHeroMedia;
 };
+
+const BACKGROUNDS: Array<{ value: HeroForm['media_type']; name: string }> = [
+    { value: 'image', name: 'Image' },
+    { value: 'video', name: 'Video' },
+];
 
 const SLOTS: Array<{ key: Slot; title: string }> = [
     { key: 'primary', title: 'Primary button' },
@@ -83,7 +92,7 @@ export default function HomeHeroEdit({
 }) {
     const { t } = useTranslation();
     const submitTo = homeHeroRoutes.update.form(wayfinderLocale());
-    const form = useForm({ url: submitTo.action, method: submitTo.method }, {
+    const form = useForm<HeroForm>({ url: submitTo.action, method: submitTo.method }, {
         eyebrow: hero.eyebrow,
         title: hero.title,
         title_accent: hero.title_accent,
@@ -102,13 +111,17 @@ export default function HomeHeroEdit({
         tertiary_target: hero.tertiary_target,
         image: null,
         remove_image: false,
-    } satisfies HeroForm);
+        media_type: hero.media_type,
+    });
 
     const [previewFileUrl, setPreviewFileUrl] = useState<string | null>(null);
-    const previewImage =
-        previewFileUrl ??
-        (form.data.remove_image ? null : hero.image_url) ??
-        fallbackImageUrl;
+    const [uploading, setUploading] = useState(false);
+    const isVideo = form.data.media_type === 'video';
+    const previewImage = isVideo
+        ? hero.media.desktop_poster
+        : (previewFileUrl ??
+          (form.data.remove_image ? null : hero.image_url) ??
+          fallbackImageUrl);
 
     const existingFiles: ExistingFile[] =
         hero.image_url && !form.data.image && !form.data.remove_image
@@ -124,6 +137,12 @@ export default function HomeHeroEdit({
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
+
+        // Submitting would cancel the video upload that is still running.
+        if (uploading) {
+            return;
+        }
+
         form.submit({ forceFormData: true });
     };
 
@@ -160,7 +179,10 @@ export default function HomeHeroEdit({
                                     </p>
                                 </AdminPanel>
                                 <AdminPanel title={t('Save')}>
-                                    <div className="space-y-2">
+                                    <fieldset
+                                        disabled={uploading}
+                                        className="space-y-2"
+                                    >
                                         <Button
                                             type="submit"
                                             disabled={form.processing}
@@ -178,16 +200,67 @@ export default function HomeHeroEdit({
                                             translations={translations}
                                             translationStatus={translationStatus}
                                         />
-                                    </div>
+                                    </fieldset>
                                 </AdminPanel>
                             </>
                         }
                     >
                         <AdminPanel
+                            title={t('Background')}
+                            description={t(
+                                'Choose what fills the opening screen of the homepage, then save.',
+                            )}
+                        >
+                            <div
+                                role="radiogroup"
+                                aria-label={t('Background')}
+                                className="flex flex-wrap gap-6"
+                            >
+                                {BACKGROUNDS.map((option) => (
+                                    <label
+                                        key={option.value}
+                                        className="flex items-center gap-2 text-sm"
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="media_type"
+                                            value={option.value}
+                                            disabled={uploading}
+                                            checked={
+                                                form.data.media_type ===
+                                                option.value
+                                            }
+                                            onChange={() =>
+                                                form.setData(
+                                                    'media_type',
+                                                    option.value,
+                                                )
+                                            }
+                                        />
+                                        {t(option.name)}
+                                    </label>
+                                ))}
+                            </div>
+                            <InputError
+                                className="mt-2"
+                                message={form.errors.media_type}
+                            />
+                        </AdminPanel>
+
+                        {isVideo ? (
+                            <HomeHeroMediaPanel
+                                media={hero.media}
+                                busy={uploading || form.processing}
+                                onBusyChange={setUploading}
+                            />
+                        ) : null}
+
+                        <AdminPanel
                             title={t('Photography')}
                             description={t(
                                 'When no photograph is uploaded, the current mansion photograph stays in place.',
                             )}
+                            className={isVideo ? 'hidden' : undefined}
                         >
                             <FileUpload
                                 accept="image/png,image/jpeg,image/webp"

@@ -52,7 +52,6 @@ final class ClubDirectory
             ...$club->toCardArray(),
             'slug' => $club->slug,
             'website' => $club->website,
-            'phone' => $club->phone,
         ];
     }
 

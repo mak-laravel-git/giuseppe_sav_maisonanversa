@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 /**
  * A padel/tennis venue members can attach a session to, plus optional Club Corner
@@ -36,6 +37,20 @@ class Club extends Model
     ];
 
     /**
+     * Admin-only details. Pages list the fields they show one by one; hiding
+     * these also keeps them out of any serialised model.
+     *
+     * @var list<string>
+     */
+    protected $hidden = [
+        'phone',
+        'email',
+        'instagram',
+        'notes',
+        'outreach_status',
+    ];
+
+    /**
      * @var list<string>
      */
     protected $fillable = [
@@ -50,6 +65,11 @@ class Club extends Model
         'lng',
         'website',
         'phone',
+        'email',
+        'instagram',
+        'number_of_courts',
+        'notes',
+        'outreach_status',
         'image_path',
         'status',
         'is_partner',
@@ -85,8 +105,27 @@ class Club extends Model
             'has_corner' => 'boolean',
             'corner_published' => 'boolean',
             'sort_order' => 'integer',
+            'number_of_courts' => 'integer',
             'approved_at' => 'datetime',
         ];
+    }
+
+    /**
+     * A slug that no other club holds yet.
+     */
+    public static function uniqueSlug(string $name): string
+    {
+        // Leaves room in the column for the numeric suffix.
+        $base = Str::limit(Str::slug($name) ?: 'club', 240, '');
+        $slug = $base;
+        $suffix = 2;
+
+        while (static::query()->where('slug', $slug)->exists()) {
+            $slug = $base.'-'.$suffix;
+            $suffix++;
+        }
+
+        return $slug;
     }
 
     /**
@@ -152,6 +191,7 @@ class Club extends Model
     public function scopeCornerPage(Builder $query): Builder
     {
         return $query->where('show_on_corner_page', true)
+            ->where('status', '!=', ClubStatus::Draft)
             ->orderBy('sort_order')
             ->orderBy('id');
     }
@@ -164,8 +204,26 @@ class Club extends Model
     {
         return $query->where('has_corner', true)
             ->where('corner_published', true)
+            ->where('status', '!=', ClubStatus::Draft)
             ->orderBy('sort_order')
             ->orderBy('id');
+    }
+
+    /**
+     * The filters of the staff club list, shared with bulk publishing so that
+     * "all matching clubs" means what the list shows.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeAdminFilter(Builder $query, string $search, string $city, string $flag): Builder
+    {
+        return $query
+            ->when($search !== '', fn (Builder $inner) => $inner->matching($search))
+            ->when($city !== '', fn (Builder $inner) => $inner->where('city', $city))
+            ->when($flag === 'partner', fn (Builder $inner) => $inner->where('is_partner', true))
+            ->when($flag === 'corner', fn (Builder $inner) => $inner->where('has_corner', true))
+            ->when($flag === 'corner_page', fn (Builder $inner) => $inner->where('show_on_corner_page', true));
     }
 
     /**

@@ -1,4 +1,6 @@
 import { usePage } from '@inertiajs/react';
+import { HeroVideo } from '@/components/maison/home/hero-video';
+import type { HeroVideoContent } from '@/components/maison/home/hero-video';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { PlaceholderImage } from '@/components/maison/placeholder-image';
 import { useShellActions } from '@/components/maison/shell/shell-actions';
@@ -12,6 +14,7 @@ export type HomeHeroButton = {
 
 export type HomeHeroContent = {
     imageUrl: string | null;
+    video: HeroVideoContent | null;
     eyebrow: string;
     title: string;
     titleAccent: string;
@@ -36,7 +39,9 @@ export function HomeHero({ hero }: { hero: HomeHeroContent }) {
              * The photograph must sit above the section's solid fill — a negative
              * z-index drops it behind `bg-choc` and the mansion never appears.
              */}
-            {hero.imageUrl ? (
+            {hero.video ? (
+                <HeroVideo video={hero.video} />
+            ) : hero.imageUrl ? (
                 <img
                     src={hero.imageUrl}
                     alt=""

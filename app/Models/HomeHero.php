@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\HomeHeroAction;
+use App\Enums\HomeHeroMediaType;
 use App\Models\Concerns\TranslatesWithDeepL;
 use Illuminate\Database\Eloquent\Model;
 
@@ -65,6 +66,13 @@ class HomeHero extends Model
      */
     protected $fillable = [
         'image_path',
+        'media_type',
+        'video_desktop_mp4_path',
+        'video_desktop_webm_path',
+        'poster_desktop_path',
+        'video_mobile_mp4_path',
+        'video_mobile_webm_path',
+        'poster_mobile_path',
         'eyebrow',
         'title',
         'title_accent',
@@ -89,6 +97,7 @@ class HomeHero extends Model
     protected function casts(): array
     {
         return [
+            'media_type' => HomeHeroMediaType::class,
             'show_counter' => 'boolean',
             'primary_action' => HomeHeroAction::class,
             'secondary_action' => HomeHeroAction::class,
@@ -108,6 +117,14 @@ class HomeHero extends Model
     }
 
     /**
+     * A video background needs at least the desktop MP4 and its poster.
+     */
+    public function hasPlayableVideo(): bool
+    {
+        return filled($this->video_desktop_mp4_path) && filled($this->poster_desktop_path);
+    }
+
+    /**
      * Today's Dutch hero copy. English and French come from DeepL.
      *
      * @return array<string, mixed>
@@ -116,6 +133,7 @@ class HomeHero extends Model
     {
         return [
             'image_path' => null,
+            'media_type' => HomeHeroMediaType::Image,
             'eyebrow' => 'Antwerp, Belgium — Founding Edition 2026',
             'title' => 'Maison',
             'title_accent' => 'Anversa',

@@ -38,7 +38,7 @@ class AccountResetExecutor
         'community_session_message_attachments', 'community_session_scores', 'community_session_chat_reads',
         'community_events', 'event_rsvps', 'community_posts', 'community_comments', 'community_likes',
         'community_reports', 'community_post_hides', 'translations', 'app_notifications', 'user_notifications',
-        'newsletter_subscribers', 'inquiries', 'monitoring_restarts',
+        'newsletter_subscribers', 'inquiries', 'monitoring_restarts', 'data_imports',
     ];
 
     /** A reset must never add or remove a row here. */
@@ -47,6 +47,7 @@ class AccountResetExecutor
         'newsletter_subscribers', 'inquiries', 'journal_articles', 'faqs', 'dressing_items', 'legal_pages',
         'home_heroes', 'story_pages', 'seo_metas', 'site_settings', 'commerce_settings', 'roles', 'permissions',
         'role_has_permissions', 'app_notifications', 'posts', 'attachments', 'monitoring_restarts',
+        'data_imports', 'data_import_rows',
     ];
 
     /** Must end up empty: every order and every event is removed. */

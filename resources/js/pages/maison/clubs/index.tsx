@@ -15,7 +15,6 @@ import type { ClubCard } from '@/types/session';
 type ClubDirectoryCard = ClubCard & {
     slug: string;
     website: string | null;
-    phone: string | null;
 };
 
 type ClubsIndexProps = {

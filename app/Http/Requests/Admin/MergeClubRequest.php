@@ -30,6 +30,19 @@ class MergeClubRequest extends FormRequest
         'sort_order',
     ];
 
+    /**
+     * Optional sources: ClubMerger keeps the data when none is sent.
+     *
+     * @var list<string>
+     */
+    private const OPTIONAL_SOURCE_FIELDS = [
+        'email',
+        'instagram',
+        'number_of_courts',
+        'notes',
+        'outreach_status',
+    ];
+
     public function authorize(): bool
     {
         return true;
@@ -44,6 +57,10 @@ class MergeClubRequest extends FormRequest
 
         foreach (self::SOURCEABLE_FIELDS as $field) {
             $sourceRules["sources.{$field}"] = ['required', Rule::in(['survivor', 'duplicate'])];
+        }
+
+        foreach (self::OPTIONAL_SOURCE_FIELDS as $field) {
+            $sourceRules["sources.{$field}"] = ['sometimes', Rule::in(['survivor', 'duplicate'])];
         }
 
         return [

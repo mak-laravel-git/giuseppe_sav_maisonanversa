@@ -1,6 +1,6 @@
 import { Head, Link, router } from '@inertiajs/react';
 import { Building2, Check, Merge, Pencil, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import { ClubTranslationsDialog } from '@/components/admin/club-translations-dialog';
@@ -15,6 +15,7 @@ import {
     DialogTitle,
     DialogTrigger,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
     Select,
@@ -47,7 +48,24 @@ import type {
 type FieldSource = 'survivor' | 'duplicate';
 type ImageSource = FieldSource | 'none';
 
+/** Admin-only details a merge must not lose. */
+type DetailField =
+    | 'email'
+    | 'instagram'
+    | 'number_of_courts'
+    | 'notes'
+    | 'outreach_status';
+
+const DETAIL_FIELDS: DetailField[] = [
+    'email',
+    'instagram',
+    'number_of_courts',
+    'notes',
+    'outreach_status',
+];
+
 type SourceableField =
+    | DetailField
     | 'name'
     | 'street'
     | 'postal_code'
@@ -74,6 +92,7 @@ const SOURCEABLE_FIELDS: SourceableField[] = [
     'lng',
     'website',
     'phone',
+    ...DETAIL_FIELDS,
     'status',
     'corner_pipeline_status',
     'corner_title',
@@ -92,6 +111,11 @@ const FIELD_LABELS: Record<SourceableField, string> = {
     lng: 'Longitude',
     website: 'Website',
     phone: 'Telefoon',
+    email: 'Email',
+    instagram: 'Instagram',
+    number_of_courts: 'Number of courts',
+    notes: 'Notes',
+    outreach_status: 'Outreach status',
     status: 'Status',
     corner_pipeline_status: 'Pipeline status',
     corner_title: 'Corner title',
@@ -106,17 +130,28 @@ function emptySources(): Record<SourceableField, FieldSource> {
     ) as Record<SourceableField, FieldSource>;
 }
 
+/** The kept club wins, except where it has no detail of its own. */
+function defaultSources(
+    survivor: MergeCandidate,
+): Record<SourceableField, FieldSource> {
+    const sources = emptySources();
+
+    DETAIL_FIELDS.forEach((field) => {
+        if (survivor[field] === null || survivor[field] === '') {
+            sources[field] = 'duplicate';
+        }
+    });
+
+    return sources;
+}
+
 function displayValue(
     club: AdminClubDetail | MergeCandidate,
     field: SourceableField,
     t: (key: string) => string,
 ): string {
     if (field === 'status') {
-        return t(
-            'status_label' in club
-                ? club.status_label
-                : club.status,
-        );
+        return t(club.status_label);
     }
 
     if (field === 'corner_pipeline_status') {
@@ -144,14 +179,18 @@ function unionSports(
 export default function ClubShow({
     club,
     sessions,
-    mergeCandidates,
+    mergeCandidates = [],
+    hasMergeCandidates,
+    mergeCandidateLimit,
     locales = [],
     translations = {},
     translationStatus = {},
 }: {
     club: AdminClubDetail;
     sessions: AdminClubSessionRow[];
-    mergeCandidates: MergeCandidate[];
+    mergeCandidates?: MergeCandidate[];
+    hasMergeCandidates: boolean;
+    mergeCandidateLimit: number;
     locales?: string[];
     translations?: Record<string, ClubCornerLocaleCopy>;
     translationStatus?: Record<string, ClubCornerTranslationStatus>;
@@ -184,6 +223,11 @@ export default function ClubShow({
                     description={club.address}
                     icon={Building2}
                 >
+                    {club.status === 'draft' && (
+                        <Button type="button" onClick={approve}>
+                            <Check className="h-4 w-4" /> {t('Publish')}
+                        </Button>
+                    )}
                     {club.status === 'pending' && (
                         <>
                             <Button type="button" onClick={approve}>
@@ -199,7 +243,12 @@ export default function ClubShow({
                         </>
                     )}
 
-                    <MergeDialog club={club} candidates={mergeCandidates} />
+                    <MergeDialog
+                        club={club}
+                        candidates={mergeCandidates}
+                        hasCandidates={hasMergeCandidates}
+                        limit={mergeCandidateLimit}
+                    />
 
                     {club.has_corner && (
                         <ClubTranslationsDialog
@@ -301,6 +350,23 @@ export default function ClubShow({
                             </Detail>
                             <Detail label={t('Phone')}>
                                 {club.phone ?? '—'}
+                            </Detail>
+                            <Detail label={t('Email')}>
+                                {club.email ?? '—'}
+                            </Detail>
+                            <Detail label={t('Instagram')}>
+                                {club.instagram ?? '—'}
+                            </Detail>
+                            <Detail label={t('Number of courts')}>
+                                {club.number_of_courts ?? '—'}
+                            </Detail>
+                            <Detail label={t('Outreach status')}>
+                                {club.outreach_status ?? '—'}
+                            </Detail>
+                            <Detail label={t('Notes')}>
+                                <span className="whitespace-pre-line">
+                                    {club.notes ?? '—'}
+                                </span>
                             </Detail>
                             <Detail label={t('Submitted by')}>
                                 {club.submitted_by
@@ -437,14 +503,19 @@ export default function ClubShow({
 function MergeDialog({
     club,
     candidates,
+    hasCandidates,
+    limit,
 }: {
     club: AdminClubDetail;
     candidates: MergeCandidate[];
+    hasCandidates: boolean;
+    limit: number;
 }) {
     const { t } = useTranslation();
     const locale = wayfinderLocale();
     const [open, setOpen] = useState(false);
-    const [targetId, setTargetId] = useState('');
+    const [search, setSearch] = useState('');
+    const [survivor, setSurvivor] = useState<MergeCandidate | null>(null);
     const [sources, setSources] =
         useState<Record<SourceableField, FieldSource>>(emptySources);
     const [imageSource, setImageSource] = useState<ImageSource>('survivor');
@@ -456,29 +527,52 @@ function MergeDialog({
     const [sports, setSports] = useState<string[]>([]);
     const [processing, setProcessing] = useState(false);
 
-    const survivor = useMemo(
-        () => candidates.find((candidate) => String(candidate.id) === targetId),
-        [candidates, targetId],
-    );
-
     useEffect(() => {
-        if (!survivor) {
+        if (!open) {
             return;
         }
 
-        setSources(emptySources());
+        const timeout = setTimeout(() => {
+            router.reload({
+                only: ['mergeCandidates'],
+                data: { merge_search: search },
+            });
+        }, 300);
+
+        return () => clearTimeout(timeout);
+    }, [open, search]);
+
+    // A new search must not drop the club that was already chosen.
+    const options =
+        survivor && !candidates.some((item) => item.id === survivor.id)
+            ? [survivor, ...candidates]
+            : candidates;
+
+    function chooseSurvivor(id: string) {
+        const next = options.find((item) => String(item.id) === id);
+
+        if (!next) {
+            return;
+        }
+
+        setSurvivor(next);
+        setSources(defaultSources(next));
         setImageSource(
-            survivor.image_url ? 'survivor' : club.image_url ? 'duplicate' : 'none',
+            next.image_url
+                ? 'survivor'
+                : club.image_url
+                  ? 'duplicate'
+                  : 'none',
         );
-        setIsPartner(club.is_partner || survivor.is_partner);
-        setIsSessionVenue(club.is_session_venue || survivor.is_session_venue);
-        setHasCorner(club.has_corner || survivor.has_corner);
-        setCornerPublished(club.corner_published || survivor.corner_published);
+        setIsPartner(club.is_partner || next.is_partner);
+        setIsSessionVenue(club.is_session_venue || next.is_session_venue);
+        setHasCorner(club.has_corner || next.has_corner);
+        setCornerPublished(club.corner_published || next.corner_published);
         setShowOnCornerPage(
-            club.show_on_corner_page || survivor.show_on_corner_page,
+            club.show_on_corner_page || next.show_on_corner_page,
         );
-        setSports(unionSports(club.sports, survivor.sports));
-    }, [survivor, club]);
+        setSports(unionSports(club.sports, next.sports));
+    }
 
     function setSource(field: SourceableField, value: FieldSource) {
         setSources((current) => ({ ...current, [field]: value }));
@@ -528,7 +622,7 @@ function MergeDialog({
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
-                <Button variant="outline" disabled={candidates.length === 0}>
+                <Button variant="outline" disabled={!hasCandidates}>
                     <Merge className="h-4 w-4" /> {t('Merge')}
                 </Button>
             </DialogTrigger>
@@ -547,7 +641,24 @@ function MergeDialog({
                 <div className="min-h-0 space-y-5 overflow-y-auto pr-1">
                     <div className="space-y-2">
                         <Label>{t('Keep this club')}</Label>
-                        <Select value={targetId} onValueChange={setTargetId}>
+                        <Input
+                            value={search}
+                            onChange={(event) => setSearch(event.target.value)}
+                            placeholder={t(
+                                'Search by name, city, postal code…',
+                            )}
+                            aria-label={t('Search')}
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {t(
+                                'At most {{count}} clubs are listed. Search to find another one.',
+                                { count: limit },
+                            )}
+                        </p>
+                        <Select
+                            value={survivor ? String(survivor.id) : ''}
+                            onValueChange={chooseSurvivor}
+                        >
                             <SelectTrigger
                                 className="w-full"
                                 aria-label={t('Keep this club')}
@@ -557,7 +668,7 @@ function MergeDialog({
                                 />
                             </SelectTrigger>
                             <SelectContent>
-                                {candidates.map((candidate) => (
+                                {options.map((candidate) => (
                                     <SelectItem
                                         key={candidate.id}
                                         value={String(candidate.id)}

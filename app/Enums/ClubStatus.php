@@ -4,6 +4,8 @@ namespace App\Enums;
 
 enum ClubStatus: string
 {
+    /** Added by staff, for example through the import, and not yet published. */
+    case Draft = 'draft';
     case Pending = 'pending';
     case Approved = 'approved';
     case Rejected = 'rejected';
@@ -15,6 +17,7 @@ enum ClubStatus: string
     public function label(): string
     {
         return match ($this) {
+            self::Draft => 'Draft',
             self::Pending => 'Pending',
             self::Approved => 'Approved',
             self::Rejected => 'Declined',

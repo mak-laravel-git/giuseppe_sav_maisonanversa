@@ -11,7 +11,6 @@ use App\Support\ClubDirectory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -92,7 +91,7 @@ class ClubController extends Controller
         Club::query()->create([
             ...$request->validated(),
             'country' => $request->validated('country') ?? 'BE',
-            'slug' => $this->uniqueSlug($request->validated('name')),
+            'slug' => Club::uniqueSlug($request->validated('name')),
             'status' => ClubStatus::Pending,
             'is_session_venue' => true,
             'submitted_by_id' => $request->user()->id,
@@ -104,19 +103,5 @@ class ClubController extends Controller
         ]);
 
         return back();
-    }
-
-    private function uniqueSlug(string $name): string
-    {
-        $base = Str::slug($name) ?: 'club';
-        $slug = $base;
-        $suffix = 2;
-
-        while (Club::query()->where('slug', $slug)->exists()) {
-            $slug = $base.'-'.$suffix;
-            $suffix++;
-        }
-
-        return $slug;
     }
 }
