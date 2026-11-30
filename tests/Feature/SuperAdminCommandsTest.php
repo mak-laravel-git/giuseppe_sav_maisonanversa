@@ -63,7 +63,11 @@ it('creates a verified super admin who can open the admin dashboard', function (
         ->and($user->hasVerifiedEmail())->toBeTrue()
         ->and(Hash::check('Temp-Secret-2026!', $user->password))->toBeTrue();
 
-    $this->actingAs($user)->get(localized('admin.dashboard'))->assertOk();
+    $this->post(route('login.store'), ['email' => 'temp.admin@example.com', 'password' => 'Temp-Secret-2026!'])
+        ->assertSessionHasNoErrors();
+
+    $this->assertAuthenticatedAs($user);
+    $this->get(localized('admin.dashboard'))->assertOk();
 });
 
 it('refuses an email that already has an account', function () {
@@ -180,6 +184,20 @@ it('never deletes the only super admin', function () {
 
     $this->assertModelExists($only);
 });
+
+it('does not count a super admin who cannot sign in', function (array $attributes) {
+    superAdminAccount()->forceFill($attributes)->save();
+    $temporary = superAdminAccount();
+
+    $this->artisan('maison:delete-super-admin', ['--email' => $temporary->email])
+        ->expectsOutputToContain('is the only super admin')
+        ->assertFailed();
+
+    $this->assertModelExists($temporary);
+})->with([
+    'unverified email' => [['email_verified_at' => null]],
+    'deactivated account' => [['deactivated_at' => '2026-01-01 00:00:00']],
+]);
 
 it('only deletes super admins', function () {
     superAdminAccount();

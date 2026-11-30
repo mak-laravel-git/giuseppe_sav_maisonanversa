@@ -45,7 +45,16 @@ php artisan maison:delete-super-admin --email=you@example.com --heir=owner@examp
 3. দেখানো account ও content-এর তালিকা মিলিয়ে নিন।
 4. পুরো email লিখে confirm করুন।
 
-মোছার সময় account-এর community post, comment, session, chat message, score ইত্যাদি অন্য super admin-এর নামে চলে যায়। Account-টি Founding Circle register-এ থাকলে তার number খালি হয়ে যায়। **এটা undo করা যায় না।**
+মোছার সময় account-এর community post, comment, নিজের host করা session, chat message, জমা দেওয়া score ইত্যাদি অন্য super admin-এর নামে চলে যায়। Account-টি Founding Circle register-এ থাকলে তার number খালি হয়ে যায়। **এটা undo করা যায় না।**
+
+যা **হস্তান্তর হয় না**:
+
+- Account-টির নিজের like, event RSVP, অন্যের session-এ নেওয়া seat, hide করা post ও notification মুছে যায়।
+- Order ও return-এর history থাকে, কিন্তু ওই account যে কাজগুলো করেছিল সেখানে "কে করেছে" ফাঁকা হয়ে যায়।
+
+"স্থায়ী super admin" বলতে এমন account যার email verified এবং যা বন্ধ (deactivated) নয়।
+
+অস্থায়ী account যতদিন থাকবে, তার email-এ অন্য admin-দের মতো admin notification email (যেমন monitoring alert) যেতে পারে। তাই চালু আছে এমন email ব্যবহার করুন।
 
 ## Command থেমে গেলে
 

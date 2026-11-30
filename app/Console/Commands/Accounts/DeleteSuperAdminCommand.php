@@ -38,10 +38,13 @@ class DeleteSuperAdminCommand extends Command
             return $this->refuse("{$user->email} is not a super admin. This command only deletes super admins.");
         }
 
-        $others = User::role(SuperAdmin::role())->whereKeyNot($user->id)->orderBy('id')->get();
+        // Only an account that can open the admin panel counts as a successor.
+        $others = User::role(SuperAdmin::role())->whereKeyNot($user->id)->orderBy('id')->get()
+            ->filter(fn (User $other): bool => $other->isAdmin() && $other->isActive() && $other->hasVerifiedEmail())
+            ->values();
 
         if ($others->isEmpty()) {
-            return $this->refuse("{$user->email} is the only super admin. Create the permanent one first with php artisan maison:create-super-admin.");
+            return $this->refuse("{$user->email} is the only super admin who can sign in. Create the permanent one first with php artisan maison:create-super-admin.");
         }
 
         $heir = $this->heir($others);
