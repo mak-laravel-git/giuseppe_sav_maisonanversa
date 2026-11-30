@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\HomeHeroAction;
+use App\Enums\HomeHeroMediaSlot;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\TranslateHomeHeroRequest;
 use App\Http\Requests\Admin\UpdateHomeHeroRequest;
@@ -138,6 +139,8 @@ class HomeHeroController extends Controller
     {
         $payload = [
             'image_url' => $presenter->imageUrl($hero),
+            'media_type' => $hero->media_type->value,
+            'media' => $this->mediaUrls($hero, $presenter),
             'show_counter' => $hero->show_counter,
         ];
 
@@ -160,6 +163,20 @@ class HomeHeroController extends Controller
         }
 
         return $payload;
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private function mediaUrls(HomeHero $hero, HomeHeroPresenter $presenter): array
+    {
+        $urls = [];
+
+        foreach (HomeHeroMediaSlot::cases() as $slot) {
+            $urls[$slot->value] = $presenter->mediaUrl($hero->getAttribute($slot->column()));
+        }
+
+        return $urls;
     }
 
     /**

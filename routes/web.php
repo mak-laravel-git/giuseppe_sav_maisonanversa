@@ -2,6 +2,8 @@
 
 use App\Enums\PermissionEnum;
 use App\Http\Controllers\Admin\ClubController as AdminClubController;
+use App\Http\Controllers\Admin\ClubExportController;
+use App\Http\Controllers\Admin\ClubImportController;
 use App\Http\Controllers\Admin\CommunityEventController;
 use App\Http\Controllers\Admin\CommunityPostController;
 use App\Http\Controllers\Admin\CommunitySessionController;
@@ -11,6 +13,7 @@ use App\Http\Controllers\Admin\DressingItemController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\HeritageLetterController;
 use App\Http\Controllers\Admin\HomeHeroController;
+use App\Http\Controllers\Admin\HomeHeroMediaController;
 use App\Http\Controllers\Admin\InquiryController as AdminInquiryController;
 use App\Http\Controllers\Admin\JournalArticleController;
 use App\Http\Controllers\Admin\LegalPageController;
@@ -691,6 +694,13 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 
+            Route::controller(HomeHeroMediaController::class)
+                ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value)
+                ->group(function () {
+                    Route::post('home-hero/media/{slot}', 'store')->name('home-hero.media.store');
+                    Route::delete('home-hero/media/{slot}', 'destroy')->name('home-hero.media.destroy');
+                });
+
             Route::controller(LegalPageController::class)->group(function () {
                 Route::get('legal-pages', 'index')->name('legal-pages.index')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
@@ -743,6 +753,25 @@ Route::prefix('{locale}')
                         ->name('chat.messages.destroy');
                 });
 
+            // Registered before clubs/{club}, which would otherwise capture these paths.
+            Route::controller(ClubImportController::class)
+                ->middleware('permission:'.PermissionEnum::CLUBS_MANAGE->value)
+                ->prefix('clubs/imports')
+                ->name('clubs.imports.')
+                ->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::post('/', 'store')->name('store')->middleware('throttle:20,1');
+                    Route::get('template', 'template')->name('template');
+                    Route::get('{dataImport}', 'show')->name('show')->whereNumber('dataImport');
+                    Route::get('{dataImport}/errors', 'errors')->name('errors')->whereNumber('dataImport');
+                    Route::post('{dataImport}/confirm', 'confirm')->name('confirm')->whereNumber('dataImport');
+                    Route::post('{dataImport}/cancel', 'cancel')->name('cancel')->whereNumber('dataImport');
+                });
+
+            Route::get('clubs/exports', [ClubExportController::class, 'download'])
+                ->middleware('permission:'.PermissionEnum::CLUBS_MANAGE->value)
+                ->name('clubs.exports.download');
+
             Route::controller(AdminClubController::class)
                 ->middleware('permission:'.PermissionEnum::CLUBS_MANAGE->value)
                 ->group(function () {
@@ -754,6 +783,7 @@ Route::prefix('{locale}')
                     Route::put('clubs/{club}', 'update')->name('clubs.update');
                     Route::put('clubs/{club}/translations', 'updateTranslations')->name('clubs.translations.update');
                     Route::post('clubs/{club}/translate', 'translate')->name('clubs.translate');
+                    Route::patch('clubs/publish', 'bulkPublish')->name('clubs.bulk-publish');
                     Route::patch('clubs/{club}/approve', 'approve')->name('clubs.approve');
                     Route::patch('clubs/{club}/reject', 'reject')->name('clubs.reject');
                     Route::post('clubs/{club}/merge', 'merge')->name('clubs.merge');

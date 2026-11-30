@@ -2,7 +2,9 @@ import { Head, Link, router } from '@inertiajs/react';
 import {
     Building2,
     Check,
+    Download,
     Eye,
+    FileUp,
     Pencil,
     Plus,
     Search,
@@ -15,6 +17,7 @@ import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import { DataPagination } from '@/components/admin/data-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -36,6 +39,8 @@ import { cn } from '@/lib/utils';
 import { wayfinderLocale } from '@/lib/wayfinder-defaults';
 import { dashboard } from '@/routes/admin';
 import clubsRoutes from '@/routes/admin/clubs';
+import exportRoutes from '@/routes/admin/clubs/exports';
+import importRoutes from '@/routes/admin/clubs/imports';
 import type { Paginated } from '@/types/admin';
 import type { AdminClubRow, ClubStatusOption } from '@/types/club';
 
@@ -60,12 +65,18 @@ export default function ClubsIndex({
     filters,
     cities,
     pendingCount,
+    draftCount,
+    publishableCount,
+    activeImport,
     statusOptions,
 }: {
     clubs: Paginated<AdminClubRow>;
     filters: ClubFilters;
     cities: string[];
     pendingCount: number;
+    draftCount: number;
+    publishableCount: number;
+    activeImport: { id: number; status_label: string; progress: number } | null;
     statusOptions: ClubStatusOption[];
 }) {
     const { t } = useTranslation();
@@ -75,6 +86,40 @@ export default function ClubsIndex({
     const [city, setCity] = useState(filters.city || 'all');
     const flag = (filters.flag || 'all') as ClubFlag;
     const firstRender = useRef(true);
+    const [selected, setSelected] = useState<number[]>([]);
+    const draftIds = paginated.data
+        .filter((club) => club.status === 'draft')
+        .map((club) => club.id);
+    // Only clubs that are on screen can be published by selection.
+    const chosen = draftIds.filter((id) => selected.includes(id));
+    const columnCount = draftIds.length > 0 ? 7 : 6;
+
+    function toggleSelected(ids: number[], checked: boolean) {
+        setSelected((current) => [
+            ...current.filter((id) => !ids.includes(id)),
+            ...(checked ? ids : []),
+        ]);
+    }
+
+    function publish(
+        count: number,
+        data: Record<string, number[] | boolean | string | null>,
+    ) {
+        if (
+            !window.confirm(
+                t('Publish {{count}} draft clubs? Members will see them.', {
+                    count,
+                }),
+            )
+        ) {
+            return;
+        }
+
+        router.patch(clubsRoutes.bulkPublish(locale).url, data, {
+            preserveScroll: true,
+            onSuccess: () => setSelected([]),
+        });
+    }
 
     useEffect(() => {
         if (firstRender.current) {
@@ -164,12 +209,49 @@ export default function ClubsIndex({
                     )}
                     icon={Building2}
                 >
+                    {/* Plain links: the browser downloads the file. */}
+                    <Button variant="outline" asChild>
+                        <a href={exportRoutes.download(locale).url}>
+                            <Download className="h-4 w-4" /> {t('Export Excel')}
+                        </a>
+                    </Button>
+                    <Button variant="outline" asChild>
+                        <a
+                            href={
+                                exportRoutes.download(locale, {
+                                    query: { format: 'csv' },
+                                }).url
+                            }
+                        >
+                            <Download className="h-4 w-4" /> {t('Export CSV')}
+                        </a>
+                    </Button>
+                    <Button variant="outline" asChild>
+                        <Link href={importRoutes.index(locale)}>
+                            <FileUp className="h-4 w-4" /> {t('Import')}
+                        </Link>
+                    </Button>
                     <Button asChild>
                         <Link href={clubsRoutes.create(locale)}>
                             <Plus className="h-4 w-4" /> {t('Add club')}
                         </Link>
                     </Button>
                 </AdminPageHeader>
+
+                {activeImport && (
+                    <Link
+                        href={importRoutes.show({
+                            locale,
+                            dataImport: activeImport.id,
+                        })}
+                        className="block w-full rounded-xl border bg-muted/40 px-4 py-3 text-sm"
+                    >
+                        {t('Import in progress: {{status}} ({{percent}}%)', {
+                            status: t(activeImport.status_label),
+                            percent: activeImport.progress,
+                        })}
+                    </Link>
+                )}
 
                 {pendingCount > 0 && (
                     <button
@@ -180,6 +262,19 @@ export default function ClubsIndex({
                         {t(
                             '{{count}} member-submitted clubs awaiting approval.',
                             { count: pendingCount },
+                        )}
+                    </button>
+                )}
+
+                {draftCount > 0 && (
+                    <button
+                        type="button"
+                        onClick={() => setStatus('draft')}
+                        className="w-full cursor-pointer rounded-xl border bg-muted/40 px-4 py-3 text-left text-sm"
+                    >
+                        {t(
+                            '{{count}} draft clubs are not visible on the website yet.',
+                            { count: draftCount },
                         )}
                     </button>
                 )}
@@ -285,10 +380,63 @@ export default function ClubsIndex({
                     )}
                 </div>
 
+                {publishableCount > 0 && (
+                    <div className="flex flex-wrap items-center gap-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            disabled={chosen.length === 0}
+                            onClick={() =>
+                                publish(chosen.length, { ids: chosen })
+                            }
+                        >
+                            <Check className="h-4 w-4" />
+                            {t('Publish selected ({{count}})', {
+                                count: chosen.length,
+                            })}
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() =>
+                                publish(publishableCount, {
+                                    all: true,
+                                    search: filters.search,
+                                    city: filters.city,
+                                    flag: filters.flag,
+                                })
+                            }
+                        >
+                            {t('Publish all {{count}} drafts', {
+                                count: publishableCount,
+                            })}
+                        </Button>
+                    </div>
+                )}
+
                 <div className="overflow-hidden rounded-xl border bg-card shadow-sm">
                     <Table>
                         <TableHeader>
                             <TableRow className="bg-muted/50 hover:bg-muted/50">
+                                {draftIds.length > 0 && (
+                                    <TableHead className="w-10">
+                                        <Checkbox
+                                            aria-label={t(
+                                                'Select all drafts on this page',
+                                            )}
+                                            checked={
+                                                chosen.length ===
+                                                draftIds.length
+                                            }
+                                            onCheckedChange={(checked) =>
+                                                toggleSelected(
+                                                    draftIds,
+                                                    checked === true,
+                                                )
+                                            }
+                                        />
+                                    </TableHead>
+                                )}
                                 <TableHead>{t('Club')}</TableHead>
                                 <TableHead className="hidden md:table-cell">
                                     {t('Address')}
@@ -309,7 +457,7 @@ export default function ClubsIndex({
                             {paginated.data.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={6}
+                                        colSpan={columnCount}
                                         className="py-10 text-center text-sm text-muted-foreground"
                                     >
                                         {t('No clubs found.')}
@@ -318,6 +466,30 @@ export default function ClubsIndex({
                             ) : (
                                 paginated.data.map((club) => (
                                     <TableRow key={club.id}>
+                                        {draftIds.length > 0 && (
+                                            <TableCell>
+                                                {club.status === 'draft' && (
+                                                    <Checkbox
+                                                        aria-label={t(
+                                                            'Select {{name}}',
+                                                            { name: club.name },
+                                                        )}
+                                                        checked={chosen.includes(
+                                                            club.id,
+                                                        )}
+                                                        onCheckedChange={(
+                                                            checked,
+                                                        ) =>
+                                                            toggleSelected(
+                                                                [club.id],
+                                                                checked ===
+                                                                    true,
+                                                            )
+                                                        }
+                                                    />
+                                                )}
+                                            </TableCell>
+                                        )}
                                         <TableCell>
                                             <span className="font-medium">
                                                 {club.name}
@@ -371,6 +543,19 @@ export default function ClubsIndex({
                                             {club.sessions_count}
                                         </TableCell>
                                         <TableCell className="space-x-1 text-right">
+                                            {club.status === 'draft' && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    type="button"
+                                                    onClick={() =>
+                                                        approve(club.id)
+                                                    }
+                                                    title={t('Publish')}
+                                                >
+                                                    <Check className="h-4 w-4" />
+                                                </Button>
+                                            )}
                                             {club.status === 'pending' && (
                                                 <>
                                                     <Button

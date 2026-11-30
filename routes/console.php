@@ -7,6 +7,7 @@ use App\Console\Commands\Community\SendSessionChatDigestsCommand;
 use App\Console\Commands\Community\SendSessionReminders;
 use App\Console\Commands\Editions\ReleaseExpiredHolds;
 use App\Console\Commands\FoundingCircle\PromoteRegisterInscriptionsCommand;
+use App\Console\Commands\Import\ReleaseStaleImportsCommand;
 use App\Console\Commands\Mail\SendPostDeliveryFollowUps;
 use App\Console\Commands\Monitoring\PruneMonitoringHistoryCommand;
 use App\Console\Commands\Monitoring\RunHealthChecksCommand;
@@ -56,6 +57,11 @@ Schedule::command(SendMatchCards::class)
 
 Schedule::command(PruneSessionChatMessagesCommand::class)
     ->daily()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command(ReleaseStaleImportsCommand::class)
+    ->everyFiveMinutes()
     ->withoutOverlapping()
     ->onOneServer();
 

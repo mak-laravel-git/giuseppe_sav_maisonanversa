@@ -90,6 +90,8 @@ class AddSecurityHeaders
             'style-src' => $style,
             'font-src' => $font,
             'img-src' => $img,
+            // blob: lets the admin preview a video before it is uploaded.
+            'media-src' => ["'self'", 'blob:'],
             'connect-src' => $connect,
             'frame-src' => [
                 "'self'",

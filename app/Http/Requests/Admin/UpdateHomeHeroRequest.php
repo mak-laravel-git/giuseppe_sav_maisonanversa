@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Admin;
 
 use App\Enums\HomeHeroAction;
+use App\Enums\HomeHeroMediaType;
 use App\Models\HomeHero;
 use App\Support\HomeHeroPresenter;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -33,6 +34,7 @@ class UpdateHomeHeroRequest extends FormRequest
         $rules = [
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
             'remove_image' => ['sometimes', 'boolean'],
+            'media_type' => ['sometimes', Rule::enum(HomeHeroMediaType::class)],
             'eyebrow' => ['required', 'string', 'max:160'],
             'title' => ['required', 'string', 'max:80'],
             'title_accent' => ['required', 'string', 'max:80'],
@@ -57,6 +59,17 @@ class UpdateHomeHeroRequest extends FormRequest
     public function after(): array
     {
         return [
+            function (Validator $validator): void {
+                if (
+                    $this->input('media_type') === HomeHeroMediaType::Video->value
+                    && ! HomeHero::current()->hasPlayableVideo()
+                ) {
+                    $validator->errors()->add(
+                        'media_type',
+                        __('Upload a desktop MP4 video and a desktop poster before switching to video.'),
+                    );
+                }
+            },
             function (Validator $validator): void {
                 foreach (HomeHero::SLOTS as $slot) {
                     $action = HomeHeroAction::tryFrom((string) $this->input("{$slot}_action"));

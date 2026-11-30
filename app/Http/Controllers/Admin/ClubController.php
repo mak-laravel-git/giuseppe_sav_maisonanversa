@@ -6,6 +6,7 @@ use App\Enums\ClubStatus;
 use App\Enums\CornerPipelineStatus;
 use App\Enums\SessionSport;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\BulkPublishClubsRequest;
 use App\Http\Requests\Admin\MergeClubRequest;
 use App\Http\Requests\Admin\StoreClubRequest;
 use App\Http\Requests\Admin\TranslateClubRequest;
@@ -14,18 +15,21 @@ use App\Http\Requests\Admin\UpdateClubTranslationsRequest;
 use App\Jobs\TranslateModelJob;
 use App\Models\Club;
 use App\Models\CommunitySession;
+use App\Models\DataImport;
 use App\Services\Community\ClubMerger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ClubController extends Controller
 {
     private const PER_PAGE = 15;
+
+    private const MERGE_CANDIDATES = 25;
 
     /** @var list<string> */
     private const TRANSLATION_COLUMNS = ['corner_title', 'corner_body', 'corner_location'];
@@ -45,14 +49,15 @@ class ClubController extends Controller
         $city = $request->string('city')->toString();
         $flag = $request->string('flag')->toString();
 
+        // Drafts hidden by the status filter are not offered for publishing.
+        $publishableCount = in_array($status, ['', ClubStatus::Draft->value], true)
+            ? Club::query()->adminFilter($search, $city, $flag)->where('status', ClubStatus::Draft)->count()
+            : 0;
+
         $clubs = Club::query()
             ->withCount('sessions')
-            ->when($search !== '', fn ($query) => $query->matching($search))
+            ->adminFilter($search, $city, $flag)
             ->when(ClubStatus::tryFrom($status) !== null, fn ($query) => $query->where('status', $status))
-            ->when($city !== '', fn ($query) => $query->where('city', $city))
-            ->when($flag === 'partner', fn ($query) => $query->where('is_partner', true))
-            ->when($flag === 'corner', fn ($query) => $query->where('has_corner', true))
-            ->when($flag === 'corner_page', fn ($query) => $query->where('show_on_corner_page', true))
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [ClubStatus::Pending->value])
             ->orderBy('name')
             ->paginate(self::PER_PAGE)
@@ -69,6 +74,9 @@ class ClubController extends Controller
             ],
             'cities' => Club::query()->distinct()->orderBy('city')->pluck('city')->all(),
             'pendingCount' => Club::query()->where('status', ClubStatus::Pending)->count(),
+            'draftCount' => Club::query()->where('status', ClubStatus::Draft)->count(),
+            'publishableCount' => $publishableCount,
+            'activeImport' => $this->activeImport(),
             'statusOptions' => ClubStatus::options(),
         ]);
     }
@@ -83,7 +91,7 @@ class ClubController extends Controller
     public function store(StoreClubRequest $request, string $locale): RedirectResponse
     {
         $data = $request->safe()->except(['image']);
-        $data['slug'] = $this->uniqueSlug($data['name']);
+        $data['slug'] = Club::uniqueSlug($data['name']);
         $data['country'] = $data['country'] ?? 'BE';
 
         if ($request->hasFile('image')) {
@@ -126,7 +134,7 @@ class ClubController extends Controller
                 'postal_code' => $club->postal_code,
                 'country' => $club->country,
                 'website' => $club->website,
-                'phone' => $club->phone,
+                ...$this->directoryFields($club),
                 'lat' => $club->lat !== null ? (float) $club->lat : null,
                 'lng' => $club->lng !== null ? (float) $club->lng : null,
                 'image_url' => $club->imageUrl(),
@@ -161,13 +169,17 @@ class ClubController extends Controller
                     'participants_count' => (int) $session->participants_count,
                     'capacity' => $session->capacity,
                 ])->all(),
-            'mergeCandidates' => Club::query()
-                ->whereKeyNot($club->id)
-                ->where('status', '!=', ClubStatus::Merged)
+            'hasMergeCandidates' => $this->mergeCandidates($club)->exists(),
+            // Only the merge dialog asks for candidates, a few at a time.
+            'mergeCandidates' => Inertia::optional(fn (): array => $this->mergeCandidates($club)
+                ->matching($request->string('merge_search')->toString())
                 ->orderBy('name')
+                ->orderBy('id')
+                ->limit(self::MERGE_CANDIDATES)
                 ->get()
                 ->map(fn (Club $candidate): array => $this->mergeCandidateRow($candidate))
-                ->all(),
+                ->all()),
+            'mergeCandidateLimit' => self::MERGE_CANDIDATES,
             'locales' => config('maison.locales'),
             'translations' => $this->translationBundle($club),
             'translationStatus' => $this->translationStatus($club),
@@ -188,7 +200,7 @@ class ClubController extends Controller
                 'lat' => $club->lat !== null ? (float) $club->lat : null,
                 'lng' => $club->lng !== null ? (float) $club->lng : null,
                 'website' => $club->website,
-                'phone' => $club->phone,
+                ...$this->directoryFields($club),
                 'status' => $club->status->value,
                 'is_partner' => $club->is_partner,
                 'is_session_venue' => $club->is_session_venue,
@@ -311,6 +323,38 @@ class ClubController extends Controller
         return back();
     }
 
+    /**
+     * Publish many drafts at once. Member submissions waiting for approval are
+     * never part of it.
+     */
+    public function bulkPublish(BulkPublishClubsRequest $request, string $locale): RedirectResponse
+    {
+        $query = Club::query()->where('status', ClubStatus::Draft);
+
+        if ($request->boolean('all')) {
+            $query->adminFilter(
+                (string) $request->validated('search'),
+                (string) $request->validated('city'),
+                (string) $request->validated('flag'),
+            );
+        } else {
+            $query->whereKey($request->validated('ids'));
+        }
+
+        $published = $query->update([
+            'status' => ClubStatus::Approved,
+            'approved_by_id' => $request->user()->id,
+            'approved_at' => now(),
+        ]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => __('Clubs published: :count', ['count' => $published]),
+        ]);
+
+        return back();
+    }
+
     public function reject(Request $request, string $locale, Club $club): RedirectResponse
     {
         $club->update([
@@ -372,6 +416,54 @@ class ClubController extends Controller
     }
 
     /**
+     * @return Builder<Club>
+     */
+    private function mergeCandidates(Club $club): Builder
+    {
+        return Club::query()
+            ->whereKeyNot($club->id)
+            ->where('status', '!=', ClubStatus::Merged);
+    }
+
+    /**
+     * @return array{id: int, status_label: string, progress: int}|null
+     */
+    private function activeImport(): ?array
+    {
+        $import = DataImport::query()->ofType(DataImport::TYPE_CLUBS)->active()->first();
+
+        return $import === null ? null : [
+            'id' => $import->id,
+            'status_label' => $import->status->label(),
+            'progress' => $import->progressPercentage(),
+        ];
+    }
+
+    /**
+     * Contact and tracking details that only staff pages receive.
+     *
+     * @return array{
+     *     phone: string|null,
+     *     email: string|null,
+     *     instagram: string|null,
+     *     number_of_courts: int|null,
+     *     notes: string|null,
+     *     outreach_status: string|null
+     * }
+     */
+    private function directoryFields(Club $club): array
+    {
+        return [
+            'phone' => $club->phone,
+            'email' => $club->email,
+            'instagram' => $club->instagram,
+            'number_of_courts' => $club->number_of_courts,
+            'notes' => $club->notes,
+            'outreach_status' => $club->outreach_status,
+        ];
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function mergeCandidateRow(Club $club): array
@@ -386,7 +478,7 @@ class ClubController extends Controller
             'lat' => $club->lat !== null ? (float) $club->lat : null,
             'lng' => $club->lng !== null ? (float) $club->lng : null,
             'website' => $club->website,
-            'phone' => $club->phone,
+            ...$this->directoryFields($club),
             'status' => $club->status->value,
             'status_label' => $club->status->label(),
             'sports' => array_values((array) $club->sports),
@@ -491,19 +583,5 @@ class ClubController extends Controller
         }
 
         Storage::disk('public')->delete($club->image_path);
-    }
-
-    private function uniqueSlug(string $name): string
-    {
-        $base = Str::slug($name) ?: 'club';
-        $slug = $base;
-        $suffix = 2;
-
-        while (Club::query()->where('slug', $slug)->exists()) {
-            $slug = $base.'-'.$suffix;
-            $suffix++;
-        }
-
-        return $slug;
     }
 }

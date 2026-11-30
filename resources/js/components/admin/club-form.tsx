@@ -52,6 +52,12 @@ export function ClubForm({
         lng: club?.lng != null ? String(club.lng) : '',
         website: club?.website ?? '',
         phone: club?.phone ?? '',
+        email: club?.email ?? '',
+        instagram: club?.instagram ?? '',
+        number_of_courts:
+            club?.number_of_courts != null ? String(club.number_of_courts) : '',
+        notes: club?.notes ?? '',
+        outreach_status: club?.outreach_status ?? '',
         status: club?.status ?? 'approved',
         is_partner: club?.is_partner ?? false,
         is_session_venue: club?.is_session_venue ?? true,
@@ -318,6 +324,80 @@ export function ClubForm({
                         />
                         {t('Visible in session search')}
                     </label>
+                </div>
+            </AdminPanel>
+
+            <AdminPanel
+                title={t('Contact and notes')}
+                description={t('Only staff can see these details.')}
+            >
+                <div className="space-y-5">
+                    <div className="grid gap-5 md:grid-cols-2">
+                        <Field label={t('Email')} error={form.errors.email}>
+                            <Input
+                                type="email"
+                                value={form.data.email}
+                                onChange={(event) =>
+                                    form.setData('email', event.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label={t('Instagram')}
+                            error={form.errors.instagram}
+                        >
+                            <Input
+                                value={form.data.instagram}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'instagram',
+                                        event.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label={t('Number of courts')}
+                            error={form.errors.number_of_courts}
+                        >
+                            <Input
+                                type="number"
+                                min={0}
+                                max={200}
+                                value={form.data.number_of_courts}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'number_of_courts',
+                                        event.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label={t('Outreach status')}
+                            error={form.errors.outreach_status}
+                        >
+                            <Input
+                                value={form.data.outreach_status}
+                                maxLength={100}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'outreach_status',
+                                        event.target.value,
+                                    )
+                                }
+                            />
+                        </Field>
+                    </div>
+                    <Field label={t('Notes')} error={form.errors.notes}>
+                        <Textarea
+                            value={form.data.notes}
+                            rows={4}
+                            onChange={(event) =>
+                                form.setData('notes', event.target.value)
+                            }
+                        />
+                    </Field>
                 </div>
             </AdminPanel>
 

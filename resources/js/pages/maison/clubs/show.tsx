@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { ExternalLink, MapPin, Phone } from 'lucide-react';
+import { ExternalLink, MapPin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { CommunityTabs } from '@/components/maison/community/community-tabs';
 import { PartnerBadge } from '@/components/maison/community/partner-badge';
@@ -13,7 +13,6 @@ import type { ClubCard, SessionCard as SessionCardData } from '@/types/session';
 type ClubProfile = ClubCard & {
     slug: string;
     website: string | null;
-    phone: string | null;
     upcoming_sessions: SessionCardData[];
     upcoming_sessions_count: number;
 };
@@ -64,15 +63,6 @@ export default function ClubShow({ club }: { club: ClubProfile }) {
                                         />
                                         {club.address}
                                     </p>
-                                    {club.phone && (
-                                        <p className="inline-flex items-center gap-2">
-                                            <Phone
-                                                className="size-4 shrink-0"
-                                                aria-hidden="true"
-                                            />
-                                            {club.phone}
-                                        </p>
-                                    )}
                                     {club.website && (
                                         <a
                                             href={club.website}

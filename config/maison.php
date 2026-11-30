@@ -266,6 +266,34 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Club import
+    |--------------------------------------------------------------------------
+    |
+    | Spellings that mean the same city, so an import file updates the existing
+    | club instead of adding a second one. Capitals, accents and punctuation are
+    | ignored already.
+    |
+    */
+
+    'club_import' => [
+        'city_aliases' => [
+            'antwerp' => ['antwerpen', 'anvers'],
+            'brussels' => ['brussel', 'bruxelles'],
+            'ghent' => ['gent', 'gand'],
+            'bruges' => ['brugge'],
+            'liege' => ['luik', 'lüttich'],
+            'leuven' => ['louvain'],
+            'mechelen' => ['malines'],
+            'namur' => ['namen'],
+            'ostend' => ['oostende', 'ostende'],
+            'kortrijk' => ['courtrai'],
+            'tournai' => ['doornik'],
+            'the hague' => ['den haag', '’s-gravenhage', 'la haye'],
+        ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Integration seams
     |--------------------------------------------------------------------------
     */

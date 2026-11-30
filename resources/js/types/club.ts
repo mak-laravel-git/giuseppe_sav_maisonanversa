@@ -20,29 +20,39 @@ export type AdminClubRow = {
     created_at: string | null;
 };
 
-export type AdminClubDetail = AdminClubRow & {
-    street: string | null;
-    postal_code: string | null;
-    country: string;
-    website: string | null;
+/** Contact and tracking details that only staff pages receive. */
+export type AdminClubDirectoryFields = {
     phone: string | null;
-    lat: number | null;
-    lng: number | null;
-    image_url: string | null;
-    corner_pipeline_status: string | null;
-    corner_pipeline_label: string | null;
-    corner_title: string | null;
-    corner_body: string | null;
-    corner_location: string | null;
-    sort_order: number;
-    submitted_by: { id: number; name: string; email: string } | null;
-    approved_by: { id: number; name: string } | null;
-    approved_at: string | null;
-    merged_into: { id: number; name: string; city: string } | null;
-    duplicates: { id: number; name: string; city: string }[];
+    email: string | null;
+    instagram: string | null;
+    number_of_courts: number | null;
+    notes: string | null;
+    outreach_status: string | null;
 };
 
-export type AdminClubFormValues = {
+export type AdminClubDetail = AdminClubRow &
+    AdminClubDirectoryFields & {
+        street: string | null;
+        postal_code: string | null;
+        country: string;
+        website: string | null;
+        lat: number | null;
+        lng: number | null;
+        image_url: string | null;
+        corner_pipeline_status: string | null;
+        corner_pipeline_label: string | null;
+        corner_title: string | null;
+        corner_body: string | null;
+        corner_location: string | null;
+        sort_order: number;
+        submitted_by: { id: number; name: string; email: string } | null;
+        approved_by: { id: number; name: string } | null;
+        approved_at: string | null;
+        merged_into: { id: number; name: string; city: string } | null;
+        duplicates: { id: number; name: string; city: string }[];
+    };
+
+export type AdminClubFormValues = AdminClubDirectoryFields & {
     id: number;
     name: string;
     sports: string[];
@@ -53,7 +63,6 @@ export type AdminClubFormValues = {
     lat: number | null;
     lng: number | null;
     website: string | null;
-    phone: string | null;
     status: string;
     is_partner: boolean;
     is_session_venue: boolean;
@@ -74,7 +83,7 @@ export type ClubFormOptions = {
     pipelineStatuses: ClubStatusOption[];
 };
 
-export type MergeCandidate = {
+export type MergeCandidate = AdminClubDirectoryFields & {
     id: number;
     name: string;
     street: string | null;
@@ -84,7 +93,6 @@ export type MergeCandidate = {
     lat: number | null;
     lng: number | null;
     website: string | null;
-    phone: string | null;
     status: string;
     status_label: string;
     sports: string[];

@@ -30,6 +30,7 @@ class AdminContentHandover
         'app_notifications.created_by',
         'founding_circle_claims.reviewed_by_id',
         'monitoring_restarts.operator_id',
+        'data_imports.user_id',
     ];
 
     /**
