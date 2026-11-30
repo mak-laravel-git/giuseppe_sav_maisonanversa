@@ -60,6 +60,7 @@ class AccountResetExecutor
         private EditionInventory $inventory,
         private FoundingCircleRegisterSnapshot $register,
         private CheckoutSessionExpirer $checkoutSessions,
+        private AdminContentHandover $contentHandover,
     ) {}
 
     /**
@@ -191,7 +192,7 @@ class AccountResetExecutor
     private function apply(AccountResetPlan $plan): void
     {
         // Admin content changes hands first, or removing the account would take it along.
-        $this->handOver($plan);
+        $this->contentHandover->apply($plan->heirId, $plan->handover, $plan->hostSeats, $plan->scoreTeams);
 
         $this->deleteRows('founding_circle_register', 'id', array_column($plan->registerEntries, 'id'));
 
@@ -223,34 +224,6 @@ class AccountResetExecutor
         $this->deleteModels(Club::class, array_column($plan->clubs, 'id'));
 
         $this->deleteAccounts($plan);
-    }
-
-    private function handOver(AccountResetPlan $plan): void
-    {
-        foreach ($plan->handover as $change) {
-            foreach (array_chunk($change['ids'], self::CHUNK) as $ids) {
-                DB::table($change['table'])->whereIn('id', $ids)->update([$change['column'] => $plan->heirId]);
-            }
-        }
-
-        foreach ($plan->hostSeats as $seat) {
-            $row = DB::table('community_session_participants')
-                ->where('community_session_id', $seat['session_id'])
-                ->where('user_id', $seat['from']);
-
-            if ($seat['action'] === 'transfer') {
-                $row->update(['user_id' => $plan->heirId]);
-            } else {
-                $row->delete();
-            }
-        }
-
-        foreach ($plan->scoreTeams as $teams) {
-            DB::table('community_session_scores')->where('id', $teams['score_id'])->update([
-                'team_a' => json_encode($teams['team_a'], JSON_THROW_ON_ERROR),
-                'team_b' => json_encode($teams['team_b'], JSON_THROW_ON_ERROR),
-            ]);
-        }
     }
 
     private function releaseEditions(AccountResetPlan $plan): void

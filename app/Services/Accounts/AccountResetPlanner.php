@@ -13,7 +13,6 @@ use App\Models\Club;
 use App\Models\CommunityEvent;
 use App\Models\CommunityPost;
 use App\Models\CommunitySession;
-use App\Models\CommunitySessionScore;
 use App\Models\EditionPiece;
 use App\Models\FoundingCircleClaim;
 use App\Models\FoundingCircleRegisterEntry;
@@ -41,7 +40,10 @@ use Throwable;
  */
 class AccountResetPlanner
 {
-    public function __construct(private FoundingCircleRegistrar $registrar) {}
+    public function __construct(
+        private FoundingCircleRegistrar $registrar,
+        private AdminContentHandover $contentHandover,
+    ) {}
 
     /**
      * The super-admin who receives what admins created.
@@ -129,23 +131,16 @@ class AccountResetPlanner
                 ->whereIn('community_session_id', $sessionIds)
                 ->orWhereIn('submitted_by', $customerIds)));
 
-        $handover = $this->handover($adminIds, [
-            'clubs.submitted_by_id' => $clubIds,
-            'clubs.approved_by_id' => $clubIds,
-            'community_posts.author_id' => $postIds,
-            'community_comments.author_id' => $commentIds,
-            'community_sessions.host_id' => $sessionIds,
-            'community_session_messages.user_id' => $messageIds,
-            'community_session_messages.reported_by_id' => $messageIds,
-            'community_session_scores.submitted_by' => $scoreIds,
-            'community_session_scores.reviewed_by' => $scoreIds,
-            'community_reports.reporter_id' => $this->ids(DB::table('community_reports')->whereIn('community_post_id', $postIds)),
-            'app_notifications.created_by' => [],
-            'founding_circle_claims.reviewed_by_id' => $claims->modelKeys(),
-            'monitoring_restarts.operator_id' => [],
+        ['handover' => $handover, 'hostSeats' => $hostSeats, 'scoreTeams' => $scoreTeams] = $this->contentHandover->plan($heir, $adminIds, [
+            'clubs' => $clubIds,
+            'community_posts' => $postIds,
+            'community_comments' => $commentIds,
+            'community_sessions' => $sessionIds,
+            'community_session_messages' => $messageIds,
+            'community_session_scores' => $scoreIds,
+            'community_reports' => $this->ids(DB::table('community_reports')->whereIn('community_post_id', $postIds)),
+            'founding_circle_claims' => $claims->modelKeys(),
         ]);
-
-        [$hostSeats, $scoreTeams] = $this->hostSeats($heir, $adminIds, $scoreIds);
 
         $transferredSeats = count(array_filter($hostSeats, fn (array $seat): bool => $seat['action'] === 'transfer'));
 
@@ -447,95 +442,6 @@ class AccountResetPlanner
             ->sortKeys()
             ->values()
             ->all();
-    }
-
-    /**
-     * Rows that move from a deleted admin to the heir. Rows that go away with a
-     * deleted parent are left out.
-     *
-     * @param  list<int>  $adminIds
-     * @param  array<string, list<int>>  $columns  "table.column" => ids that will be deleted instead.
-     * @return list<array{table: string, column: string, ids: list<int>}>
-     */
-    private function handover(array $adminIds, array $columns): array
-    {
-        $handover = [];
-
-        foreach ($columns as $target => $deletedIds) {
-            [$table, $column] = explode('.', $target);
-
-            $ids = $this->ids(DB::table($table)->whereIn($column, $adminIds)->whereNotIn('id', $deletedIds));
-
-            if ($ids !== []) {
-                $handover[] = ['table' => $table, 'column' => $column, 'ids' => $ids];
-            }
-        }
-
-        return $handover;
-    }
-
-    /**
-     * The host also sits in the player list and in the score teams of their own
-     * session, so those follow the session to the heir.
-     *
-     * @param  list<int>  $adminIds
-     * @param  list<int>  $deletedScoreIds
-     * @return array{0: list<array{session_id: int, from: int, action: string}>, 1: list<array{score_id: int, team_a: list<int>, team_b: list<int>}>}
-     */
-    private function hostSeats(User $heir, array $adminIds, array $deletedScoreIds): array
-    {
-        $seats = [];
-        $teams = [];
-
-        $sessions = CommunitySession::query()
-            ->with(['participantRecords', 'scores'])
-            ->whereIn('host_id', $adminIds)
-            ->orderBy('id')
-            ->get();
-
-        foreach ($sessions as $session) {
-            $hostId = (int) $session->host_id;
-
-            if ($session->participantRecords->contains('user_id', $hostId)) {
-                $seats[] = [
-                    'session_id' => $session->id,
-                    'from' => $hostId,
-                    'action' => $session->participantRecords->contains('user_id', $heir->id) ? 'drop' : 'transfer',
-                ];
-            }
-
-            foreach ($session->scores->sortBy('id') as $score) {
-                $change = $this->teamsWithHeir($score, $hostId, $heir->id);
-
-                if ($change !== null && ! in_array($score->id, $deletedScoreIds, true)) {
-                    $teams[] = $change;
-                }
-            }
-        }
-
-        return [$seats, $teams];
-    }
-
-    /**
-     * @return array{score_id: int, team_a: list<int>, team_b: list<int>}|null
-     */
-    private function teamsWithHeir(CommunitySessionScore $score, int $hostId, int $heirId): ?array
-    {
-        $teamA = array_map(intval(...), array_values((array) $score->team_a));
-        $teamB = array_map(intval(...), array_values((array) $score->team_b));
-        $players = [...$teamA, ...$teamB];
-
-        if (! in_array($hostId, $players, true) || in_array($heirId, $players, true)) {
-            return null;
-        }
-
-        $swap = fn (int $id): int => $id === $hostId ? $heirId : $id;
-
-        return [
-            'score_id' => $score->id,
-            'team_a' => array_map($swap, $teamA),
-            'team_b' => array_map($swap, $teamB),
-        ];
     }
 
     /**
