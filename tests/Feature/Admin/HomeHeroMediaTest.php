@@ -232,6 +232,31 @@ test('a phone poster is used even without a phone video', function () {
     );
 });
 
+test('the first response preloads the video thumbnail for each orientation', function () {
+    heroInVideoMode(['poster_mobile_path' => 'home-heroes/phone.jpg']);
+    $preload = fn (string $path, string $orientation) => sprintf(
+        '<link rel="preload" as="image" href="%s" media="(orientation: %s)"',
+        Storage::disk('public')->url($path),
+        $orientation,
+    );
+
+    $this->get('/nl')
+        ->assertSee($preload('home-heroes/desk.jpg', 'landscape'), false)
+        ->assertSee($preload('home-heroes/phone.jpg', 'portrait'), false)
+        ->assertDontSee('as="video"', false);
+});
+
+test('the first response preloads the photograph and no thumbnail while the background is an image', function () {
+    HomeHero::current()->update([
+        'image_path' => 'home-heroes/mansion.jpg',
+        'poster_desktop_path' => 'home-heroes/desk.jpg',
+    ]);
+
+    $this->get('/nl')
+        ->assertSee(sprintf('<link rel="preload" as="image" href="%s"', Storage::disk('public')->url('home-heroes/mansion.jpg')), false)
+        ->assertDontSee('(orientation:', false);
+});
+
 test('the editor receives the background type and every media slot', function () {
     heroInVideoMode();
 

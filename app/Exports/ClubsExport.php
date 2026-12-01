@@ -69,15 +69,10 @@ class ClubsExport extends ClubSheetExport implements FromQuery, WithCustomCsvSet
     }
 
     /**
-     * A semicolon and a byte order mark open correctly in Belgian Excel.
-     *
      * @return array<string, mixed>
      */
     public function getCsvSettings(): array
     {
-        return [
-            'delimiter' => ';',
-            'use_bom' => true,
-        ];
+        return self::CSV_SETTINGS;
     }
 }

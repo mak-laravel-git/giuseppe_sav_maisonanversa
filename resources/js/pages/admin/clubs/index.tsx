@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
+import { ClubExportPanel } from '@/components/admin/club-export-panel';
 import { DataPagination } from '@/components/admin/data-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -43,6 +44,7 @@ import exportRoutes from '@/routes/admin/clubs/exports';
 import importRoutes from '@/routes/admin/clubs/imports';
 import type { Paginated } from '@/types/admin';
 import type { AdminClubRow, ClubStatusOption } from '@/types/club';
+import type { DataExportFormat, DataExportSummary } from '@/types/data-export';
 
 type ClubFlag = 'all' | 'partner' | 'corner' | 'corner_page';
 
@@ -68,6 +70,7 @@ export default function ClubsIndex({
     draftCount,
     publishableCount,
     activeImport,
+    exports,
     statusOptions,
 }: {
     clubs: Paginated<AdminClubRow>;
@@ -77,6 +80,7 @@ export default function ClubsIndex({
     draftCount: number;
     publishableCount: number;
     activeImport: { id: number; status_label: string; progress: number } | null;
+    exports: DataExportSummary[];
     statusOptions: ClubStatusOption[];
 }) {
     const { t } = useTranslation();
@@ -93,6 +97,27 @@ export default function ClubsIndex({
     // Only clubs that are on screen can be published by selection.
     const chosen = draftIds.filter((id) => selected.includes(id));
     const columnCount = draftIds.length > 0 ? 7 : 6;
+    const [requesting, setRequesting] = useState(false);
+
+    function isExporting(format: DataExportFormat) {
+        return (
+            requesting ||
+            exports.some((item) => item.format === format && item.is_running)
+        );
+    }
+
+    function requestExport(format: DataExportFormat) {
+        router.post(
+            exportRoutes.store(locale).url,
+            { format },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setRequesting(true),
+                onFinish: () => setRequesting(false),
+            },
+        );
+    }
 
     function toggleSelected(ids: number[], checked: boolean) {
         setSelected((current) => [
@@ -154,9 +179,9 @@ export default function ClubsIndex({
     }
 
     function selectFlag(next: string) {
-        const value = (FLAG_TABS.some((tab) => tab.value === next)
-            ? next
-            : 'all') as ClubFlag;
+        const value = (
+            FLAG_TABS.some((tab) => tab.value === next) ? next : 'all'
+        ) as ClubFlag;
 
         router.get(
             clubsRoutes.index(locale).url,
@@ -209,22 +234,21 @@ export default function ClubsIndex({
                     )}
                     icon={Building2}
                 >
-                    {/* Plain links: the browser downloads the file. */}
-                    <Button variant="outline" asChild>
-                        <a href={exportRoutes.download(locale).url}>
-                            <Download className="h-4 w-4" /> {t('Export Excel')}
-                        </a>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isExporting('xlsx')}
+                        onClick={() => requestExport('xlsx')}
+                    >
+                        <Download className="h-4 w-4" /> {t('Export Excel')}
                     </Button>
-                    <Button variant="outline" asChild>
-                        <a
-                            href={
-                                exportRoutes.download(locale, {
-                                    query: { format: 'csv' },
-                                }).url
-                            }
-                        >
-                            <Download className="h-4 w-4" /> {t('Export CSV')}
-                        </a>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={isExporting('csv')}
+                        onClick={() => requestExport('csv')}
+                    >
+                        <Download className="h-4 w-4" /> {t('Export CSV')}
                     </Button>
                     <Button variant="outline" asChild>
                         <Link href={importRoutes.index(locale)}>
@@ -237,6 +261,8 @@ export default function ClubsIndex({
                         </Link>
                     </Button>
                 </AdminPageHeader>
+
+                <ClubExportPanel exports={exports} />
 
                 {activeImport && (
                     <Link
@@ -317,7 +343,9 @@ export default function ClubsIndex({
                             id="clubs-search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder={t('Search by name, city, postal code…')}
+                            placeholder={t(
+                                'Search by name, city, postal code…',
+                            )}
                             className="w-full pl-9"
                             aria-label={t('Search')}
                         />

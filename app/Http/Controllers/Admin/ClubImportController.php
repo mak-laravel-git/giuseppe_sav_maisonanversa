@@ -7,6 +7,8 @@ use App\Enums\ClubImportWarning;
 use App\Enums\DataImportFailure;
 use App\Enums\DataImportRowAction;
 use App\Exports\ClubImportErrorsExport;
+use App\Exports\ClubImportSampleExport;
+use App\Exports\ClubImportSampleSheet;
 use App\Exports\ClubImportTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreClubImportRequest;
@@ -24,6 +26,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Maatwebsite\Excel\Excel as ExcelType;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -122,6 +125,13 @@ class ClubImportController extends Controller
     public function template(): BinaryFileResponse
     {
         return Excel::download(new ClubImportTemplateExport, 'maison-anversa-clubs-template.xlsx');
+    }
+
+    public function sample(Request $request): BinaryFileResponse
+    {
+        return $request->query('format') === 'csv'
+            ? Excel::download(new ClubImportSampleSheet, 'maison-anversa-clubs-sample.csv', ExcelType::CSV)
+            : Excel::download(new ClubImportSampleExport, 'maison-anversa-clubs-sample.xlsx', ExcelType::XLSX);
     }
 
     public function errors(string $locale, DataImport $dataImport): BinaryFileResponse

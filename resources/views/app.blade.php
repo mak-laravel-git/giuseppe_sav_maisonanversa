@@ -26,6 +26,20 @@
 
         @fonts
 
+        {{--
+            The home hero's first picture (the video's thumbnail, or the
+            photograph) starts downloading before React asks for it. The video
+            itself waits until the page has loaded.
+        --}}
+        @if (($page['component'] ?? null) === 'maison/home')
+            @if ($heroVideo = $page['props']['hero']['video'] ?? null)
+                <link rel="preload" as="image" href="{{ $heroVideo['desktop']['poster'] }}" media="(orientation: landscape)" fetchpriority="high">
+                <link rel="preload" as="image" href="{{ $heroVideo['mobile']['poster'] }}" media="(orientation: portrait)" fetchpriority="high">
+            @elseif ($heroImage = $page['props']['hero']['imageUrl'] ?? null)
+                <link rel="preload" as="image" href="{{ $heroImage }}" fetchpriority="high">
+            @endif
+        @endif
+
         @viteReactRefresh
         @vite(['resources/css/app.css', 'resources/js/app.tsx', "resources/js/pages/{$page['component']}.tsx"])
         <x-inertia::head>

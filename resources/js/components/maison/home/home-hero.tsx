@@ -45,6 +45,7 @@ export function HomeHero({ hero }: { hero: HomeHeroContent }) {
                 <img
                     src={hero.imageUrl}
                     alt=""
+                    fetchPriority="high"
                     className="absolute inset-0 h-full w-full object-cover"
                 />
             ) : (

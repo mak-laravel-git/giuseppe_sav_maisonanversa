@@ -6,6 +6,7 @@ use App\Console\Commands\Community\SendOpenSpotsAlerts;
 use App\Console\Commands\Community\SendSessionChatDigestsCommand;
 use App\Console\Commands\Community\SendSessionReminders;
 use App\Console\Commands\Editions\ReleaseExpiredHolds;
+use App\Console\Commands\Export\PruneDataExportsCommand;
 use App\Console\Commands\FoundingCircle\PromoteRegisterInscriptionsCommand;
 use App\Console\Commands\Import\ReleaseStaleImportsCommand;
 use App\Console\Commands\Mail\SendPostDeliveryFollowUps;
@@ -61,6 +62,11 @@ Schedule::command(PruneSessionChatMessagesCommand::class)
     ->onOneServer();
 
 Schedule::command(ReleaseStaleImportsCommand::class)
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command(PruneDataExportsCommand::class)
     ->everyFiveMinutes()
     ->withoutOverlapping()
     ->onOneServer();

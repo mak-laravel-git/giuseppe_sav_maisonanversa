@@ -94,6 +94,24 @@ export default function ClubImport({
                         </a>
                     </Button>
                     <Button variant="outline" asChild>
+                        <a href={importRoutes.sample(locale).url}>
+                            <Download className="size-4" />
+                            {t('Sample Excel')}
+                        </a>
+                    </Button>
+                    <Button variant="outline" asChild>
+                        <a
+                            href={
+                                importRoutes.sample(locale, {
+                                    query: { format: 'csv' },
+                                }).url
+                            }
+                        >
+                            <Download className="size-4" />
+                            {t('Sample CSV')}
+                        </a>
+                    </Button>
+                    <Button variant="outline" asChild>
                         <Link href={clubsRoutes.index(locale)}>
                             {t('Back to clubs')}
                         </Link>
@@ -187,6 +205,11 @@ function UploadPanel({
                         ))}
                     </p>
                     <p>{t('The dark columns are required.')}</p>
+                    <p>
+                        {t(
+                            'Not sure about the format? Download a sample file above and look at it first.',
+                        )}
+                    </p>
                     <p>
                         {t(
                             'To edit existing clubs, use the Excel export: a CSV file shows an apostrophe before some phone numbers.',
