@@ -48,6 +48,25 @@ function subscribeToNothing(): () => void {
     return () => {};
 }
 
+function subscribeToPageLoad(onChange: () => void): () => void {
+    window.addEventListener('load', onChange);
+
+    return () => window.removeEventListener('load', onChange);
+}
+
+/**
+ * True once the page has finished loading, so the video never competes with the
+ * scripts, fonts and images the site needs to open. It is already true after a
+ * client-side visit.
+ */
+function usePageLoaded(): boolean {
+    return useSyncExternalStore(
+        subscribeToPageLoad,
+        () => document.readyState === 'complete',
+        () => false,
+    );
+}
+
 function useMediaQuery(query: string, serverValue: boolean): boolean {
     const subscribe = useCallback(
         (onChange: () => void) => {
@@ -68,9 +87,18 @@ function useMediaQuery(query: string, serverValue: boolean): boolean {
 
 /**
  * The moving hero background. The poster is always painted first; the video is
- * only requested for visitors who allow motion, and only fades in once it plays.
+ * only requested once the poster and the page have loaded, only for visitors who
+ * allow motion, and only fades in once it plays.
  */
 export function HeroVideo({ video }: { video: HeroVideoContent }) {
+    const pageLoaded = usePageLoaded();
+    const [posterSettled, setPosterSettled] = useState(false);
+    // A cached or server-rendered poster can finish before `onLoad` is attached.
+    const posterRef = useCallback((poster: HTMLImageElement | null) => {
+        if (poster?.complete) {
+            setPosterSettled(true);
+        }
+    }, []);
     const portrait = useMediaQuery(PORTRAIT, false);
     const reducedMotion = useMediaQuery(REDUCED_MOTION, true);
     const connectionAllows = useSyncExternalStore(
@@ -85,14 +113,21 @@ export function HeroVideo({ video }: { video: HeroVideoContent }) {
             <picture>
                 <source media={PORTRAIT} srcSet={video.mobile.poster} />
                 <img
+                    ref={posterRef}
                     src={video.desktop.poster}
                     alt=""
                     fetchPriority="high"
+                    onLoad={() => setPosterSettled(true)}
+                    // A broken poster must not keep the video away.
+                    onError={() => setPosterSettled(true)}
                     className="absolute inset-0 h-full w-full object-cover"
                 />
             </picture>
 
-            {!reducedMotion && connectionAllows ? (
+            {pageLoaded &&
+            posterSettled &&
+            !reducedMotion &&
+            connectionAllows ? (
                 <HeroVideoPlayer key={source.mp4} source={source} />
             ) : null}
         </>

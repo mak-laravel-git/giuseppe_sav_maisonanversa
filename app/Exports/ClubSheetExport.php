@@ -18,6 +18,12 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
  */
 abstract class ClubSheetExport implements ShouldAutoSize, WithCustomValueBinder, WithStyles
 {
+    /** A semicolon and a byte order mark open correctly in Belgian Excel. */
+    protected const CSV_SETTINGS = [
+        'delimiter' => ';',
+        'use_bom' => true,
+    ];
+
     /** Excel would drop the leading zero or "+" of these when typed as numbers. */
     private const TEXT_COLUMNS = ['postal_code', 'phone'];
 

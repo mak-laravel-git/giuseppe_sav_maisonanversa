@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\ClubStatus;
 use App\Enums\CornerPipelineStatus;
+use App\Enums\DataExportStatus;
 use App\Enums\SessionSport;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\BulkPublishClubsRequest;
@@ -15,8 +16,11 @@ use App\Http\Requests\Admin\UpdateClubTranslationsRequest;
 use App\Jobs\TranslateModelJob;
 use App\Models\Club;
 use App\Models\CommunitySession;
+use App\Models\DataExport;
 use App\Models\DataImport;
+use App\Models\User;
 use App\Services\Community\ClubMerger;
+use App\Services\Export\DataExportManager;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -77,6 +81,7 @@ class ClubController extends Controller
             'draftCount' => Club::query()->where('status', ClubStatus::Draft)->count(),
             'publishableCount' => $publishableCount,
             'activeImport' => $this->activeImport(),
+            'exports' => fn (): array => $this->exports($request->user()),
             'statusOptions' => ClubStatus::options(),
         ]);
     }
@@ -437,6 +442,38 @@ class ClubController extends Controller
             'status_label' => $import->status->label(),
             'progress' => $import->progressPercentage(),
         ];
+    }
+
+    /**
+     * This person's newest export of each format, as long as it can still be
+     * followed or downloaded.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function exports(User $user): array
+    {
+        return DataExport::query()
+            ->ofType(DataExport::TYPE_CLUBS)
+            ->where('user_id', $user->id)
+            ->where('status', '!=', DataExportStatus::Expired)
+            ->where('updated_at', '>', now()->subHours(DataExportManager::RETENTION_HOURS))
+            ->latest('id')
+            ->get()
+            ->unique('format')
+            ->map(fn (DataExport $export): array => [
+                'id' => $export->id,
+                'format' => $export->format,
+                'status' => $export->status->value,
+                'status_label' => $export->status->label(),
+                'is_running' => $export->status->isRunning(),
+                'waiting_for_worker' => $export->status->isRunning()
+                    && $export->updated_at->lt(now()->subSeconds(DataExportManager::SILENT_SECONDS)),
+                'is_downloadable' => $export->isDownloadable(),
+                'row_count' => $export->row_count,
+                'expires_at' => $export->expires_at?->toIso8601String(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**

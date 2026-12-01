@@ -762,15 +762,21 @@ Route::prefix('{locale}')
                     Route::get('/', 'index')->name('index');
                     Route::post('/', 'store')->name('store')->middleware('throttle:20,1');
                     Route::get('template', 'template')->name('template');
+                    Route::get('sample', 'sample')->name('sample');
                     Route::get('{dataImport}', 'show')->name('show')->whereNumber('dataImport');
                     Route::get('{dataImport}/errors', 'errors')->name('errors')->whereNumber('dataImport');
                     Route::post('{dataImport}/confirm', 'confirm')->name('confirm')->whereNumber('dataImport');
                     Route::post('{dataImport}/cancel', 'cancel')->name('cancel')->whereNumber('dataImport');
                 });
 
-            Route::get('clubs/exports', [ClubExportController::class, 'download'])
+            Route::controller(ClubExportController::class)
                 ->middleware('permission:'.PermissionEnum::CLUBS_MANAGE->value)
-                ->name('clubs.exports.download');
+                ->prefix('clubs/exports')
+                ->name('clubs.exports.')
+                ->group(function () {
+                    Route::post('/', 'store')->name('store')->middleware('throttle:20,1');
+                    Route::get('{dataExport}', 'download')->name('download')->whereNumber('dataExport');
+                });
 
             Route::controller(AdminClubController::class)
                 ->middleware('permission:'.PermissionEnum::CLUBS_MANAGE->value)
