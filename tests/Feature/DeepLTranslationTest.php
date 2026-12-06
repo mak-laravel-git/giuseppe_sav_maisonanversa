@@ -39,7 +39,7 @@ test('community posts auto-detect the content column and skip status', function 
         ->not->toContain('email');
 });
 
-test('products use all nine explicit translatable columns', function () {
+test('products use all ten explicit translatable columns', function () {
     $product = Product::query()->where('slug', Product::FOUNDING_SLUG)->first();
 
     expect($product->translatableColumns())
@@ -49,6 +49,7 @@ test('products use all nine explicit translatable columns', function () {
             'hero_eyebrow',
             'hero_subtitle',
             'description',
+            'long_description',
             'expected_delivery_label',
             'meta_title',
             'meta_description',
@@ -299,7 +300,7 @@ test('a deepl quota error does not persist translation rows', function () {
     expect($post->translations()->count())->toBe(0);
 });
 
-test('admin event show uses translated copy while product edit stays dutch', function () {
+test('admin event show uses translated copy and product edit shows the selected language', function () {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 
     fakeDeepLTranslations();
@@ -330,7 +331,14 @@ test('admin event show uses translated copy while product edit stays dutch', fun
         ->get(route('admin.products.edit', ['locale' => 'en', 'product' => $product->id]))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
-            ->where('product.name', $product->name)
+            ->where('product.name', 'EN Founding Racket')
+        );
+
+    $this->actingAs($admin)
+        ->get(route('admin.products.edit', ['locale' => 'nl', 'product' => $product->id]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->where('product.name', 'Founding Racket')
         );
 });
 
@@ -635,4 +643,12 @@ test('translation retry queues jobs for a specific model id', function () {
             TranslateModelJob::class,
             fn (TranslateModelJob $job): bool => $job->modelClass === CommunityPost::class && $job->modelId === $second->id,
         )->count())->toBe(0);
+});
+
+test('a translate job queued before onlyColumns and force existed still runs with safe defaults', function () {
+    // Unserializing an old payload skips the constructor, like this does.
+    $job = (new ReflectionClass(TranslateModelJob::class))->newInstanceWithoutConstructor();
+
+    expect($job->onlyColumns)->toBeNull()
+        ->and($job->force)->toBeFalse();
 });

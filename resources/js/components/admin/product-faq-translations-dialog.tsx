@@ -3,6 +3,7 @@ import { Languages, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TranslationSourceNote } from '@/components/admin/translation-source-note';
 import InputError from '@/components/input-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -32,12 +33,21 @@ type TranslationStatus = {
 
 type ProductLocale = 'nl' | 'en' | 'fr';
 
+/** Props reloaded in the background after a DeepL run is queued. */
+const REFRESH_PROPS = [
+    'faqTranslations',
+    'faqTranslationStatus',
+    'faqTranslationSources',
+];
+
 interface ProductFaqTranslationsDialogProps {
     productId: number;
     faqId: number;
     locales: string[];
     translations: Record<string, LocaleCopy>;
     translationStatus: Record<string, TranslationStatus>;
+    /** The language each field was written in. */
+    sources?: Record<string, string>;
     triggerClassName?: string;
 }
 
@@ -70,6 +80,7 @@ export function ProductFaqTranslationsDialog({
     locales,
     translations,
     translationStatus,
+    sources = {},
     triggerClassName,
 }: ProductFaqTranslationsDialogProps) {
     const { t } = useTranslation();
@@ -77,7 +88,9 @@ export function ProductFaqTranslationsDialog({
     const [open, setOpen] = useState(false);
     const [wasOpen, setWasOpen] = useState(false);
     const [translating, setTranslating] = useState(false);
-    const [activeLocale, setActiveLocale] = useState<ProductLocale>('nl');
+    const [activeLocale, setActiveLocale] = useState<ProductLocale>(
+        locales.includes(locale) ? (locale as ProductLocale) : 'nl',
+    );
 
     const form = useForm(
         products.faqs.translations.update({
@@ -95,20 +108,40 @@ export function ProductFaqTranslationsDialog({
         setWasOpen(open);
 
         if (open) {
-            setActiveLocale((locales[0] as ProductLocale | undefined) ?? 'nl');
+            setActiveLocale(
+                locales.includes(locale)
+                    ? (locale as ProductLocale)
+                    : ((locales[0] as ProductLocale | undefined) ?? 'nl'),
+            );
             form.setData(initialFormData(translations));
         }
     }
 
+    // Fields written in the active language are the source of the other languages.
+    const sourceFields = (
+        [
+            ['question', 'Question'],
+            ['answer', 'Answer'],
+        ] as const
+    )
+        .filter(([column]) => sources[column] === activeLocale)
+        .map(([, label]) => t(label));
+
     function submit(event: FormEvent) {
         event.preventDefault();
+
+        // Only the active language is sent; the other languages stay untouched.
+        form.transform((data) => ({
+            target_locale: activeLocale,
+            [activeLocale]: data[activeLocale],
+        }));
         form.submit({
             preserveScroll: true,
             onSuccess: () => setOpen(false),
         });
     }
 
-    function retranslate(targetLocale?: ProductLocale) {
+    function retranslate(targetLocale: ProductLocale) {
         setTranslating(true);
         router.post(
             products.faqs.translate({
@@ -116,9 +149,20 @@ export function ProductFaqTranslationsDialog({
                 product: productId,
                 faq: faqId,
             }).url,
-            targetLocale ? { target_locale: targetLocale } : {},
+            { target_locale: targetLocale },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    setOpen(false);
+
+                    // The queue worker needs a moment; refresh what the dialog reads.
+                    [4000, 12000].forEach((delay) =>
+                        window.setTimeout(
+                            () => router.reload({ only: REFRESH_PROPS }),
+                            delay,
+                        ),
+                    );
+                },
                 onFinish: () => setTranslating(false),
             },
         );
@@ -150,7 +194,7 @@ export function ProductFaqTranslationsDialog({
                     <DialogTitle>{t('FAQ translations')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Edit translations per language for this product FAQ. DeepL translates from the source text.',
+                            'Edit the FAQ per language. Saving a translation here never calls DeepL; Retranslate regenerates the selected language with DeepL.',
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -181,6 +225,8 @@ export function ProductFaqTranslationsDialog({
                         </Button>
                     ))}
                 </div>
+
+                <TranslationSourceNote fields={sourceFields} />
 
                 <form onSubmit={submit} className="space-y-4">
                     <div className="space-y-2">
@@ -246,19 +292,6 @@ export function ProductFaqTranslationsDialog({
                                 {t('Retranslate ({{locale}})', {
                                     locale: LOCALE_LABELS[activeLocale],
                                 })}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={translating || form.processing}
-                                onClick={() => retranslate()}
-                            >
-                                {translating ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <RefreshCw className="h-4 w-4" />
-                                )}
-                                {t('Retranslate all')}
                             </Button>
                         </div>
                         <Button type="submit" disabled={form.processing}>

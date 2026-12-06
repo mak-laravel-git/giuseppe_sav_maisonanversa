@@ -752,17 +752,10 @@ test('staff can manually store product faq translations', function () {
             'product' => $product->id,
             'faq' => $faq->id,
         ]), [
-            'nl' => [
-                'question' => 'Nederlandse vraag?',
-                'answer' => 'Nederlands antwoord.',
-            ],
+            'target_locale' => 'en',
             'en' => [
                 'question' => 'English question?',
                 'answer' => 'English answer.',
-            ],
-            'fr' => [
-                'question' => 'Question française ?',
-                'answer' => 'Réponse française.',
             ],
         ])
         ->assertRedirect(route('admin.products.show', [
@@ -773,7 +766,59 @@ test('staff can manually store product faq translations', function () {
     $faq->refresh()->loadMissing('translations');
 
     expect($faq->translated('question', 'en'))->toBe('English question?')
-        ->and($faq->translated('answer', 'fr'))->toBe('Réponse française.');
+        ->and($faq->translated('answer', 'en'))->toBe('English answer.')
+        ->and($faq->translated('answer', 'fr'))->toBe('Nederlands antwoord.')
+        ->and($faq->translations()->where('is_manual', true)->count())->toBe(2);
+});
+
+test('staff can retranslate one product faq language without touching the others', function () {
+    fakeDeepLTranslations();
+
+    $product = Product::factory()->create([
+        'name' => 'Faq Retranslate Product',
+        'slug' => 'faq-retranslate-product',
+        'type' => ProductType::Simple->value,
+        'amount' => '49.00',
+        'is_published' => true,
+    ]);
+
+    $faq = $product->faqs()->create([
+        'question' => 'Nederlandse vraag?',
+        'answer' => 'Nederlands antwoord.',
+        'is_published' => true,
+        'sort_order' => 0,
+    ]);
+
+    $faq->translations()->delete();
+    $faq->translations()->create([
+        'locale' => 'en',
+        'column' => 'question',
+        'value' => 'Hand written question?',
+        'source_hash' => $faq->translationSourceHash('question'),
+        'is_manual' => true,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.faqs.translate', [
+            'locale' => 'nl',
+            'product' => $product->id,
+            'faq' => $faq->id,
+        ]), ['target_locale' => 'fr'])
+        ->assertRedirect();
+
+    $faq->refresh()->loadMissing('translations');
+
+    expect($faq->translated('question', 'fr'))->toBe('FR Nederlandse vraag?')
+        ->and($faq->translated('question', 'en'))->toBe('Hand written question?')
+        ->and($faq->translated('answer', 'en'))->toBe('Nederlands antwoord.');
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.faqs.translate', [
+            'locale' => 'nl',
+            'product' => $product->id,
+            'faq' => $faq->id,
+        ]))
+        ->assertSessionHasErrors('target_locale');
 });
 
 test('staff can manually store product section translations', function () {
@@ -809,22 +854,7 @@ test('staff can manually store product section translations', function () {
             'locale' => 'nl',
             'product' => $product->id,
         ]), [
-            'nl' => [
-                'sections' => [
-                    (string) $section->id => [
-                        'eyebrow' => 'Service eyebrow',
-                        'heading' => 'Service titel',
-                        'subheading' => 'Tweede regel',
-                        'intro' => 'Intro tekst',
-                        'items' => [
-                            (string) $item->id => [
-                                'title' => 'Verzending',
-                                'body' => 'Wereldwijd',
-                            ],
-                        ],
-                    ],
-                ],
-            ],
+            'target_locale' => 'en',
             'en' => [
                 'sections' => [
                     (string) $section->id => [
@@ -841,22 +871,6 @@ test('staff can manually store product section translations', function () {
                     ],
                 ],
             ],
-            'fr' => [
-                'sections' => [
-                    (string) $section->id => [
-                        'eyebrow' => 'Service eyebrow FR',
-                        'heading' => 'Titre service',
-                        'subheading' => 'Deuxième ligne',
-                        'intro' => 'Texte intro',
-                        'items' => [
-                            (string) $item->id => [
-                                'title' => 'Livraison',
-                                'body' => 'Mondial',
-                            ],
-                        ],
-                    ],
-                ],
-            ],
         ])
         ->assertRedirect(route('admin.products.show', [
             'locale' => 'nl',
@@ -867,8 +881,65 @@ test('staff can manually store product section translations', function () {
     $item->refresh()->loadMissing('translations');
 
     expect($section->translated('heading', 'en'))->toBe('Service title')
-        ->and($item->translated('title', 'fr'))->toBe('Livraison')
-        ->and($item->translated('body', 'en'))->toBe('Worldwide');
+        ->and($item->translated('title', 'en'))->toBe('Shipping')
+        ->and($item->translated('body', 'en'))->toBe('Worldwide')
+        ->and($item->translated('title', 'fr'))->toBe('Verzending')
+        ->and($item->translations()->where('is_manual', true)->count())->toBe(2);
+});
+
+test('staff can retranslate product sections for one language and keep other languages', function () {
+    fakeDeepLTranslations();
+
+    $product = Product::factory()->create([
+        'name' => 'Section Retranslate Product',
+        'slug' => 'section-retranslate-product',
+        'type' => ProductType::Simple->value,
+        'amount' => '49.00',
+        'is_published' => true,
+    ]);
+
+    $section = $product->sections()->create([
+        'key' => 'service',
+        'heading' => 'Service titel',
+        'is_visible' => true,
+        'include_house_card' => true,
+        'sort_order' => 0,
+    ]);
+
+    $item = $section->items()->create([
+        'number_label' => '',
+        'icon' => 'truck',
+        'title' => 'Verzending',
+        'body' => 'Wereldwijd',
+        'sort_order' => 0,
+    ]);
+
+    $section->translations()->delete();
+    $item->translations()->delete();
+    $item->translations()->create([
+        'locale' => 'en',
+        'column' => 'title',
+        'value' => 'Hand written shipping',
+        'source_hash' => $item->translationSourceHash('title'),
+        'is_manual' => true,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.sections.translate', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'fr',
+        ])
+        ->assertRedirect();
+
+    $section->refresh()->loadMissing('translations');
+    $item->refresh()->loadMissing('translations');
+
+    expect($section->translated('heading', 'fr'))->toBe('FR Service titel')
+        ->and($item->translated('title', 'fr'))->toBe('FR Verzending')
+        ->and($item->translated('title', 'en'))->toBe('Hand written shipping');
+
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.sections.translate', ['locale' => 'nl', 'product' => $product->id]))
+        ->assertSessionHasErrors('target_locale');
 });
 
 test('staff can store optional product seo fields without copying name or description', function () {
@@ -961,4 +1032,87 @@ test('staff can upload and remove a product og image without touching the galler
         ->assertRedirect();
 
     expect($product->fresh()->og_image)->toBeNull();
+});
+
+test('saving the dutch tab updates the dutch source of a product faq', function () {
+    $product = Product::factory()->create([
+        'name' => 'Faq Dutch Product',
+        'slug' => 'faq-dutch-product',
+        'type' => ProductType::Simple->value,
+        'amount' => '49.00',
+        'is_published' => true,
+    ]);
+
+    $faq = $product->faqs()->create([
+        'question' => 'Oude vraag?',
+        'answer' => 'Oud antwoord.',
+        'is_published' => true,
+        'sort_order' => 0,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.faqs.translations.update', [
+            'locale' => 'nl',
+            'product' => $product->id,
+            'faq' => $faq->id,
+        ]), [
+            'target_locale' => 'nl',
+            'nl' => [
+                'question' => 'Nieuwe vraag?',
+                'answer' => 'Oud antwoord.',
+            ],
+        ])
+        ->assertRedirect();
+
+    $faq->refresh();
+
+    expect($faq->question)->toBe('Nieuwe vraag?')
+        ->and($faq->answer)->toBe('Oud antwoord.')
+        ->and($faq->translations()->where('locale', 'nl')->exists())->toBeFalse();
+});
+
+test('saving the dutch tab updates the dutch source of product sections and items', function () {
+    $product = Product::factory()->create([
+        'name' => 'Section Dutch Product',
+        'slug' => 'section-dutch-product',
+        'type' => ProductType::Simple->value,
+        'amount' => '49.00',
+        'is_published' => true,
+    ]);
+
+    $section = $product->sections()->create([
+        'key' => 'service',
+        'heading' => 'Oude titel',
+        'is_visible' => true,
+        'include_house_card' => true,
+        'sort_order' => 0,
+    ]);
+
+    $item = $section->items()->create([
+        'number_label' => '',
+        'icon' => 'truck',
+        'title' => 'Oude verzending',
+        'body' => 'Wereldwijd',
+        'sort_order' => 0,
+    ]);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.sections.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'nl',
+            'nl' => [
+                'sections' => [
+                    (string) $section->id => [
+                        'heading' => 'Nieuwe titel',
+                        'items' => [
+                            (string) $item->id => ['title' => 'Nieuwe verzending', 'body' => 'Wereldwijd'],
+                        ],
+                    ],
+                ],
+            ],
+        ])
+        ->assertRedirect();
+
+    expect($section->fresh()->heading)->toBe('Nieuwe titel')
+        ->and($item->fresh()->title)->toBe('Nieuwe verzending')
+        ->and($item->fresh()->body)->toBe('Wereldwijd');
 });

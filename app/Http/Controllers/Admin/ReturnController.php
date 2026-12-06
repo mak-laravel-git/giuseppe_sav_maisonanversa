@@ -175,10 +175,10 @@ class ReturnController extends Controller
             'customer' => $return->user?->name ?? $return->order?->name,
             'order_reference' => $return->order?->reference(),
             'items' => $return->items
-                ->map(fn ($item) => $item->product?->name)
+                ->map(fn ($item) => $item->product?->defaultLocaleName())
                 ->filter()
                 ->values()
-                ->whenEmpty(fn () => collect([$return->order?->product?->name])->filter()->values())
+                ->whenEmpty(fn () => collect([$return->order?->product?->defaultLocaleName()])->filter()->values())
                 ->values()
                 ->all(),
             'requested_at' => $return->requested_at?->format('Y-m-d H:i'),

@@ -48,6 +48,7 @@ export type ProductFormData = {
     hero_eyebrow: string;
     hero_subtitle: string;
     description: string;
+    long_description: string;
     meta_title: string;
     meta_description: string;
     meta_keywords: string;
@@ -290,10 +291,29 @@ export function ProductBasicsFields({ data, errors, setData }: SharedProps) {
                     />
                     <InputError message={errors.description} />
                 </div>
+                <div className="grid min-w-0 gap-2 md:col-span-2">
+                    <Label htmlFor="long_description">
+                        {t('Extended description')}
+                    </Label>
+                    <Textarea
+                        id="long_description"
+                        value={data.long_description}
+                        onChange={(event) =>
+                            setData('long_description', event.target.value)
+                        }
+                        className="min-h-64 resize-y"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                        {t(
+                            'Blank line = new paragraph. Start a line with ## for a subheading.',
+                        )}
+                    </p>
+                    <InputError message={errors.long_description} />
+                </div>
             </div>
             <p className="mt-5 text-xs text-muted-foreground">
                 {t(
-                    'Text on this form is the source. DeepL fills NL, EN, and FR after saving. Adjust per language via Translations.',
+                    'Text on this form is shown in the selected language. Fields you change are saved in that language and DeepL translates them into the other two; hand-edited translations are kept. Adjust per language via Translations.',
                 )}
             </p>
         </AdminPanel>

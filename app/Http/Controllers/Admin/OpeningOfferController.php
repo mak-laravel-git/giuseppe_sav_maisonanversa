@@ -31,7 +31,7 @@ class OpeningOfferController extends Controller
                     'id' => (string) $offer->id,
                     'product' => [
                         'id' => $offer->product->id,
-                        'name' => $offer->product->name,
+                        'name' => $offer->product->defaultLocaleName(),
                         'slug' => $offer->product->slug,
                     ],
                     'is_active' => $offer->is_active,
@@ -111,7 +111,7 @@ class OpeningOfferController extends Controller
             ->get()
             ->map(fn (Product $product): array => [
                 'id' => $product->id,
-                'name' => $product->name,
+                'name' => $product->defaultLocaleName(),
                 'slug' => $product->slug,
                 'edition_total' => $product->edition_total,
             ])

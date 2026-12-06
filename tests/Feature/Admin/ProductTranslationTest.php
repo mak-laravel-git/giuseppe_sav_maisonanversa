@@ -2,10 +2,13 @@
 
 use App\Enums\ProductType;
 use App\Enums\RoleEnum;
+use App\Jobs\TranslateModelJob;
 use App\Models\Product;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -86,7 +89,7 @@ test('product detail page shows translated content for the active locale', funct
         );
 });
 
-test('creating a product stores deepl translations for all six fields and all locales', function () {
+test('creating a product stores deepl translations for the six fields in english and french only', function () {
     fakeDeepLTranslations();
 
     $this->actingAs($this->admin)
@@ -108,13 +111,14 @@ test('creating a product stores deepl translations for all six fields and all lo
 
     $product = Product::query()->where('slug', 'deepl-product-naam')->firstOrFail();
 
-    expect($product->translations()->count())->toBe(18)
-        ->and($product->translated('name', 'nl'))->toBe('NL DeepL Product Naam')
+    expect($product->translations()->count())->toBe(12)
+        ->and($product->translations()->where('locale', 'nl')->exists())->toBeFalse()
+        ->and($product->translated('name', 'nl'))->toBe('DeepL Product Naam')
         ->and($product->translated('name', 'en'))->toBe('EN DeepL Product Naam')
         ->and($product->translated('description', 'fr'))->toBe('FR DeepL Description');
 });
 
-test('creating a product in english auto-detects and translates to all locales', function () {
+test('creating a product never translates the dutch source and only fills english and french', function () {
     fakeDeepLTranslations();
 
     $this->actingAs($this->admin)
@@ -132,12 +136,12 @@ test('creating a product in english auto-detects and translates to all locales',
 
     $product = Product::query()->where('slug', 'autumn-collection-piece')->firstOrFail();
 
-    expect($product->translated('name', 'nl'))->toBe('NL Autumn Collection Piece')
+    expect($product->translated('name', 'nl'))->toBe('Autumn Collection Piece')
         ->and($product->translated('name', 'en'))->toBe('EN Autumn Collection Piece')
         ->and($product->translated('name', 'fr'))->toBe('FR Autumn Collection Piece');
 });
 
-test('staff can manually update product translations', function () {
+test('staff can manually update the translations of the active language only', function () {
     $product = Product::factory()->create([
         'name' => 'Bron naam',
         'eyebrow' => 'Bron eyebrow',
@@ -147,33 +151,154 @@ test('staff can manually update product translations', function () {
         'expected_delivery_label' => 'Bron levering',
     ]);
 
-    $localeCopy = fn (string $prefix): array => [
-        'name' => "{$prefix} name",
-        'eyebrow' => "{$prefix} eyebrow",
-        'hero_eyebrow' => "{$prefix} hero eyebrow",
-        'hero_subtitle' => "{$prefix} hero subtitle",
-        'description' => "{$prefix} description",
-        'expected_delivery_label' => "{$prefix} delivery",
-    ];
+    $product->translations()->create([
+        'locale' => 'fr',
+        'column' => 'name',
+        'value' => 'Nom FR existant',
+        'source_hash' => $product->translationSourceHash('name'),
+    ]);
+
+    Queue::fake();
 
     $this->actingAs($this->admin)
         ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
-            'nl' => $localeCopy('Custom NL'),
-            'en' => $localeCopy('Custom EN'),
-            'fr' => $localeCopy('Custom FR'),
+            'target_locale' => 'en',
+            'en' => [
+                'name' => 'Custom EN name',
+                'eyebrow' => 'Custom EN eyebrow',
+                'hero_eyebrow' => 'Custom EN hero eyebrow',
+                'hero_subtitle' => 'Custom EN hero subtitle',
+                'description' => 'Custom EN description',
+                'expected_delivery_label' => 'Custom EN delivery',
+            ],
         ])
         ->assertRedirect(route('admin.products.show', ['locale' => 'nl', 'product' => $product->id]));
 
     $product->refresh();
 
     expect($product->name)->toBe('Bron naam')
-        ->and($product->translated('name', 'nl'))->toBe('Custom NL name')
+        ->and($product->translated('name', 'nl'))->toBe('Bron naam')
         ->and($product->translated('name', 'en'))->toBe('Custom EN name')
-        ->and($product->translated('description', 'fr'))->toBe('Custom FR description')
-        ->and($product->translated('expected_delivery_label', 'en'))->toBe('Custom EN delivery');
+        ->and($product->translated('description', 'en'))->toBe('Custom EN description')
+        ->and($product->translated('expected_delivery_label', 'en'))->toBe('Custom EN delivery')
+        ->and($product->translated('name', 'fr'))->toBe('Nom FR existant')
+        ->and($product->translations()->where('locale', 'nl')->exists())->toBeFalse()
+        ->and($product->translations()->where('locale', 'en')->where('is_manual', true)->count())->toBe(6);
+
+    Queue::assertNothingPushed();
 });
 
-test('editing product source requeues deepl for all locales', function () {
+test('saving translations without changing a value does not lock or store it', function () {
+    $product = Product::factory()->create([
+        'name' => 'Bron naam',
+        'description' => 'Bron beschrijving',
+    ]);
+
+    $product->translations()->create([
+        'locale' => 'en',
+        'column' => 'name',
+        'value' => 'Machine name',
+        'source_hash' => $product->translationSourceHash('name'),
+    ]);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'en',
+            'en' => [
+                'name' => 'Machine name',
+                'description' => 'Bron beschrijving',
+            ],
+        ])
+        ->assertRedirect();
+
+    $product->refresh();
+
+    expect($product->translations()->where('locale', 'en')->where('column', 'name')->value('is_manual'))->toBeFalse()
+        ->and($product->translations()->where('locale', 'en')->where('column', 'description')->exists())->toBeFalse();
+});
+
+test('saving the dutch tab updates only the dutch source and never calls deepl', function () {
+    $product = Product::factory()->create([
+        'name' => 'Bron naam',
+        'eyebrow' => 'Bron eyebrow',
+        'description' => 'Bron beschrijving',
+    ]);
+
+    $product->translations()->delete();
+    $product->translations()->create([
+        'locale' => 'en',
+        'column' => 'description',
+        'value' => 'Hand written description',
+        'source_hash' => $product->translationSourceHash('description'),
+        'is_manual' => true,
+    ]);
+
+    config(['services.deepl.key' => 'test-key:fx']);
+    Http::fake();
+    Queue::fake();
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'nl',
+            'nl' => [
+                'name' => 'Nieuwe naam',
+                'eyebrow' => 'Bron eyebrow',
+                'description' => 'Nieuwe beschrijving',
+                'expected_delivery_label' => '',
+            ],
+        ])
+        ->assertRedirect(route('admin.products.show', ['locale' => 'nl', 'product' => $product->id]));
+
+    $product->refresh();
+
+    expect($product->name)->toBe('Nieuwe naam')
+        ->and($product->description)->toBe('Nieuwe beschrijving')
+        ->and($product->expected_delivery_label)->toBeNull()
+        ->and($product->translated('name', 'nl'))->toBe('Nieuwe naam')
+        // Other languages keep their current text until Retranslate is used on them.
+        ->and($product->translated('name', 'en'))->toBe('Nieuwe naam')
+        ->and($product->translations()->where('column', 'eyebrow')->exists())->toBeFalse()
+        ->and($product->translated('description', 'en'))->toBe('Hand written description')
+        ->and($product->translations()->where('locale', 'nl')->exists())->toBeFalse();
+
+    Http::assertNothingSent();
+    Queue::assertNothingPushed();
+});
+
+test('saving translations rejects an unknown language and a missing target language', function () {
+    $product = Product::factory()->create(['name' => 'Bron naam']);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'de',
+            'de' => ['name' => 'Eigener Name'],
+        ])
+        ->assertSessionHasErrors('target_locale');
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'en' => ['name' => 'Custom EN name'],
+        ])
+        ->assertSessionHasErrors('target_locale');
+
+    expect($product->fresh()->name)->toBe('Bron naam')
+        ->and($product->translations()->count())->toBe(0);
+});
+
+test('the dutch name cannot be saved empty from the translations dialog', function () {
+    $product = Product::factory()->create(['name' => 'Bron naam']);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'nl',
+            'nl' => ['name' => ''],
+        ])
+        ->assertSessionHasErrors('nl.name');
+
+    expect($product->fresh()->name)->toBe('Bron naam');
+});
+
+test('editing product source requeues deepl for english and french only', function () {
     fakeDeepLTranslations();
 
     $product = Product::factory()->create([
@@ -199,8 +324,66 @@ test('editing product source requeues deepl for all locales', function () {
     $product->refresh();
 
     expect($product->name)->toBe('Updated source name')
+        ->and($product->translated('name', 'nl'))->toBe('Updated source name')
         ->and($product->translated('name', 'en'))->toBe('EN Updated source name')
-        ->and($product->translated('description', 'fr'))->toBe('FR Updated description');
+        ->and($product->translated('description', 'fr'))->toBe('FR Updated description')
+        ->and($product->translations()->where('locale', 'nl')->exists())->toBeFalse();
+});
+
+test('saving a product only queues the source columns that changed', function () {
+    $product = Product::factory()->create([
+        'name' => 'Stable name',
+        'slug' => 'stable-name',
+        'description' => 'Original description',
+    ]);
+
+    Queue::fake();
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'name' => 'Stable name',
+            'slug' => 'stable-name',
+            'type' => ProductType::Simple->value,
+            'amount' => (string) $product->amount,
+            'stock_quantity' => $product->stock_quantity,
+            'is_published' => true,
+            'grants_founding_circle' => false,
+            'description' => 'Changed description',
+            'gallery_keep' => [],
+        ])
+        ->assertRedirect();
+
+    Queue::assertPushed(TranslateModelJob::class, fn (TranslateModelJob $job): bool => $job->modelClass === Product::class
+        && $job->modelId === $product->id
+        && $job->onlyColumns === ['description']
+        && $job->force === false);
+});
+
+test('a hand-edited translation survives a later source change while other columns update', function () {
+    fakeDeepLTranslations();
+
+    $product = Product::factory()->create([
+        'name' => 'Bron naam',
+        'description' => 'Bron beschrijving',
+    ]);
+    $product->translations()->delete();
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'en',
+            'en' => ['name' => 'Hand edited name', 'description' => 'Hand edited description'],
+        ])
+        ->assertRedirect();
+
+    $product->forceFill(['name' => 'Nieuwe bron naam', 'description' => 'Nieuwe beschrijving'])->save();
+    TranslateModelJob::dispatchSync(Product::class, $product->id, null, ['name', 'description']);
+
+    $product->refresh();
+
+    expect($product->translated('name', 'en'))->toBe('Hand edited name')
+        ->and($product->translated('description', 'en'))->toBe('Hand edited description')
+        ->and($product->translated('name', 'fr'))->toBe('FR Nieuwe bron naam')
+        ->and($product->translated('description', 'fr'))->toBe('FR Nieuwe beschrijving');
 });
 
 test('staff can retranslate a single product locale from source', function () {
@@ -218,43 +401,56 @@ test('staff can retranslate a single product locale from source', function () {
         );
         $product->translations()->updateOrCreate(
             ['locale' => 'fr', 'column' => $column],
-            ['value' => "Keep FR {$column}", 'source_hash' => $product->translationSourceHash($column)],
+            ['value' => "Keep FR {$column}", 'source_hash' => $product->translationSourceHash($column), 'is_manual' => true],
         );
     }
 
     $this->actingAs($this->admin)
         ->post(route('admin.products.translate', ['locale' => 'nl', 'product' => $product->id]), [
-            'target_locale' => 'nl',
+            'target_locale' => 'fr',
         ])
         ->assertRedirect(route('admin.products.show', ['locale' => 'nl', 'product' => $product->id]));
 
     $product->refresh();
 
-    expect($product->translated('name', 'nl'))->toBe('NL Single locale source name')
-        ->and($product->translated('description', 'nl'))->toBe('NL Single locale source description')
-        ->and($product->translated('name', 'en'))->toBe('Keep EN name')
-        ->and($product->translated('name', 'fr'))->toBe('Keep FR name');
+    expect($product->translated('name', 'fr'))->toBe('FR Single locale source name')
+        ->and($product->translated('description', 'fr'))->toBe('FR Single locale source description')
+        ->and($product->translations()->where('locale', 'fr')->where('column', 'name')->value('is_manual'))->toBeFalse()
+        ->and($product->translated('name', 'en'))->toBe('Keep EN name');
 });
 
-test('staff can queue deepl retranslation for all product locales', function () {
-    fakeDeepLTranslations();
+test('retranslating requires a known target language', function () {
+    $product = Product::factory()->create(['name' => 'Hervertaal naam']);
 
-    $product = Product::factory()->create([
-        'name' => 'Hervertaal naam',
-        'eyebrow' => 'Hervertaal eyebrow',
-        'hero_eyebrow' => 'Hervertaal hero eyebrow',
-        'hero_subtitle' => 'Hervertaal hero subtitle',
-        'description' => 'Hervertaal beschrijving',
-        'expected_delivery_label' => 'Hervertaal levering',
-    ]);
-
-    $product->translations()->delete();
+    Queue::fake();
 
     $this->actingAs($this->admin)
         ->post(route('admin.products.translate', ['locale' => 'nl', 'product' => $product->id]))
-        ->assertRedirect(route('admin.products.show', ['locale' => 'nl', 'product' => $product->id]));
+        ->assertSessionHasErrors('target_locale');
 
-    expect($product->fresh()->translations()->count())->toBe(18);
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.translate', ['locale' => 'nl', 'product' => $product->id]), ['target_locale' => 'de'])
+        ->assertSessionHasErrors('target_locale');
+
+    Queue::assertNothingPushed();
+});
+
+test('saving translations never calls deepl', function () {
+    $product = Product::factory()->create(['name' => 'Bron naam']);
+
+    config(['services.deepl.key' => 'test-key:fx']);
+    Http::fake();
+    Queue::fake();
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+            'target_locale' => 'fr',
+            'fr' => ['name' => 'Nom FR'],
+        ])
+        ->assertRedirect();
+
+    Http::assertNothingSent();
+    Queue::assertNothingPushed();
 });
 
 test('staff can manually store product seo translations independently', function () {
@@ -266,52 +462,28 @@ test('staff can manually store product seo translations independently', function
         'meta_keywords' => 'bron, keywords',
     ]);
 
-    $this->actingAs($this->admin)
-        ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
-            'nl' => [
-                'name' => 'NL name',
-                'eyebrow' => '',
-                'hero_eyebrow' => '',
-                'hero_subtitle' => '',
-                'description' => 'NL description',
-                'expected_delivery_label' => '',
-                'meta_title' => 'NL meta title',
-                'meta_description' => 'NL meta description',
-                'meta_keywords' => 'nl, keywords',
-            ],
-            'en' => [
-                'name' => 'EN name',
-                'eyebrow' => '',
-                'hero_eyebrow' => '',
-                'hero_subtitle' => '',
-                'description' => 'EN description',
-                'expected_delivery_label' => '',
-                'meta_title' => 'EN meta title',
-                'meta_description' => 'EN meta description',
-                'meta_keywords' => 'en, keywords',
-            ],
-            'fr' => [
-                'name' => 'FR name',
-                'eyebrow' => '',
-                'hero_eyebrow' => '',
-                'hero_subtitle' => '',
-                'description' => 'FR description',
-                'expected_delivery_label' => '',
-                'meta_title' => 'FR meta title',
-                'meta_description' => 'FR meta description',
-                'meta_keywords' => 'fr, keywords',
-            ],
-        ])
-        ->assertRedirect(route('admin.products.show', ['locale' => 'nl', 'product' => $product->id]));
+    foreach (['en' => 'EN', 'fr' => 'FR'] as $targetLocale => $prefix) {
+        $this->actingAs($this->admin)
+            ->put(route('admin.products.translations.update', ['locale' => 'nl', 'product' => $product->id]), [
+                'target_locale' => $targetLocale,
+                $targetLocale => [
+                    'name' => "{$prefix} name",
+                    'description' => "{$prefix} description",
+                    'meta_title' => "{$prefix} meta title",
+                    'meta_description' => "{$prefix} meta description",
+                    'meta_keywords' => strtolower($prefix).', keywords',
+                ],
+            ])
+            ->assertRedirect(route('admin.products.show', ['locale' => 'nl', 'product' => $product->id]));
+    }
 
     $product->refresh();
 
     expect($product->meta_title)->toBe('Bron meta titel')
         ->and($product->translated('meta_title', 'en'))->toBe('EN meta title')
         ->and($product->translated('meta_description', 'fr'))->toBe('FR meta description')
-        ->and($product->translated('meta_keywords', 'nl'))->toBe('nl, keywords');
+        ->and($product->translated('meta_keywords', 'nl'))->toBe('bron, keywords');
 });
-
 test('empty seo source is not deepl translated and does not inflate translation counts', function () {
     fakeDeepLTranslations();
 
@@ -357,6 +529,6 @@ test('filled seo source is deepl translated per locale', function () {
 
     expect($product->translated('meta_title', 'en'))->toBe('EN Seo Title Source')
         ->and($product->translated('meta_description', 'fr'))->toBe('FR Seo Description Source')
-        ->and($product->translated('meta_keywords', 'nl'))->toBe('NL seo, keywords')
-        ->and($product->translations()->whereIn('column', ['meta_title', 'meta_description', 'meta_keywords'])->count())->toBe(9);
+        ->and($product->translated('meta_keywords', 'nl'))->toBe('seo, keywords')
+        ->and($product->translations()->whereIn('column', ['meta_title', 'meta_description', 'meta_keywords'])->count())->toBe(6);
 });

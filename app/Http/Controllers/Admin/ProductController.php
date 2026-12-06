@@ -23,12 +23,14 @@ use App\Models\Product;
 use App\Models\ProductFaq;
 use App\Models\ProductSection;
 use App\Models\ProductSectionItem;
+use App\Models\Translation;
 use App\Services\Edition\EditionInventory;
 use App\Support\Imagery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
@@ -53,6 +55,7 @@ class ProductController extends Controller
         'hero_eyebrow',
         'hero_subtitle',
         'description',
+        'long_description',
         'expected_delivery_label',
         'meta_title',
         'meta_description',
@@ -165,6 +168,9 @@ class ProductController extends Controller
             'locales' => $this->translationLocales(),
             'translations' => $this->translationBundle($product),
             'translationStatus' => $this->translationStatus($product),
+            'translationSources' => $this->translationSources($product),
+            'faqTranslationSources' => $this->faqTranslationSources($product),
+            'sectionTranslationSources' => $this->sectionTranslationSources($product),
             'faqTranslations' => $this->faqTranslationBundles($product),
             'faqTranslationStatus' => $this->faqTranslationStatuses($product),
             'sectionTranslations' => $this->sectionTranslationBundle($product),
@@ -177,15 +183,16 @@ class ProductController extends Controller
     {
         $validated = $request->validated();
 
-        $product = DB::transaction(function () use ($validated, $request): Product {
+        $product = DB::transaction(function () use ($validated, $request, $locale): Product {
             $payload = $this->payload($validated);
+            $payload['source_locales'] = Product::sourceLocalesFor($locale);
             $payload['gallery'] = $this->syncGallery([], $validated, $request);
             $payload['og_image'] = $this->syncOgImage(null, $validated, $request);
 
             $product = Product::query()->create($payload);
 
-            $this->syncSections($product, $validated['sections'] ?? []);
-            $this->syncFaqs($product, $validated['faqs'] ?? []);
+            $this->syncSections($product, $validated['sections'] ?? [], $locale);
+            $this->syncFaqs($product, $validated['faqs'] ?? [], $locale);
 
             return $product;
         });
@@ -203,7 +210,7 @@ class ProductController extends Controller
         $product->loadMissing('sections.items', 'faqs');
 
         return Inertia::render('admin/products/edit', [
-            'product' => $this->formProduct($product),
+            'product' => $this->formProduct($product, $locale),
             'sectionCatalogue' => ProductSectionKey::catalogue(),
         ]);
     }
@@ -212,8 +219,15 @@ class ProductController extends Controller
     {
         $validated = $request->validated();
 
-        DB::transaction(function () use ($validated, $request, $product): void {
+        DB::transaction(function () use ($validated, $request, $product, $locale): void {
             $payload = $this->payload($validated);
+
+            // The form shows the copy in the selected language, so only the text
+            // that really changed is saved, and it becomes written in that language.
+            $payload = [
+                ...Arr::except($payload, self::TRANSLATION_COLUMNS),
+                ...$product->sourceAttributesForEdit(self::TRANSLATION_COLUMNS, $payload, $locale),
+            ];
 
             // Tabbed edit screen saves media separately; leave the gallery
             // untouched when this request carries no media fields at all.
@@ -228,11 +242,11 @@ class ProductController extends Controller
             $product->update($payload);
 
             if (array_key_exists('sections', $validated)) {
-                $this->syncSections($product, $validated['sections'] ?? []);
+                $this->syncSections($product, $validated['sections'] ?? [], $locale);
             }
 
             if (array_key_exists('faqs', $validated)) {
-                $this->syncFaqs($product, $validated['faqs'] ?? []);
+                $this->syncFaqs($product, $validated['faqs'] ?? [], $locale);
             }
         });
 
@@ -263,7 +277,7 @@ class ProductController extends Controller
         string $locale,
         Product $product,
     ): RedirectResponse {
-        DB::transaction(fn () => $this->syncSections($product, $request->validated('sections') ?? []));
+        DB::transaction(fn () => $this->syncSections($product, $request->validated('sections') ?? [], $locale));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Sections saved.')]);
 
@@ -275,7 +289,7 @@ class ProductController extends Controller
         string $locale,
         Product $product,
     ): RedirectResponse {
-        DB::transaction(fn () => $this->syncFaqs($product, $request->validated('faqs') ?? []));
+        DB::transaction(fn () => $this->syncFaqs($product, $request->validated('faqs') ?? [], $locale));
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('FAQs saved.')]);
 
@@ -289,7 +303,7 @@ class ProductController extends Controller
      *
      * @param  array<int, array<string, mixed>>  $sections
      */
-    private function syncSections(Product $product, array $sections): void
+    private function syncSections(Product $product, array $sections, string $locale): void
     {
         $keptKeys = [];
 
@@ -297,22 +311,39 @@ class ProductController extends Controller
             $key = ProductSectionKey::from((string) $section['key']);
             $keptKeys[] = $key->value;
 
-            /** @var ProductSection $model */
-            $model = $product->sections()->updateOrCreate(
-                ['key' => $key->value],
-                [
-                    'eyebrow' => $section['eyebrow'] ?? null,
-                    'heading' => $section['heading'] ?? null,
-                    'subheading' => $section['subheading'] ?? null,
-                    'intro' => $section['intro'] ?? null,
-                    'is_visible' => (bool) ($section['is_visible'] ?? true),
-                    'include_house_card' => (bool) ($section['include_house_card'] ?? true),
-                    'sort_order' => (int) ($section['sort_order'] ?? $index),
-                ],
-            );
+            $text = [
+                'eyebrow' => $section['eyebrow'] ?? null,
+                'heading' => $section['heading'] ?? null,
+                'subheading' => $section['subheading'] ?? null,
+                'intro' => $section['intro'] ?? null,
+            ];
+
+            $plain = [
+                'is_visible' => (bool) ($section['is_visible'] ?? true),
+                'include_house_card' => (bool) ($section['include_house_card'] ?? true),
+                'sort_order' => (int) ($section['sort_order'] ?? $index),
+            ];
+
+            /** @var ProductSection|null $model */
+            $model = $product->sections()->where('key', $key->value)->first();
+
+            if ($model instanceof ProductSection) {
+                $model->update([
+                    ...$plain,
+                    ...$model->sourceAttributesForEdit(self::SECTION_TRANSLATION_COLUMNS, $text, $locale),
+                ]);
+            } else {
+                /** @var ProductSection $model */
+                $model = $product->sections()->create([
+                    'key' => $key->value,
+                    ...$plain,
+                    ...$text,
+                    'source_locales' => ProductSection::sourceLocalesFor($locale),
+                ]);
+            }
 
             $this->syncSectionImage($model, $section, $index);
-            $this->syncSectionItems($model, $section['items'] ?? []);
+            $this->syncSectionItems($model, $section['items'] ?? [], $locale);
         }
 
         $product->sections()
@@ -393,28 +424,38 @@ class ProductController extends Controller
     /**
      * @param  array<int, array<string, mixed>>  $items
      */
-    private function syncSectionItems(ProductSection $section, array $items): void
+    private function syncSectionItems(ProductSection $section, array $items, string $locale): void
     {
         $existing = $section->items()->get()->values();
 
         foreach (array_values($items) as $index => $item) {
-            $attributes = [
+            $plain = [
                 'number_label' => $item['number_label'] ?? null,
                 'icon' => $item['icon'] ?? null,
+                'sort_order' => $index,
+            ];
+
+            $text = [
                 'title' => $item['title'] ?? null,
                 'body' => $item['body'] ?? null,
-                'sort_order' => $index,
             ];
 
             $current = $existing->get($index);
 
             if ($current instanceof ProductSectionItem) {
-                $current->update($attributes);
+                $current->update([
+                    ...$plain,
+                    ...$current->sourceAttributesForEdit(self::SECTION_ITEM_TRANSLATION_COLUMNS, $text, $locale),
+                ]);
 
                 continue;
             }
 
-            $section->items()->create($attributes);
+            $section->items()->create([
+                ...$plain,
+                ...$text,
+                'source_locales' => ProductSectionItem::sourceLocalesFor($locale),
+            ]);
         }
 
         $existing->slice(count($items))
@@ -424,27 +465,37 @@ class ProductController extends Controller
     /**
      * @param  array<int, array<string, mixed>>  $faqs
      */
-    private function syncFaqs(Product $product, array $faqs): void
+    private function syncFaqs(Product $product, array $faqs, string $locale): void
     {
         $existing = $product->faqs()->get()->values();
 
         foreach (array_values($faqs) as $index => $faq) {
-            $attributes = [
-                'question' => (string) $faq['question'],
-                'answer' => (string) $faq['answer'],
+            $plain = [
                 'is_published' => (bool) ($faq['is_published'] ?? true),
                 'sort_order' => $index,
+            ];
+
+            $text = [
+                'question' => (string) $faq['question'],
+                'answer' => (string) $faq['answer'],
             ];
 
             $current = $existing->get($index);
 
             if ($current instanceof ProductFaq) {
-                $current->update($attributes);
+                $current->update([
+                    ...$plain,
+                    ...$current->sourceAttributesForEdit(self::FAQ_TRANSLATION_COLUMNS, $text, $locale),
+                ]);
 
                 continue;
             }
 
-            $product->faqs()->create($attributes);
+            $product->faqs()->create([
+                ...$plain,
+                ...$text,
+                'source_locales' => ProductFaq::sourceLocalesFor($locale),
+            ]);
         }
 
         $existing->slice(count($faqs))
@@ -456,22 +507,14 @@ class ProductController extends Controller
         string $locale,
         Product $product,
     ): RedirectResponse {
-        $data = $request->validated();
+        $targetLocale = (string) $request->validated('target_locale');
 
-        foreach ($this->translationLocales() as $targetLocale) {
-            foreach (self::TRANSLATION_COLUMNS as $column) {
-                $product->translations()->updateOrCreate(
-                    [
-                        'locale' => $targetLocale,
-                        'column' => $column,
-                    ],
-                    [
-                        'value' => $data[$targetLocale][$column] ?? '',
-                        'source_hash' => $product->translationSourceHash($column),
-                    ],
-                );
-            }
-        }
+        $this->storeManualTranslations(
+            $product,
+            $targetLocale,
+            self::TRANSLATION_COLUMNS,
+            (array) ($request->validated($targetLocale) ?? []),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Translations saved.')]);
 
@@ -483,22 +526,7 @@ class ProductController extends Controller
 
     public function translate(TranslateProductRequest $request, string $locale, Product $product): RedirectResponse
     {
-        $targetLocale = $request->validated('target_locale');
-
-        if (filled($targetLocale)) {
-            $product->translations()
-                ->where('locale', $targetLocale)
-                ->whereIn('column', self::TRANSLATION_COLUMNS)
-                ->delete();
-
-            $product->dispatchDeepLTranslation([$targetLocale]);
-        } else {
-            $product->translations()
-                ->whereIn('column', self::TRANSLATION_COLUMNS)
-                ->delete();
-
-            $product->dispatchDeepLTranslation();
-        }
+        $product->dispatchDeepLTranslation([(string) $request->validated('target_locale')], null, true);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Translations are being updated.')]);
 
@@ -516,22 +544,14 @@ class ProductController extends Controller
     ): RedirectResponse {
         abort_unless($faq->product_id === $product->id, 404);
 
-        $data = $request->validated();
+        $targetLocale = (string) $request->validated('target_locale');
 
-        foreach ($this->translationLocales() as $targetLocale) {
-            foreach (self::FAQ_TRANSLATION_COLUMNS as $column) {
-                $faq->translations()->updateOrCreate(
-                    [
-                        'locale' => $targetLocale,
-                        'column' => $column,
-                    ],
-                    [
-                        'value' => $data[$targetLocale][$column],
-                        'source_hash' => $faq->translationSourceHash($column),
-                    ],
-                );
-            }
-        }
+        $this->storeManualTranslations(
+            $faq,
+            $targetLocale,
+            self::FAQ_TRANSLATION_COLUMNS,
+            (array) ($request->validated($targetLocale) ?? []),
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Translations saved.')]);
 
@@ -549,22 +569,7 @@ class ProductController extends Controller
     ): RedirectResponse {
         abort_unless($faq->product_id === $product->id, 404);
 
-        $targetLocale = $request->validated('target_locale');
-
-        if (filled($targetLocale)) {
-            $faq->translations()
-                ->where('locale', $targetLocale)
-                ->whereIn('column', self::FAQ_TRANSLATION_COLUMNS)
-                ->delete();
-
-            $faq->dispatchDeepLTranslation([$targetLocale]);
-        } else {
-            $faq->translations()
-                ->whereIn('column', self::FAQ_TRANSLATION_COLUMNS)
-                ->delete();
-
-            $faq->dispatchDeepLTranslation();
-        }
+        $faq->dispatchDeepLTranslation([(string) $request->validated('target_locale')], null, true);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Translations are being updated.')]);
 
@@ -579,16 +584,11 @@ class ProductController extends Controller
         string $locale,
         Product $product,
     ): RedirectResponse {
-        $data = $request->validated();
+        $targetLocale = (string) $request->validated('target_locale');
+        $sectionsPayload = $request->validated($targetLocale.'.sections') ?? [];
         $product->loadMissing('sections.items');
 
-        foreach ($this->translationLocales() as $targetLocale) {
-            $sectionsPayload = $data[$targetLocale]['sections'] ?? [];
-
-            if (! is_array($sectionsPayload)) {
-                continue;
-            }
-
+        if (is_array($sectionsPayload)) {
             foreach ($product->sections as $section) {
                 $sectionData = $sectionsPayload[(string) $section->id] ?? null;
 
@@ -596,22 +596,7 @@ class ProductController extends Controller
                     continue;
                 }
 
-                foreach (self::SECTION_TRANSLATION_COLUMNS as $column) {
-                    if (! array_key_exists($column, $sectionData)) {
-                        continue;
-                    }
-
-                    $section->translations()->updateOrCreate(
-                        [
-                            'locale' => $targetLocale,
-                            'column' => $column,
-                        ],
-                        [
-                            'value' => (string) ($sectionData[$column] ?? ''),
-                            'source_hash' => $section->translationSourceHash($column),
-                        ],
-                    );
-                }
+                $this->storeManualTranslations($section, $targetLocale, self::SECTION_TRANSLATION_COLUMNS, $sectionData);
 
                 $itemsPayload = is_array($sectionData['items'] ?? null)
                     ? $sectionData['items']
@@ -620,25 +605,8 @@ class ProductController extends Controller
                 foreach ($section->items as $item) {
                     $itemData = $itemsPayload[(string) $item->id] ?? null;
 
-                    if (! is_array($itemData)) {
-                        continue;
-                    }
-
-                    foreach (self::SECTION_ITEM_TRANSLATION_COLUMNS as $column) {
-                        if (! array_key_exists($column, $itemData)) {
-                            continue;
-                        }
-
-                        $item->translations()->updateOrCreate(
-                            [
-                                'locale' => $targetLocale,
-                                'column' => $column,
-                            ],
-                            [
-                                'value' => (string) ($itemData[$column] ?? ''),
-                                'source_hash' => $item->translationSourceHash($column),
-                            ],
-                        );
+                    if (is_array($itemData)) {
+                        $this->storeManualTranslations($item, $targetLocale, self::SECTION_ITEM_TRANSLATION_COLUMNS, $itemData);
                     }
                 }
             }
@@ -657,40 +625,14 @@ class ProductController extends Controller
         string $locale,
         Product $product,
     ): RedirectResponse {
-        $targetLocale = $request->validated('target_locale');
+        $targetLocales = [(string) $request->validated('target_locale')];
         $product->loadMissing('sections.items');
 
         foreach ($product->sections as $section) {
-            if (filled($targetLocale)) {
-                $section->translations()
-                    ->where('locale', $targetLocale)
-                    ->whereIn('column', self::SECTION_TRANSLATION_COLUMNS)
-                    ->delete();
-
-                $section->dispatchDeepLTranslation([$targetLocale]);
-            } else {
-                $section->translations()
-                    ->whereIn('column', self::SECTION_TRANSLATION_COLUMNS)
-                    ->delete();
-
-                $section->dispatchDeepLTranslation();
-            }
+            $section->dispatchDeepLTranslation($targetLocales, null, true);
 
             foreach ($section->items as $item) {
-                if (filled($targetLocale)) {
-                    $item->translations()
-                        ->where('locale', $targetLocale)
-                        ->whereIn('column', self::SECTION_ITEM_TRANSLATION_COLUMNS)
-                        ->delete();
-
-                    $item->dispatchDeepLTranslation([$targetLocale]);
-                } else {
-                    $item->translations()
-                        ->whereIn('column', self::SECTION_ITEM_TRANSLATION_COLUMNS)
-                        ->delete();
-
-                    $item->dispatchDeepLTranslation();
-                }
+                $item->dispatchDeepLTranslation($targetLocales, null, true);
             }
         }
 
@@ -700,6 +642,67 @@ class ProductController extends Controller
             'locale' => $locale,
             'product' => $product->id,
         ]);
+    }
+
+    /**
+     * Saves hand-typed copy for one locale, field by field.
+     *
+     * Only values that differ from what is shown today are written. A field that
+     * was written in this very language is a source edit: only the text itself is
+     * updated. Any other field becomes a locked (manual) translation row that
+     * automatic DeepL runs never overwrite. DeepL is never called from here; the
+     * other languages are refreshed with Retranslate.
+     *
+     * @param  list<string>  $columns
+     * @param  array<string, mixed>  $values
+     */
+    private function storeManualTranslations(Product|ProductFaq|ProductSection|ProductSectionItem $model, string $targetLocale, array $columns, array $values): void
+    {
+        $sourceColumns = [];
+
+        foreach ($columns as $column) {
+            if (! array_key_exists($column, $values)) {
+                continue;
+            }
+
+            if ($model->translationSourceLocale($column) === $targetLocale) {
+                $sourceColumns[] = $column;
+
+                continue;
+            }
+
+            $value = (string) ($values[$column] ?? '');
+
+            if ($value === $model->translated($column, $targetLocale)) {
+                continue;
+            }
+
+            $model->translations()->updateOrCreate(
+                [
+                    'locale' => $targetLocale,
+                    'column' => $column,
+                ],
+                [
+                    'value' => $value,
+                    'source_hash' => $model->translationSourceHash($column),
+                    'is_manual' => true,
+                ],
+            );
+
+            $model->unsetRelation('translations');
+        }
+
+        if ($sourceColumns === []) {
+            return;
+        }
+
+        $attributes = $model->sourceAttributesForEdit($sourceColumns, $values, $targetLocale);
+
+        if ($attributes !== []) {
+            // Saving by hand never calls DeepL: the other languages keep their
+            // current text until Retranslate is used on them.
+            $model->updateWithoutTranslating($attributes);
+        }
     }
 
     public function destroy(string $locale, Product $product): RedirectResponse
@@ -967,6 +970,7 @@ class ProductController extends Controller
             'hero_eyebrow' => $validated['hero_eyebrow'] ?? null,
             'hero_subtitle' => $validated['hero_subtitle'] ?? null,
             'description' => $validated['description'] ?? null,
+            'long_description' => $validated['long_description'] ?? null,
             'meta_title' => $validated['meta_title'] ?? null,
             'meta_description' => $validated['meta_description'] ?? null,
             'meta_keywords' => $validated['meta_keywords'] ?? null,
@@ -1084,7 +1088,7 @@ class ProductController extends Controller
     /**
      * @return array<string, mixed>
      */
-    private function formProduct(Product $product): array
+    private function formProduct(Product $product, ?string $locale = null): array
     {
         $gallery = $product->gallery ?? [];
         $primaryPath = $gallery[0] ?? null;
@@ -1092,7 +1096,7 @@ class ProductController extends Controller
 
         return [
             'id' => $product->id,
-            'name' => $product->name,
+            'name' => $this->formText($product, 'name', $locale, $product->name ?? ''),
             'slug' => $product->slug,
             'type' => $product->type->value,
             'status' => ($product->status ?? ProductStatus::Active)->value,
@@ -1107,14 +1111,15 @@ class ProductController extends Controller
             'is_published' => $product->is_published,
             'public_at' => $product->public_at?->format('Y-m-d\TH:i'),
             'grants_founding_circle' => $product->grants_founding_circle,
-            'expected_delivery_label' => $product->expected_delivery_label,
-            'eyebrow' => $product->eyebrow ?? '',
-            'hero_eyebrow' => $product->hero_eyebrow ?? '',
-            'hero_subtitle' => $product->hero_subtitle ?? '',
-            'description' => $product->description ?? '',
-            'meta_title' => $product->meta_title ?? '',
-            'meta_description' => $product->meta_description ?? '',
-            'meta_keywords' => $product->meta_keywords ?? '',
+            'expected_delivery_label' => $this->formText($product, 'expected_delivery_label', $locale, $product->expected_delivery_label),
+            'eyebrow' => $this->formText($product, 'eyebrow', $locale, $product->eyebrow ?? ''),
+            'hero_eyebrow' => $this->formText($product, 'hero_eyebrow', $locale, $product->hero_eyebrow ?? ''),
+            'hero_subtitle' => $this->formText($product, 'hero_subtitle', $locale, $product->hero_subtitle ?? ''),
+            'description' => $this->formText($product, 'description', $locale, $product->description ?? ''),
+            'long_description' => $this->formText($product, 'long_description', $locale, $product->long_description ?? ''),
+            'meta_title' => $this->formText($product, 'meta_title', $locale, $product->meta_title ?? ''),
+            'meta_description' => $this->formText($product, 'meta_description', $locale, $product->meta_description ?? ''),
+            'meta_keywords' => $this->formText($product, 'meta_keywords', $locale, $product->meta_keywords ?? ''),
             'stripe_price_id' => $product->stripe_price_id,
             'primary_image' => $this->existingMediaFile($primaryPath),
             'og_image' => $this->existingMediaFile($product->og_image),
@@ -1122,18 +1127,26 @@ class ProductController extends Controller
                 fn (string $path): ?array => $this->existingMediaFile($path),
                 $extraPaths,
             ))),
-            'sections' => $this->formSections($product),
-            'faqs' => $this->formFaqs($product),
+            'sections' => $this->formSections($product, $locale),
+            'faqs' => $this->formFaqs($product, $locale),
         ];
     }
 
     /**
-     * Source-language section rows for the admin form. Content is never
-     * localized here: the form edits the Dutch source that DeepL translates.
+     * Copy for the admin form: the text as shown in the selected language, or the
+     * stored source text when no language is given.
+     */
+    private function formText(Product|ProductFaq|ProductSection|ProductSectionItem $model, string $column, ?string $locale, ?string $source): ?string
+    {
+        return $locale === null ? $source : $model->translated($column, $locale);
+    }
+
+    /**
+     * Section rows for the admin form, in the selected language when one is given.
      *
      * @return list<array<string, mixed>>
      */
-    private function formSections(Product $product): array
+    private function formSections(Product $product, ?string $locale = null): array
     {
         $product->loadMissing('sections.items');
 
@@ -1141,10 +1154,10 @@ class ProductController extends Controller
             ->map(fn (ProductSection $section): array => [
                 'id' => $section->id,
                 'key' => $section->key->value,
-                'eyebrow' => $section->eyebrow ?? '',
-                'heading' => $section->heading ?? '',
-                'subheading' => $section->subheading ?? '',
-                'intro' => $section->intro ?? '',
+                'eyebrow' => $this->formText($section, 'eyebrow', $locale, $section->eyebrow ?? ''),
+                'heading' => $this->formText($section, 'heading', $locale, $section->heading ?? ''),
+                'subheading' => $this->formText($section, 'subheading', $locale, $section->subheading ?? ''),
+                'intro' => $this->formText($section, 'intro', $locale, $section->intro ?? ''),
                 'image_key' => $section->image_key ?? '',
                 'existing_image' => filled($section->image_path)
                     ? Product::resolveDisplayMediaUrl((string) $section->image_path)
@@ -1157,8 +1170,8 @@ class ProductController extends Controller
                         'uid' => 'item-'.$item->id,
                         'number_label' => $item->number_label ?? '',
                         'icon' => $item->icon ?? '',
-                        'title' => $item->title ?? '',
-                        'body' => $item->body ?? '',
+                        'title' => $this->formText($item, 'title', $locale, $item->title ?? ''),
+                        'body' => $this->formText($item, 'body', $locale, $item->body ?? ''),
                     ])
                     ->values()
                     ->all(),
@@ -1170,7 +1183,7 @@ class ProductController extends Controller
     /**
      * @return list<array<string, mixed>>
      */
-    private function formFaqs(Product $product): array
+    private function formFaqs(Product $product, ?string $locale = null): array
     {
         $product->loadMissing('faqs');
 
@@ -1178,8 +1191,8 @@ class ProductController extends Controller
             ->map(fn (ProductFaq $faq): array => [
                 'uid' => 'faq-'.$faq->id,
                 'id' => $faq->id,
-                'question' => $faq->question,
-                'answer' => $faq->answer,
+                'question' => $this->formText($faq, 'question', $locale, $faq->question),
+                'answer' => $this->formText($faq, 'answer', $locale, $faq->answer),
                 'is_published' => (bool) $faq->is_published,
             ])
             ->values()
@@ -1194,7 +1207,7 @@ class ProductController extends Controller
      */
     private function translatedProduct(Product $product, string $locale): array
     {
-        $data = $this->formProduct($product);
+        $data = $this->formProduct($product, $locale);
 
         foreach (self::TRANSLATION_COLUMNS as $column) {
             $data[$column] = $product->translated($column, $locale);
@@ -1222,6 +1235,9 @@ class ProductController extends Controller
     }
 
     /**
+     * Per locale and column: true when nothing is missing, i.e. the locale is the
+     * column's source language, the source text is empty, or a translation row exists.
+     *
      * @return array<string, array<string, bool>>
      */
     private function translationStatus(Product $product): array
@@ -1230,21 +1246,76 @@ class ProductController extends Controller
 
         foreach ($this->translationLocales() as $targetLocale) {
             $status[$targetLocale] = collect(self::TRANSLATION_COLUMNS)
-                ->mapWithKeys(function (string $column) use ($product, $targetLocale): array {
-                    $sourceEmpty = in_array($column, self::SEO_TRANSLATION_COLUMNS, true)
-                        && blank($product->getAttribute($column));
-
-                    return [
-                        $column => $sourceEmpty || $product->translations->contains(
-                            fn ($translation): bool => $translation->locale === $targetLocale
-                                && $translation->column === $column,
-                        ),
-                    ];
-                })
+                ->mapWithKeys(fn (string $column): array => [
+                    $column => $this->isTranslated($product, $targetLocale, $column),
+                ])
                 ->all();
         }
 
         return $status;
+    }
+
+    /**
+     * The language each product column was written in.
+     *
+     * @return array<string, string>
+     */
+    private function translationSources(Product $product): array
+    {
+        return collect(self::TRANSLATION_COLUMNS)
+            ->mapWithKeys(fn (string $column): array => [$column => $product->translationSourceLocale($column)])
+            ->all();
+    }
+
+    /**
+     * @return array<int, array<string, string>>
+     */
+    private function faqTranslationSources(Product $product): array
+    {
+        return $product->faqs
+            ->mapWithKeys(fn (ProductFaq $faq): array => [
+                $faq->id => collect(self::FAQ_TRANSLATION_COLUMNS)
+                    ->mapWithKeys(fn (string $column): array => [$column => $faq->translationSourceLocale($column)])
+                    ->all(),
+            ])
+            ->all();
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function sectionTranslationSources(Product $product): array
+    {
+        $product->loadMissing('sections.items');
+
+        return $product->sections
+            ->mapWithKeys(fn (ProductSection $section): array => [
+                (string) $section->id => [
+                    ...collect(self::SECTION_TRANSLATION_COLUMNS)
+                        ->mapWithKeys(fn (string $column): array => [$column => $section->translationSourceLocale($column)])
+                        ->all(),
+                    'items' => $section->items
+                        ->mapWithKeys(fn (ProductSectionItem $item): array => [
+                            (string) $item->id => collect(self::SECTION_ITEM_TRANSLATION_COLUMNS)
+                                ->mapWithKeys(fn (string $column): array => [$column => $item->translationSourceLocale($column)])
+                                ->all(),
+                        ])
+                        ->all(),
+                ],
+            ])
+            ->all();
+    }
+
+    private function isTranslated(Product|ProductFaq|ProductSection|ProductSectionItem $model, string $targetLocale, string $column): bool
+    {
+        if ($targetLocale === $model->translationSourceLocale($column) || blank($model->getAttribute($column))) {
+            return true;
+        }
+
+        return $model->translations->contains(
+            fn (Translation $translation): bool => $translation->locale === $targetLocale
+                && $translation->column === $column,
+        );
     }
 
     /**
@@ -1284,14 +1355,8 @@ class ProductController extends Controller
 
             foreach ($this->translationLocales() as $targetLocale) {
                 $status[$targetLocale] = [
-                    'question' => $faq->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === 'question',
-                    ),
-                    'answer' => $faq->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === 'answer',
-                    ),
+                    'question' => $this->isTranslated($faq, $targetLocale, 'question'),
+                    'answer' => $this->isTranslated($faq, $targetLocale, 'answer'),
                 ];
             }
 
@@ -1356,34 +1421,16 @@ class ProductController extends Controller
 
                 foreach ($section->items as $item) {
                     $items[(string) $item->id] = [
-                        'title' => $item->translations->contains(
-                            fn ($translation): bool => $translation->locale === $targetLocale
-                                && $translation->column === 'title',
-                        ),
-                        'body' => $item->translations->contains(
-                            fn ($translation): bool => $translation->locale === $targetLocale
-                                && $translation->column === 'body',
-                        ),
+                        'title' => $this->isTranslated($item, $targetLocale, 'title'),
+                        'body' => $this->isTranslated($item, $targetLocale, 'body'),
                     ];
                 }
 
                 $sections[(string) $section->id] = [
-                    'eyebrow' => $section->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === 'eyebrow',
-                    ),
-                    'heading' => $section->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === 'heading',
-                    ),
-                    'subheading' => $section->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === 'subheading',
-                    ),
-                    'intro' => $section->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === 'intro',
-                    ),
+                    'eyebrow' => $this->isTranslated($section, $targetLocale, 'eyebrow'),
+                    'heading' => $this->isTranslated($section, $targetLocale, 'heading'),
+                    'subheading' => $this->isTranslated($section, $targetLocale, 'subheading'),
+                    'intro' => $this->isTranslated($section, $targetLocale, 'intro'),
                     'items' => $items,
                 ];
             }

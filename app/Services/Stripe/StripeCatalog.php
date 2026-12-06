@@ -36,19 +36,19 @@ class StripeCatalog
     {
         if (blank($product->stripe_product_id)) {
             $product->stripe_product_id = $this->gateway->createProduct(
-                $product->name,
+                $product->defaultLocaleName(),
                 $this->metadata($product),
             );
 
             return;
         }
 
-        if ($this->gateway->updateProduct($product->stripe_product_id, $product->name)) {
+        if ($this->gateway->updateProduct($product->stripe_product_id, $product->defaultLocaleName())) {
             return;
         }
 
         $product->stripe_product_id = $this->gateway->createProduct(
-            $product->name,
+            $product->defaultLocaleName(),
             $this->metadata($product),
         );
         $product->stripe_price_id = null;

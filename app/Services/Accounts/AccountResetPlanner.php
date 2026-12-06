@@ -167,7 +167,7 @@ class AccountResetPlanner
                 'status' => $order->status->value,
                 'amount' => (string) $order->amount,
                 'currency' => Str::upper((string) $order->currency),
-                'product' => $order->product?->name ?? '-',
+                'product' => $order->product?->defaultLocaleName() ?? '-',
                 'edition' => $order->edition_number !== null ? (string) $order->edition_number : '-',
             ])->values()->all(),
             releasedPieces: $pieces,
@@ -365,7 +365,7 @@ class AccountResetPlanner
                 return [
                     'id' => $piece->id,
                     'product_id' => $piece->product_id,
-                    'product' => $piece->product?->name ?? '-',
+                    'product' => $piece->product?->defaultLocaleName() ?? '-',
                     'number' => (string) $piece->edition_number,
                     'from' => $piece->status->value,
                     'to' => $stays ? $piece->status->value : EditionPieceStatus::Available->value,
@@ -404,7 +404,7 @@ class AccountResetPlanner
             ->get()
             ->map(fn (EditionPiece $piece): array => [
                 'id' => $piece->id,
-                'product' => $piece->product?->name ?? '-',
+                'product' => $piece->product?->defaultLocaleName() ?? '-',
                 'number' => (string) $piece->edition_number,
                 'status' => $piece->status->value,
             ])
@@ -434,7 +434,7 @@ class AccountResetPlanner
 
                 return [
                     'product_id' => $product->id,
-                    'product' => $product->name,
+                    'product' => $product->defaultLocaleName(),
                     'from' => (int) $product->stock_quantity,
                     'to' => (int) $product->stock_quantity + $productOrders->count(),
                 ];

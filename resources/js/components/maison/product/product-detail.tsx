@@ -1,6 +1,7 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { ProductGallery } from '@/components/maison/product/product-gallery';
+import { ProductLongDescription } from '@/components/maison/product/product-long-description';
 import { SectionIcon } from '@/components/maison/product/section-icon';
 import type { OrderProductContext } from '@/components/maison/shell/shell-actions';
 import { useShellActions } from '@/components/maison/shell/shell-actions';
@@ -73,10 +74,18 @@ export function ProductDetail({
                                 {deliveryLabel ? <> · {deliveryLabel}</> : null}
                             </p>
                         </div>
-                        {product.description ? (
-                            <p className="mb-7 border-b border-gold/20 pb-7 text-[15px] leading-[1.85] text-choc3">
-                                {product.description}
-                            </p>
+                        {product.description ||
+                        product.long_description_blocks.length > 0 ? (
+                            <div className="mb-7 border-b border-gold/20 pb-7">
+                                {product.description ? (
+                                    <p className="text-[15px] leading-[1.85] text-choc3">
+                                        {product.description}
+                                    </p>
+                                ) : null}
+                                <ProductLongDescription
+                                    blocks={product.long_description_blocks}
+                                />
+                            </div>
                         ) : null}
 
                         {specs.length > 0 ? (

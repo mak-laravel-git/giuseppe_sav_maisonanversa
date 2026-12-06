@@ -49,6 +49,7 @@ interface CatalogProduct {
     hero_eyebrow?: string | null;
     hero_subtitle?: string | null;
     description?: string | null;
+    long_description?: string | null;
     meta_title?: string | null;
     meta_description?: string | null;
     meta_keywords?: string | null;
@@ -80,6 +81,7 @@ const DETAIL_FIELDS = [
     'hero_eyebrow',
     'hero_subtitle',
     'description',
+    'long_description',
     'meta_title',
     'meta_description',
     'meta_keywords',
@@ -126,6 +128,7 @@ export default function EditProduct({
         hero_eyebrow: product.hero_eyebrow ?? '',
         hero_subtitle: product.hero_subtitle ?? '',
         description: product.description ?? '',
+        long_description: product.long_description ?? '',
         meta_title: product.meta_title ?? '',
         meta_description: product.meta_description ?? '',
         meta_keywords: product.meta_keywords ?? '',

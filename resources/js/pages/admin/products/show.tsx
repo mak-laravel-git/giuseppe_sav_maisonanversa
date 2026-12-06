@@ -8,7 +8,11 @@ import {
     AdminResourceShell,
 } from '@/components/admin/admin-resource-shell';
 import { ProductFaqTranslationsDialog } from '@/components/admin/product-faq-translations-dialog';
-import { ProductSectionTranslationsDialog } from '@/components/admin/product-section-translations-dialog';
+import {
+    ProductSectionTranslationsDialog
+    
+} from '@/components/admin/product-section-translations-dialog';
+import type {SectionSources} from '@/components/admin/product-section-translations-dialog';
 import { ProductTranslationsDialog } from '@/components/admin/product-translations-dialog';
 import type { ExistingFile } from '@/components/file-upload';
 import { Badge } from '@/components/ui/badge';
@@ -43,6 +47,7 @@ interface ProductDetails {
     hero_eyebrow?: string | null;
     hero_subtitle?: string | null;
     description?: string | null;
+    long_description?: string | null;
     meta_title?: string | null;
     meta_description?: string | null;
     meta_keywords?: string | null;
@@ -60,6 +65,7 @@ type LocaleCopy = {
     hero_eyebrow: string;
     hero_subtitle: string;
     description: string;
+    long_description: string;
     expected_delivery_label: string;
     meta_title: string;
     meta_description: string;
@@ -72,6 +78,7 @@ type TranslationStatus = {
     hero_eyebrow: boolean;
     hero_subtitle: boolean;
     description: boolean;
+    long_description: boolean;
     expected_delivery_label: boolean;
     meta_title: boolean;
     meta_description: boolean;
@@ -154,9 +161,12 @@ export default function ShowProduct({
     locales,
     translations,
     translationStatus,
+    translationSources,
     faqTranslations,
     faqTranslationStatus,
+    faqTranslationSources,
     sectionTranslations,
+    sectionTranslationSources,
     sectionTranslationStatus,
     sectionCatalogue,
 }: {
@@ -164,8 +174,11 @@ export default function ShowProduct({
     locales: string[];
     translations: Record<string, LocaleCopy>;
     translationStatus: Record<string, TranslationStatus>;
+    translationSources: Record<string, string>;
     faqTranslations: Record<number, Record<string, FaqLocaleCopy>>;
     faqTranslationStatus: Record<number, Record<string, FaqTranslationStatus>>;
+    faqTranslationSources: Record<number, Record<string, string>>;
+    sectionTranslationSources: Record<string, SectionSources>;
     sectionTranslations: Record<string, SectionLocalePayload>;
     sectionTranslationStatus: Record<string, SectionLocaleStatusPayload>;
     sectionCatalogue: ProductSectionCatalogueEntry[];
@@ -191,6 +204,8 @@ export default function ShowProduct({
             hero_subtitle:
                 localized?.hero_subtitle || product.hero_subtitle || '',
             description: localized?.description || product.description || '',
+            long_description:
+                localized?.long_description || product.long_description || '',
             expected_delivery_label:
                 localized?.expected_delivery_label ||
                 product.expected_delivery_label ||
@@ -275,6 +290,7 @@ export default function ShowProduct({
                                     locales={locales}
                                     translations={translations}
                                     translationStatus={translationStatus}
+                                    translationSources={translationSources}
                                 />
                             </div>
                         </AdminPanel>
@@ -338,6 +354,14 @@ export default function ShowProduct({
                                 <Field
                                     label={t('Product description')}
                                     value={display.description || t('None')}
+                                />
+                            </div>
+                            <div className="md:col-span-2">
+                                <Field
+                                    label={t('Extended description')}
+                                    value={
+                                        display.long_description || t('None')
+                                    }
                                 />
                             </div>
                             <div className="md:col-span-2">
@@ -649,6 +673,11 @@ export default function ShowProduct({
                                                         translationStatus={
                                                             sectionTranslationStatus
                                                         }
+                                                        sources={
+                                                            sectionTranslationSources[
+                                                                section.id
+                                                            ]
+                                                        }
                                                     />
                                                 ) : null}
                                                 <Badge
@@ -696,6 +725,11 @@ export default function ShowProduct({
                                                     <ProductFaqTranslationsDialog
                                                         productId={product.id}
                                                         faqId={faq.id}
+                                                        sources={
+                                                            faqTranslationSources[
+                                                                faq.id
+                                                            ]
+                                                        }
                                                         locales={locales}
                                                         translations={
                                                             faqTranslations[

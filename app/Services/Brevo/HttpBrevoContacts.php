@@ -194,7 +194,7 @@ class HttpBrevoContacts implements BrevoContacts
                 ->timeout(15)
                 ->retry(2, 200)
                 ->post('https://api.brevo.com/v3/contacts/lists', [
-                    'name' => $product->name,
+                    'name' => $product->defaultLocaleName(),
                     'folderId' => $folderId,
                 ]);
 
