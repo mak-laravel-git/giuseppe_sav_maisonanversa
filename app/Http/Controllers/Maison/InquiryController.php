@@ -117,7 +117,7 @@ class InquiryController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        Mail::to(config('mail.bureau_address', config('mail.from.address')))
+        Mail::to(SiteSetting::current()->email_hello)
             ->queue(new InquiryReceived($inquiry));
 
         Inertia::flash('toast', [
@@ -137,7 +137,7 @@ class InquiryController extends Controller
     {
         $mailLocale = MailLocale::resolve($inquiry->locale);
 
-        Mail::to(config('mail.bureau_address', config('mail.from.address')))
+        Mail::to(SiteSetting::current()->email_hello)
             ->queue(new InquiryReceived($inquiry));
 
         Mail::to($inquiry->email)

@@ -5,6 +5,7 @@ use App\Enums\InquiryType;
 use App\Mail\InquiryConfirmation;
 use App\Mail\InquiryReceived;
 use App\Models\Inquiry;
+use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\Inquiry\InquiryDeviceCookie;
 use Illuminate\Support\Facades\Mail;
@@ -115,7 +116,7 @@ test('a contact inquiry is persisted and queued to the bureau inbox', function (
 
     Mail::assertQueued(InquiryReceived::class, function (InquiryReceived $mail) use ($inquiry) {
         return $mail->inquiry->is($inquiry)
-            && $mail->hasTo(config('mail.bureau_address', config('mail.from.address')));
+            && $mail->hasTo('hello@maisonanversa.com');
     });
 
     Mail::assertQueued(InquiryConfirmation::class, function (InquiryConfirmation $mail) use ($inquiry) {
@@ -349,4 +350,21 @@ test('the corner request notification to the house is Dutch as well', function (
     $inquiry = Inquiry::factory()->corner()->create(['locale' => 'en']);
 
     expect((new InquiryReceived($inquiry))->locale)->toBe('nl');
+});
+
+test('feedback and club corner notifications follow the main email set in site settings', function () {
+    Mail::fake();
+
+    SiteSetting::current()->update(['email_hello' => 'team@maisonanversa.com']);
+
+    $this->post('/nl/contact', [
+        'kind' => InquiryType::Feedback->value,
+        'name' => 'Marie Dupont',
+        'email' => 'marie@example.com',
+        'message' => 'Mooie site.',
+    ])->assertRedirect();
+
+    Mail::assertQueued(InquiryReceived::class, fn (InquiryReceived $mail) => $mail->hasTo('team@maisonanversa.com')
+        && ! $mail->hasTo('hello@example.com'));
+    Mail::assertQueued(InquiryConfirmation::class, fn (InquiryConfirmation $mail) => $mail->hasTo('marie@example.com'));
 });
