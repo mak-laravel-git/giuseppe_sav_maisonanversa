@@ -18,7 +18,7 @@ export default function Contact() {
                     </>
                 }
                 subtitle={t(
-                    'Welcome to Maison Anversa. Select one of the options below — we always respond personally, within 24 hours on business days.',
+                    'Welcome to Maison Anversa. We always respond personally, within 24 hours on business days.',
                 )}
             />
 

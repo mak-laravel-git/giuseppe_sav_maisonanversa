@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\ContactTopic;
 use App\Enums\InquiryType;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\UpdateInquiryAnsweredRequest;
 use App\Http\Requests\Admin\UpdateInquirySeenRequest;
 use App\Models\Inquiry;
 use Illuminate\Database\Eloquent\Builder;
@@ -30,6 +32,11 @@ class InquiryController extends Controller
         return $this->index($request, 'feedback', [InquiryType::Feedback]);
     }
 
+    public function messagesIndex(Request $request, string $locale): Response
+    {
+        return $this->index($request, 'messages', InquiryType::messagesInbox());
+    }
+
     public function appointmentsShow(string $locale, Inquiry $inquiry): Response
     {
         $this->assertInbox($inquiry, 'appointments');
@@ -44,6 +51,13 @@ class InquiryController extends Controller
         return $this->show($inquiry, 'feedback');
     }
 
+    public function messagesShow(string $locale, Inquiry $inquiry): Response
+    {
+        $this->assertInbox($inquiry, 'messages');
+
+        return $this->show($inquiry, 'messages');
+    }
+
     public function updateSeen(
         UpdateInquirySeenRequest $request,
         string $locale,
@@ -53,6 +67,29 @@ class InquiryController extends Controller
 
         $inquiry->update([
             'seen_at' => $request->validated('seen') ? now() : null,
+        ]);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Status updated.')]);
+
+        return back();
+    }
+
+    /**
+     * Marks a "Write to us" message as answered (or new again). Answering also
+     * counts as having seen it.
+     */
+    public function updateAnswered(
+        UpdateInquiryAnsweredRequest $request,
+        string $locale,
+        Inquiry $inquiry,
+    ): RedirectResponse {
+        $this->assertInbox($inquiry, 'messages');
+
+        $answered = $request->boolean('answered');
+
+        $inquiry->update([
+            'answered_at' => $answered ? now() : null,
+            'seen_at' => $answered ? ($inquiry->seen_at ?? now()) : $inquiry->seen_at,
         ]);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Status updated.')]);
@@ -96,8 +133,17 @@ class InquiryController extends Controller
             ->when($filters['status'] === 'unseen', function (Builder $query): void {
                 $query->unseen();
             })
+            ->when($filters['status'] === 'answered', function (Builder $query): void {
+                $query->answered();
+            })
+            ->when($filters['status'] === 'new', function (Builder $query): void {
+                $query->unanswered();
+            })
             ->when($inbox === 'appointments' && $filters['kind'] !== '', function (Builder $query) use ($filters): void {
                 $query->where('type', $filters['kind']);
+            })
+            ->when($inbox === 'messages' && $filters['kind'] !== '', function (Builder $query) use ($filters): void {
+                $query->where('topic', $filters['kind']);
             })
             ->orderByDesc('priority')
             ->latest('id')
@@ -109,15 +155,17 @@ class InquiryController extends Controller
             'inquiries' => $inquiries,
             'filters' => $filters,
             'perPageOptions' => self::PER_PAGE_OPTIONS,
-            'kinds' => $inbox === 'appointments'
-                ? collect(InquiryType::appointmentInbox())
+            'kinds' => match ($inbox) {
+                'appointments' => collect(InquiryType::appointmentInbox())
                     ->map(fn (InquiryType $type): array => [
                         'value' => $type->value,
                         'label' => $type->label(),
                     ])
                     ->values()
-                    ->all()
-                : [],
+                    ->all(),
+                'messages' => ContactTopic::options(),
+                default => [],
+            },
         ]);
     }
 
@@ -139,16 +187,25 @@ class InquiryController extends Controller
         $status = trim((string) $request->query('status', ''));
         $kind = trim((string) $request->query('kind', ''));
 
-        if (! in_array($status, ['seen', 'unseen'], true)) {
+        $allowedStatuses = $inbox === 'messages' ? ['new', 'answered'] : ['seen', 'unseen'];
+
+        if (! in_array($status, $allowedStatuses, true)) {
             $status = '';
         }
 
-        $allowedKinds = array_map(
-            fn (InquiryType $type): string => $type->value,
-            InquiryType::appointmentInbox(),
-        );
+        $allowedKinds = match ($inbox) {
+            'appointments' => array_map(
+                fn (InquiryType $type): string => $type->value,
+                InquiryType::appointmentInbox(),
+            ),
+            'messages' => array_map(
+                fn (ContactTopic $topic): string => $topic->value,
+                ContactTopic::cases(),
+            ),
+            default => [],
+        };
 
-        if ($inbox !== 'appointments' || ! in_array($kind, $allowedKinds, true)) {
+        if (! in_array($kind, $allowedKinds, true)) {
             $kind = '';
         }
 
@@ -180,11 +237,14 @@ class InquiryController extends Controller
      *     id: string,
      *     type: string,
      *     type_label: string,
+     *     topic: string|null,
+     *     topic_label: string|null,
      *     name: string,
      *     email: string,
      *     subject: string|null,
      *     message: string,
      *     seen: bool,
+     *     answered: bool,
      *     locale: string,
      *     created_at: string|null,
      *     user_id: int|null,
@@ -199,11 +259,14 @@ class InquiryController extends Controller
             'id' => (string) $inquiry->id,
             'type' => $inquiry->type->value,
             'type_label' => $inquiry->type->label(),
+            'topic' => $inquiry->topic?->value,
+            'topic_label' => $inquiry->topic?->label(),
             'name' => $inquiry->name,
             'email' => $inquiry->email,
             'subject' => $inquiry->subject,
             'message' => Str::limit($inquiry->message, 120),
             'seen' => $inquiry->isSeen(),
+            'answered' => $inquiry->isAnswered(),
             'locale' => $inquiry->locale,
             'created_at' => $inquiry->created_at?->toIso8601String(),
             'user_id' => $inquiry->user_id,
@@ -216,6 +279,8 @@ class InquiryController extends Controller
      *     id: string,
      *     type: string,
      *     type_label: string,
+     *     topic: string|null,
+     *     topic_label: string|null,
      *     name: string,
      *     email: string,
      *     phone: string|null,
@@ -223,6 +288,7 @@ class InquiryController extends Controller
      *     message: string,
      *     meta: array<string, mixed>|null,
      *     seen: bool,
+     *     answered: bool,
      *     locale: string,
      *     ip: string|null,
      *     created_at: string|null,
@@ -238,6 +304,8 @@ class InquiryController extends Controller
             'id' => (string) $inquiry->id,
             'type' => $inquiry->type->value,
             'type_label' => $inquiry->type->label(),
+            'topic' => $inquiry->topic?->value,
+            'topic_label' => $inquiry->topic?->label(),
             'name' => $inquiry->name,
             'email' => $inquiry->email,
             'phone' => $inquiry->phone,
@@ -245,6 +313,7 @@ class InquiryController extends Controller
             'message' => $inquiry->message,
             'meta' => $inquiry->meta,
             'seen' => $inquiry->isSeen(),
+            'answered' => $inquiry->isAnswered(),
             'locale' => $inquiry->locale,
             'ip' => $inquiry->ip,
             'created_at' => $inquiry->created_at?->toIso8601String(),
@@ -257,14 +326,20 @@ class InquiryController extends Controller
     {
         $name = (string) $request->route()?->getName();
 
-        return str_contains($name, 'feedback') ? 'feedback' : 'appointments';
+        return match (true) {
+            str_contains($name, 'feedback') => 'feedback',
+            str_contains($name, 'messages') => 'messages',
+            default => 'appointments',
+        };
     }
 
     private function assertInbox(Inquiry $inquiry, string $inbox): void
     {
-        $allowed = $inbox === 'feedback'
-            ? [InquiryType::Feedback]
-            : InquiryType::appointmentInbox();
+        $allowed = match ($inbox) {
+            'feedback' => [InquiryType::Feedback],
+            'messages' => InquiryType::messagesInbox(),
+            default => InquiryType::appointmentInbox(),
+        };
 
         abort_unless(in_array($inquiry->type, $allowed, true), 404);
     }

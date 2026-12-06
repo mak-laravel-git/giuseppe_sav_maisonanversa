@@ -130,7 +130,7 @@ class ActivityDataClearPlanner
     {
         return array_map(
             fn (InquiryType $type): string => $type->value,
-            [...InquiryType::appointmentInbox(), InquiryType::Feedback],
+            [...InquiryType::appointmentInbox(), ...InquiryType::messagesInbox(), InquiryType::Feedback],
         );
     }
 

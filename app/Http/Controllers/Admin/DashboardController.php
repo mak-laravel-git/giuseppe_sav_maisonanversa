@@ -54,7 +54,7 @@ class DashboardController extends Controller
                 [
                     'key' => 'Ongeziene aanvragen',
                     'value' => (string) Inquiry::query()
-                        ->whereIn('type', [...InquiryType::appointmentInbox(), InquiryType::Feedback])
+                        ->whereIn('type', [...InquiryType::appointmentInbox(), ...InquiryType::messagesInbox(), InquiryType::Feedback])
                         ->unseen()
                         ->count(),
                     'hintKey' => 'Afspraken en feedback samen',

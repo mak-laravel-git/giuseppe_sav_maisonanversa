@@ -5,6 +5,7 @@ import {
     Mail,
     MessageSquare,
     Package,
+    PenLine,
 } from 'lucide-react';
 
 export type SiteShared = {
@@ -19,7 +20,19 @@ export type SiteShared = {
     emailPressHref: string;
 };
 
-export type BureauPanelId = 'bestel' | 'care' | 'faq' | 'feedback';
+/** The editable "conversation with the House" copy, resolved per locale by the server. */
+export type BureauContent = {
+    greeting: { morning: string; afternoon: string; evening: string };
+    bubble: string;
+    direct: Array<{ label: string; value: string }>;
+};
+
+export type ContactTopicOption = { value: string; label: string };
+
+/** The subjects of the contact form that other panels link to. */
+export type ContactTopicValue = 'order' | 'care';
+
+export type BureauPanelId = 'schrijf' | 'bestel' | 'care' | 'faq' | 'feedback';
 
 type BureauLinkBubble = {
     kind: 'link';
@@ -41,6 +54,13 @@ export type BureauBubble = BureauLinkBubble | BureauPanelBubble;
 
 export function buildBureauBubbles(site: SiteShared): BureauBubble[] {
     return [
+        {
+            kind: 'panel',
+            icon: PenLine,
+            name: 'Write to us',
+            sub: 'A message to the House',
+            panel: 'schrijf',
+        },
         {
             kind: 'link',
             icon: Mail,
@@ -86,6 +106,7 @@ export function buildContactDockItems(
     | { icon: LucideIcon; label: string; panel: BureauPanelId }
 > {
     return [
+        { icon: PenLine, label: 'Write to us', panel: 'schrijf' },
         { icon: Mail, label: 'Email us', href: site.emailHelloHref },
         { icon: Package, label: 'Order status', panel: 'bestel' },
         { icon: Heart, label: 'Maison Care', panel: 'care' },
@@ -95,6 +116,7 @@ export function buildContactDockItems(
 }
 
 export const BUREAU_PANEL_IDS: readonly BureauPanelId[] = [
+    'schrijf',
     'bestel',
     'care',
     'faq',

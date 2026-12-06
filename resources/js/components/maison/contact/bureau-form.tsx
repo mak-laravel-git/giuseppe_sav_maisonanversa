@@ -44,7 +44,9 @@ export function BureauForm({
                         className="text-left [&_div]:text-sand [&_h3]:text-cream"
                     >
                         <p>
-                            {t('We will confirm personally as soon as possible.')}
+                            {t(
+                                'We will confirm personally as soon as possible.',
+                            )}
                         </p>
                     </SuccessPanel>
                 ) : (
