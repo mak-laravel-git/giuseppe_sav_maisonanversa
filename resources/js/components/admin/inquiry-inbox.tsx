@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { Eye, EyeOff, Search, Trash2, X } from 'lucide-react';
+import { Check, Eye, EyeOff, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
@@ -76,6 +76,7 @@ export function InquiryInbox({
     const { t } = useTranslation();
     const locale = wayfinderLocale();
     const showKind = kinds.length > 0;
+    const answeredMode = Boolean(routes.answered);
     const [search, setSearch] = useState(filters.search ?? '');
     const [status, setStatus] = useState(filters.status || 'all');
     const [kind, setKind] = useState(filters.kind || 'all');
@@ -124,6 +125,21 @@ export function InquiryInbox({
         );
     }
 
+    function toggleAnswered(inquiry: InquiryListItem) {
+        if (!routes.answered) {
+            return;
+        }
+
+        router.patch(
+            routes.answered({
+                locale,
+                inquiry: Number(inquiry.id),
+            }).url,
+            { answered: !inquiry.answered },
+            { preserveScroll: true },
+        );
+    }
+
     const columnCount = showKind ? 8 : 7;
 
     return (
@@ -156,24 +172,45 @@ export function InquiryInbox({
                         <SelectValue placeholder={t('All statuses')} />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="all">
-                            {t('All statuses')}
-                        </SelectItem>
-                        <SelectItem value="unseen">{t('Unread')}</SelectItem>
-                        <SelectItem value="seen">{t('Seen')}</SelectItem>
+                        <SelectItem value="all">{t('All statuses')}</SelectItem>
+                        {answeredMode ? (
+                            <>
+                                <SelectItem value="new">{t('New')}</SelectItem>
+                                <SelectItem value="answered">
+                                    {t('Answered')}
+                                </SelectItem>
+                            </>
+                        ) : (
+                            <>
+                                <SelectItem value="unseen">
+                                    {t('Unread')}
+                                </SelectItem>
+                                <SelectItem value="seen">
+                                    {t('Seen')}
+                                </SelectItem>
+                            </>
+                        )}
                     </SelectContent>
                 </Select>
                 {showKind ? (
                     <Select value={kind} onValueChange={setKind}>
                         <SelectTrigger
                             className="w-full"
-                            aria-label={t('Type')}
+                            aria-label={answeredMode ? t('Subject') : t('Type')}
                         >
-                            <SelectValue placeholder={t('All types')} />
+                            <SelectValue
+                                placeholder={
+                                    answeredMode
+                                        ? t('All subjects')
+                                        : t('All types')
+                                }
+                            />
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="all">
-                                {t('All types')}
+                                {answeredMode
+                                    ? t('All subjects')
+                                    : t('All types')}
                             </SelectItem>
                             {kinds.map((option) => (
                                 <SelectItem
@@ -230,7 +267,9 @@ export function InquiryInbox({
                             <TableHead>{t('Name')}</TableHead>
                             <TableHead>{t('Email')}</TableHead>
                             {showKind ? (
-                                <TableHead>{t('Type')}</TableHead>
+                                <TableHead>
+                                    {answeredMode ? t('Subject') : t('Type')}
+                                </TableHead>
                             ) : null}
                             <TableHead>{t('Post')}</TableHead>
                             <TableHead>{t('Status')}</TableHead>
@@ -260,7 +299,12 @@ export function InquiryInbox({
                                     <TableCell>{inquiry.email}</TableCell>
                                     {showKind ? (
                                         <TableCell>
-                                            {t(inquiry.type_label)}
+                                            {t(
+                                                answeredMode
+                                                    ? (inquiry.topic_label ??
+                                                          inquiry.type_label)
+                                                    : inquiry.type_label,
+                                            )}
                                         </TableCell>
                                     ) : null}
                                     <TableCell className="max-w-xs">
@@ -271,14 +315,22 @@ export function InquiryInbox({
                                     <TableCell>
                                         <Badge
                                             variant={
-                                                inquiry.seen
+                                                (
+                                                    answeredMode
+                                                        ? inquiry.answered
+                                                        : inquiry.seen
+                                                )
                                                     ? 'secondary'
                                                     : 'default'
                                             }
                                         >
-                                            {inquiry.seen
-                                                ? t('Seen')
-                                                : t('Unread')}
+                                            {answeredMode
+                                                ? inquiry.answered
+                                                    ? t('Answered')
+                                                    : t('New')
+                                                : inquiry.seen
+                                                  ? t('Seen')
+                                                  : t('Unread')}
                                         </Badge>
                                     </TableCell>
                                     <TableCell>
@@ -322,20 +374,41 @@ export function InquiryInbox({
                                                 {t('View')}
                                             </Link>
                                         </Button>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => toggleSeen(inquiry)}
-                                        >
-                                            {inquiry.seen ? (
-                                                <EyeOff className="h-4 w-4" />
-                                            ) : (
-                                                <Eye className="h-4 w-4" />
-                                            )}
-                                            {inquiry.seen
-                                                ? t('Unread')
-                                                : t('Seen')}
-                                        </Button>
+                                        {answeredMode ? (
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    toggleAnswered(inquiry)
+                                                }
+                                            >
+                                                {inquiry.answered ? (
+                                                    <RotateCcw className="h-4 w-4" />
+                                                ) : (
+                                                    <Check className="h-4 w-4" />
+                                                )}
+                                                {inquiry.answered
+                                                    ? t('Mark as new')
+                                                    : t('Mark as answered')}
+                                            </Button>
+                                        ) : (
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() =>
+                                                    toggleSeen(inquiry)
+                                                }
+                                            >
+                                                {inquiry.seen ? (
+                                                    <EyeOff className="h-4 w-4" />
+                                                ) : (
+                                                    <Eye className="h-4 w-4" />
+                                                )}
+                                                {inquiry.seen
+                                                    ? t('Unread')
+                                                    : t('Seen')}
+                                            </Button>
+                                        )}
                                         <ConfirmDeleteDialog
                                             description={t(
                                                 'This request will be permanently deleted.',

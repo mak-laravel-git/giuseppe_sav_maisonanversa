@@ -7,11 +7,14 @@ export type InquiryListItem = {
     id: string;
     type: string;
     type_label: string;
+    topic: string | null;
+    topic_label: string | null;
     name: string;
     email: string;
     subject: string | null;
     message: string;
     seen: boolean;
+    answered: boolean;
     locale: string;
     created_at: string | null;
     user_id: number | null;
@@ -40,5 +43,7 @@ export type InquiryRouteHelpers = {
     ) => { url: string };
     show: (args: { locale: string; inquiry: number }) => { url: string };
     seen: (args: { locale: string; inquiry: number }) => { url: string };
+    /** Only the "Berichten" inbox has an answered status. */
+    answered?: (args: { locale: string; inquiry: number }) => { url: string };
     destroy: (args: { locale: string; inquiry: number }) => { url: string };
 };

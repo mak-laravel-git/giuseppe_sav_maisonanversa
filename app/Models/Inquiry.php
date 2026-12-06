@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\ContactTopic;
 use App\Enums\InquiryType;
 use Carbon\CarbonInterface;
 use Database\Factories\InquiryFactory;
@@ -31,12 +32,14 @@ class Inquiry extends Model
         'email',
         'phone',
         'subject',
+        'topic',
         'message',
         'meta',
         'locale',
         'ip',
         'device_token',
         'seen_at',
+        'answered_at',
     ];
 
     /**
@@ -49,6 +52,8 @@ class Inquiry extends Model
             'priority' => 'boolean',
             'meta' => 'array',
             'seen_at' => 'datetime',
+            'answered_at' => 'datetime',
+            'topic' => ContactTopic::class,
         ];
     }
 
@@ -76,6 +81,29 @@ class Inquiry extends Model
     public function scopeUnseen(Builder $query): Builder
     {
         return $query->whereNull('seen_at');
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeAnswered(Builder $query): Builder
+    {
+        return $query->whereNotNull('answered_at');
+    }
+
+    /**
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeUnanswered(Builder $query): Builder
+    {
+        return $query->whereNull('answered_at');
+    }
+
+    public function isAnswered(): bool
+    {
+        return $this->answered_at !== null;
     }
 
     public function isSeen(): bool

@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\ClubImportController;
 use App\Http\Controllers\Admin\CommunityEventController;
 use App\Http\Controllers\Admin\CommunityPostController;
 use App\Http\Controllers\Admin\CommunitySessionController;
+use App\Http\Controllers\Admin\ContactPageController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DressingItemController;
@@ -186,6 +187,9 @@ Route::prefix('{locale}')
             Route::post('contact', 'storeContact')
                 ->middleware('throttle:5,1')
                 ->name('contact.store');
+            Route::post('contact/message', 'storeMessage')
+                ->middleware('throttle:5,1')
+                ->name('contact.message');
             Route::post('corner/inquire', 'storeCorner')
                 ->middleware('throttle:5,1')
                 ->name('corner.inquire');
@@ -624,6 +628,17 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::delete('feedback/{inquiry}', 'destroy')->name('feedback.destroy')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+
+                Route::get('messages', 'messagesIndex')->name('messages.index')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::get('messages/{inquiry}', 'messagesShow')->name('messages.show')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::patch('messages/{inquiry}/seen', 'updateSeen')->name('messages.seen')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::patch('messages/{inquiry}/answered', 'updateAnswered')->name('messages.answered')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::delete('messages/{inquiry}', 'destroy')->name('messages.destroy')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 
             Route::controller(DressingItemController::class)->group(function () {
@@ -663,6 +678,13 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::patch('site-settings', 'update')->name('site-settings.update')
                     ->middleware(['permission:'.PermissionEnum::HERITAGE_VIEW->value, HandlePrecognitiveRequests::class]);
+            });
+
+            Route::controller(ContactPageController::class)->group(function () {
+                Route::get('contact-page', 'edit')->name('contact-page.edit')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('contact-page', 'update')->name('contact-page.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 
             Route::controller(StorefrontAccessController::class)->group(function () {

@@ -7,10 +7,12 @@ import {
     CalendarCheck,
     CalendarDays,
     CircleHelp,
+    ContactRound,
     DoorOpen,
     MessageSquareQuote,
     FileText,
     Globe,
+    Inbox,
     ImageIcon,
     ScrollText,
     LayoutGrid,
@@ -52,6 +54,7 @@ import adminCircle from '@/routes/admin/circle';
 import adminClubs from '@/routes/admin/clubs';
 import adminCommunity from '@/routes/admin/community';
 import adminSessions from '@/routes/admin/community-sessions';
+import adminContactPage from '@/routes/admin/contact-page';
 import adminCustomers from '@/routes/admin/customers';
 import adminDressingItems from '@/routes/admin/dressing-items';
 import adminEvents from '@/routes/admin/events';
@@ -62,13 +65,14 @@ import adminHomeHero from '@/routes/admin/home-hero';
 import adminJournal from '@/routes/admin/journal';
 import adminLegalPages from '@/routes/admin/legal-pages';
 import adminLetter from '@/routes/admin/letter';
+import adminMessages from '@/routes/admin/messages';
 import adminNotifications from '@/routes/admin/notifications';
 import adminNotificationTest from '@/routes/admin/notifications/test';
 import adminOpeningOffers from '@/routes/admin/opening-offers';
 import adminOrders from '@/routes/admin/orders';
 import adminProducts from '@/routes/admin/products';
-import adminServersMaintenance from '@/routes/admin/servers-maintenance';
 import adminSeoMetas from '@/routes/admin/seo-metas';
+import adminServersMaintenance from '@/routes/admin/servers-maintenance';
 import adminSiteSettings from '@/routes/admin/site-settings';
 import adminStorefrontAccess from '@/routes/admin/storefront-access';
 import adminStoryPage from '@/routes/admin/story-page';
@@ -212,6 +216,12 @@ function buildNavGroups(
                     permissions: [PERMISSIONS.DASHBOARD.VIEW],
                 },
                 {
+                    title: t('Contact messages'),
+                    href: adminMessages.index(locale),
+                    icon: Inbox,
+                    permissions: [PERMISSIONS.HERITAGE.VIEW],
+                },
+                {
                     title: t('Appointments'),
                     href: adminAppointments.index(locale),
                     icon: CalendarCheck,
@@ -265,6 +275,12 @@ function buildNavGroups(
                     title: t('Our story'),
                     href: adminStoryPage.edit(locale),
                     icon: ScrollText,
+                    permissions: [PERMISSIONS.HERITAGE.VIEW],
+                },
+                {
+                    title: t('Contact page'),
+                    href: adminContactPage.edit(locale),
+                    icon: ContactRound,
                     permissions: [PERMISSIONS.HERITAGE.VIEW],
                 },
                 {

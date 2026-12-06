@@ -9,10 +9,19 @@
     </p>
 
     <p style="margin:0 0 16px;">
-        {{ __('We have received your message and will confirm personally as soon as possible.') }}
+        @if ($inquiry->type === \App\Enums\InquiryType::Contact)
+            {{ __('Thank you. We will answer you personally, within 24 hours on business days.') }}
+        @else
+            {{ __('We have received your message and will confirm personally as soon as possible.') }}
+        @endif
     </p>
 
-    @if (filled($inquiry->subject))
+    @if ($inquiry->topic !== null)
+        <p style="margin:0 0 12px;">
+            <strong style="color:#291C18;">{{ __('Subject') }}:</strong>
+            {{ __($inquiry->topic->label()) }}
+        </p>
+    @elseif (filled($inquiry->subject))
         <p style="margin:0 0 12px;">
             <strong style="color:#291C18;">{{ __('Subject') }}:</strong>
             {{ $inquiry->subject }}

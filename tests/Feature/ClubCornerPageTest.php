@@ -68,6 +68,6 @@ test('a club corner inquiry is persisted and queued to the bureau inbox', functi
 
     Mail::assertQueued(InquiryReceived::class, function (InquiryReceived $mail) use ($inquiry) {
         return $mail->inquiry->is($inquiry)
-            && $mail->hasTo(config('mail.bureau_address', config('mail.from.address')));
+            && $mail->hasTo('hello@maisonanversa.com');
     });
 });

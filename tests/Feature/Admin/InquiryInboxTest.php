@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ContactTopic;
 use App\Enums\RoleEnum;
 use App\Models\Inquiry;
 use App\Models\User;
@@ -33,7 +34,7 @@ test('staff can view appointments newest first with filters', function () {
             ->where('filters.kind', '')
             ->where('filters.per_page', 15)
             ->has('perPageOptions', 5)
-            ->has('kinds', 3)
+            ->has('kinds', 2)
         );
 });
 
@@ -161,4 +162,57 @@ test('priority inquiries appear first in the appointments inbox', function () {
             ->where('inquiries.data.1.id', (string) $newerRegular->id)
             ->where('inquiries.data.1.priority', false)
         );
+});
+
+test('staff see contact messages in their own inbox, filter by subject and status, and mark them answered', function () {
+    $order = Inquiry::factory()->contact()->create(['topic' => ContactTopic::Order]);
+    $press = Inquiry::factory()->contact()->create(['topic' => ContactTopic::Press, 'answered_at' => now()]);
+    Inquiry::factory()->appointment()->create();
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.messages.index', ['locale' => 'nl']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/messages/index')
+            ->has('inquiries.data', 2)
+            ->has('kinds', 6)
+        );
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.messages.index', ['locale' => 'nl', 'kind' => 'press']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('inquiries.data', 1)
+            ->where('inquiries.data.0.id', (string) $press->id)
+        );
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.messages.index', ['locale' => 'nl', 'status' => 'new']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('inquiries.data', 1)
+            ->where('inquiries.data.0.id', (string) $order->id)
+        );
+
+    $this->actingAs($this->admin)
+        ->patch(route('admin.messages.answered', ['locale' => 'nl', 'inquiry' => $order]), ['answered' => true])
+        ->assertRedirect();
+
+    expect($order->fresh()->isAnswered())->toBeTrue()
+        ->and($order->fresh()->isSeen())->toBeTrue();
+
+    $this->actingAs($this->admin)
+        ->patch(route('admin.messages.answered', ['locale' => 'nl', 'inquiry' => $order]), ['answered' => false]);
+
+    expect($order->fresh()->isAnswered())->toBeFalse();
+});
+
+test('the messages inbox does not expose appointments', function () {
+    $appointment = Inquiry::factory()->appointment()->create();
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.messages.show', ['locale' => 'nl', 'inquiry' => $appointment]))
+        ->assertNotFound();
+
+    $this->actingAs($this->admin)
+        ->patch(route('admin.messages.answered', ['locale' => 'nl', 'inquiry' => $appointment]), ['answered' => true])
+        ->assertNotFound();
 });

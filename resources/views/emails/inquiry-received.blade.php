@@ -4,7 +4,7 @@
 ])
     <p style="margin:0 0 12px;">
         <strong style="color:#291C18;">{{ __('Type') }}:</strong>
-        {{ $inquiry->type->label() }}
+        {{ __($inquiry->type->label()) }}
     </p>
 
     <p style="margin:0 0 12px;">
@@ -24,7 +24,12 @@
         </p>
     @endif
 
-    @if (filled($inquiry->subject))
+    @if ($inquiry->topic !== null)
+        <p style="margin:0 0 12px;">
+            <strong style="color:#291C18;">{{ __('Subject') }}:</strong>
+            {{ __($inquiry->topic->label()) }}
+        </p>
+    @elseif (filled($inquiry->subject))
         <p style="margin:0 0 12px;">
             <strong style="color:#291C18;">{{ __('Subject') }}:</strong>
             {{ $inquiry->subject }}
@@ -32,8 +37,8 @@
     @endif
 
     <p style="margin:0 0 16px;">
-        <strong style="color:#291C18;">{{ __('Locale') }}:</strong>
-        {{ $inquiry->locale }}
+        <strong style="color:#291C18;">{{ __('Visitor language') }}:</strong>
+        {{ strtoupper($inquiry->locale) }}
     </p>
 
     @if (filled($inquiry->message))
@@ -43,9 +48,12 @@
     @endif
 
     @if (! empty($inquiry->meta))
+        @php
+            $metaLabels = ['order_number' => __('Order number')];
+        @endphp
         @foreach ($inquiry->meta as $key => $value)
             <p style="margin:0 0 8px;">
-                <strong style="color:#291C18;">{{ $key }}:</strong>
+                <strong style="color:#291C18;">{{ $metaLabels[$key] ?? $key }}:</strong>
                 {{ is_scalar($value) ? $value : json_encode($value) }}
             </p>
         @endforeach

@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ContactTopic;
 use App\Enums\CornerPipelineStatus;
 use App\Enums\FaqContext;
 use App\Models\Club;
 use App\Models\CommunityEvent;
 use App\Models\CommunityPost;
 use App\Models\CommunitySession;
+use App\Models\ContactPageContent;
 use App\Models\DressingItem;
 use App\Models\Faq;
 use App\Models\HomeHero;
@@ -390,6 +392,8 @@ class MaisonController extends Controller
         $deviceCookie->remember(request());
 
         return $this->page('contact', [
+            'bureau' => ContactPageContent::forLocale(app()->getLocale()),
+            'topics' => ContactTopic::options(),
             'faqs' => Faq::publishedFor(FaqContext::Contact)
                 ->map(fn (Faq $faq): array => [
                     'question' => $faq->translated('question'),

@@ -30,8 +30,17 @@ enum InquiryType: string
         return [
             self::Appointment,
             self::Consult,
-            self::Contact,
         ];
+    }
+
+    /**
+     * The "Write to us" messages have their own inbox ("Berichten").
+     *
+     * @return list<self>
+     */
+    public static function messagesInbox(): array
+    {
+        return [self::Contact];
     }
 
     public function isContactKind(): bool

@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers\Maison;
 
+use App\Enums\ContactTopic;
 use App\Enums\InquiryType;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maison\StoreContactInquiryRequest;
+use App\Http\Requests\Maison\StoreContactMessageRequest;
 use App\Http\Requests\Maison\StoreCornerInquiryRequest;
 use App\Mail\InquiryConfirmation;
 use App\Mail\InquiryReceived;
 use App\Models\Inquiry;
+use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\Inquiry\InquiryDeviceCookie;
 use App\Support\MailLocale;
@@ -53,6 +56,44 @@ class InquiryController extends Controller
         return back();
     }
 
+    /**
+     * The "Write to us" form. Press questions go to the press mailbox; every
+     * notification is reply-to the visitor so the House can answer from its inbox.
+     */
+    public function storeMessage(StoreContactMessageRequest $request, string $locale): RedirectResponse
+    {
+        $validated = $request->validated();
+        $topic = ContactTopic::from($validated['topic']);
+        $deviceToken = $this->deviceCookie->remember($request);
+
+        $inquiry = Inquiry::query()->create([
+            'type' => InquiryType::Contact,
+            'user_id' => $request->user()?->id,
+            'priority' => $this->isPriorityRequester($request->user()),
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'subject' => InquiryType::Contact->subject().' — '.$topic->label(),
+            'topic' => $topic,
+            'message' => $validated['message'],
+            'meta' => $this->nullableMeta(['order_number' => $validated['order_number'] ?? null]),
+            'locale' => $locale,
+            'ip' => $request->ip(),
+            'device_token' => $deviceToken,
+        ]);
+
+        $site = SiteSetting::current();
+        $mailLocale = MailLocale::resolve($inquiry->locale);
+
+        Mail::to($topic->isPress() ? $site->email_press : $site->email_hello)
+            ->queue(new InquiryReceived($inquiry));
+
+        Mail::to($inquiry->email)
+            ->locale($mailLocale)
+            ->queue(new InquiryConfirmation($inquiry));
+
+        return back();
+    }
+
     public function storeCorner(StoreCornerInquiryRequest $request, string $locale): RedirectResponse
     {
         $validated = $request->validated();
@@ -76,8 +117,7 @@ class InquiryController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        Mail::to(config('mail.bureau_address', config('mail.from.address')))
-            ->locale(MailLocale::resolve($locale))
+        Mail::to(SiteSetting::current()->email_hello)
             ->queue(new InquiryReceived($inquiry));
 
         Inertia::flash('toast', [
@@ -97,8 +137,7 @@ class InquiryController extends Controller
     {
         $mailLocale = MailLocale::resolve($inquiry->locale);
 
-        Mail::to(config('mail.bureau_address', config('mail.from.address')))
-            ->locale($mailLocale)
+        Mail::to(SiteSetting::current()->email_hello)
             ->queue(new InquiryReceived($inquiry));
 
         Mail::to($inquiry->email)

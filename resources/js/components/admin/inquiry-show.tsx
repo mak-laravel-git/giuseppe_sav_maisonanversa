@@ -1,6 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeft, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { ArrowLeft, Check, Eye, EyeOff, RotateCcw, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import {
@@ -24,6 +24,7 @@ const META_LABELS: Record<string, string> = {
     location: 'Locatie',
     courts: 'Courts',
     format: 'Formaat',
+    order_number: 'Order number',
 };
 
 function Field({
@@ -95,6 +96,21 @@ export function InquiryShow({
         );
     }
 
+    function toggleAnswered() {
+        if (!routes.answered) {
+            return;
+        }
+
+        router.patch(
+            routes.answered({
+                locale,
+                inquiry: Number(inquiry.id),
+            }).url,
+            { answered: !inquiry.answered },
+            { preserveScroll: true },
+        );
+    }
+
     return (
         <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
             <AdminPageHeader
@@ -118,18 +134,48 @@ export function InquiryShow({
                         )}
                     >
                         <div className="flex flex-col gap-2">
-                            <Button
-                                variant="outline"
-                                className="w-full"
-                                onClick={toggleSeen}
-                            >
-                                {inquiry.seen ? (
-                                    <EyeOff className="h-4 w-4" />
-                                ) : (
-                                    <Eye className="h-4 w-4" />
-                                )}
-                                {inquiry.seen ? t('Unread') : t('Seen')}
-                            </Button>
+                            {routes.answered ? (
+                                <>
+                                    <Button
+                                        className="w-full"
+                                        variant={
+                                            inquiry.answered
+                                                ? 'outline'
+                                                : 'default'
+                                        }
+                                        onClick={toggleAnswered}
+                                    >
+                                        {inquiry.answered ? (
+                                            <RotateCcw className="h-4 w-4" />
+                                        ) : (
+                                            <Check className="h-4 w-4" />
+                                        )}
+                                        {inquiry.answered
+                                            ? t('Mark as new')
+                                            : t('Mark as answered')}
+                                    </Button>
+                                    <Button variant="outline" asChild>
+                                        <a
+                                            href={`mailto:${inquiry.email}?subject=${encodeURIComponent(`Re: ${inquiry.subject ?? ''}`)}`}
+                                        >
+                                            {t('Reply by email')}
+                                        </a>
+                                    </Button>
+                                </>
+                            ) : (
+                                <Button
+                                    variant="outline"
+                                    className="w-full"
+                                    onClick={toggleSeen}
+                                >
+                                    {inquiry.seen ? (
+                                        <EyeOff className="h-4 w-4" />
+                                    ) : (
+                                        <Eye className="h-4 w-4" />
+                                    )}
+                                    {inquiry.seen ? t('Unread') : t('Seen')}
+                                </Button>
+                            )}
                             <Button
                                 variant="outline"
                                 asChild
@@ -157,8 +203,7 @@ export function InquiryShow({
                                     variant="destructive"
                                     className="w-full"
                                 >
-                                    <Trash2 className="h-4 w-4" />{' '}
-                                    {t('Remove')}
+                                    <Trash2 className="h-4 w-4" /> {t('Remove')}
                                 </Button>
                             </ConfirmDeleteDialog>
                         </div>
@@ -173,9 +218,26 @@ export function InquiryShow({
                         <Badge variant="secondary">
                             {t(inquiry.type_label)}
                         </Badge>
-                        <Badge variant={inquiry.seen ? 'secondary' : 'default'}>
-                            {inquiry.seen ? t('Seen') : t('Unread')}
-                        </Badge>
+                        {inquiry.topic_label ? (
+                            <Badge variant="outline">
+                                {t(inquiry.topic_label)}
+                            </Badge>
+                        ) : null}
+                        {routes.answered ? (
+                            <Badge
+                                variant={
+                                    inquiry.answered ? 'secondary' : 'default'
+                                }
+                            >
+                                {inquiry.answered ? t('Answered') : t('New')}
+                            </Badge>
+                        ) : (
+                            <Badge
+                                variant={inquiry.seen ? 'secondary' : 'default'}
+                            >
+                                {inquiry.seen ? t('Seen') : t('Unread')}
+                            </Badge>
+                        )}
                         {inquiry.priority ? (
                             <InquirySlaBadge
                                 priority={inquiry.priority}
