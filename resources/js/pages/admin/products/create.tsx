@@ -85,6 +85,7 @@ export default function CreateProduct({
             hero_eyebrow: '',
             hero_subtitle: '',
             description: '',
+            long_description: '',
             meta_title: '',
             meta_description: '',
             meta_keywords: '',

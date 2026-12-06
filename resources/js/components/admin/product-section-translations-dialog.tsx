@@ -3,6 +3,7 @@ import { Languages, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TranslationSourceNote } from '@/components/admin/translation-source-note';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,6 +42,14 @@ type LocalePayload = {
 
 type ProductLocale = 'nl' | 'en' | 'fr';
 
+/** Props reloaded in the background after a DeepL run is queued. */
+const REFRESH_PROPS = [
+    'product',
+    'sectionTranslations',
+    'sectionTranslationStatus',
+    'sectionTranslationSources',
+];
+
 type SectionItemStatus = {
     title: boolean;
     body: boolean;
@@ -67,7 +76,13 @@ interface ProductSectionTranslationsDialogProps {
     catalogue: ProductSectionCatalogueEntry[];
     translations: Record<string, LocalePayload>;
     translationStatus: Record<string, LocaleStatusPayload>;
+    /** The language each field of this section (and its items) was written in. */
+    sources?: SectionSources;
 }
+
+export type SectionSources = {
+    items?: Record<string, Record<string, string>>;
+} & Record<string, string | Record<string, Record<string, string>> | undefined>;
 
 const LOCALE_LABELS: Record<string, string> = {
     nl: 'Nederlands',
@@ -119,6 +134,7 @@ export function ProductSectionTranslationsDialog({
     locales,
     translations,
     translationStatus,
+    sources = {},
 }: ProductSectionTranslationsDialogProps) {
     const { t } = useTranslation();
     const locale = wayfinderLocale();
@@ -126,7 +142,9 @@ export function ProductSectionTranslationsDialog({
     const [open, setOpen] = useState(false);
     const [wasOpen, setWasOpen] = useState(false);
     const [translating, setTranslating] = useState(false);
-    const [activeLocale, setActiveLocale] = useState<ProductLocale>('nl');
+    const [activeLocale, setActiveLocale] = useState<ProductLocale>(
+        locales.includes(locale) ? (locale as ProductLocale) : 'nl',
+    );
 
     const form = useForm(
         products.sections.translations.update({
@@ -143,7 +161,11 @@ export function ProductSectionTranslationsDialog({
         setWasOpen(open);
 
         if (open) {
-            setActiveLocale((locales[0] as ProductLocale | undefined) ?? 'nl');
+            setActiveLocale(
+                locales.includes(locale)
+                    ? (locale as ProductLocale)
+                    : ((locales[0] as ProductLocale | undefined) ?? 'nl'),
+            );
             form.setData(sliceForSection(translations, sectionKey));
         }
     }
@@ -198,24 +220,68 @@ export function ProductSectionTranslationsDialog({
         });
     }
 
+    // Fields written in the active language are the source of the other languages.
+    const sourceFields = [
+        ...(
+            [
+                ['eyebrow', 'Eyebrow'],
+                ['heading', 'Heading'],
+                ['subheading', 'Subheading'],
+                ['intro', 'Intro'],
+            ] as const
+        )
+            .filter(([column]) => sources[column] === activeLocale)
+            .map(([, label]) => t(label)),
+        ...Object.values(sources.items ?? {}).flatMap((item, index) =>
+            (
+                [
+                    ['title', 'Title'],
+                    ['body', 'Body'],
+                ] as const
+            )
+                .filter(([column]) => item[column] === activeLocale)
+                .map(
+                    ([, label]) =>
+                        t('Item') + ' ' + (index + 1) + ': ' + t(label),
+                ),
+        ),
+    ];
+
     function submit(event: FormEvent) {
         event.preventDefault();
+
+        // Only the active language is sent; the other languages stay untouched.
+        form.transform((data) => ({
+            target_locale: activeLocale,
+            [activeLocale]: data[activeLocale],
+        }));
         form.submit({
             preserveScroll: true,
             onSuccess: () => setOpen(false),
         });
     }
 
-    function retranslate(targetLocale?: ProductLocale) {
+    function retranslate(targetLocale: ProductLocale) {
         setTranslating(true);
         router.post(
             products.sections.translate({
                 locale,
                 product: productId,
             }).url,
-            targetLocale ? { target_locale: targetLocale } : {},
+            { target_locale: targetLocale },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    setOpen(false);
+
+                    // The queue worker needs a moment; refresh what the dialog reads.
+                    [4000, 12000].forEach((delay) =>
+                        window.setTimeout(
+                            () => router.reload({ only: REFRESH_PROPS }),
+                            delay,
+                        ),
+                    );
+                },
                 onFinish: () => setTranslating(false),
             },
         );
@@ -274,7 +340,7 @@ export function ProductSectionTranslationsDialog({
                     </DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Edit translations per language for product sections and items. DeepL translates from the source text.',
+                            'Edit the section per language. Saving a translation here never calls DeepL; Retranslate regenerates the selected language with DeepL.',
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -305,6 +371,8 @@ export function ProductSectionTranslationsDialog({
                         </Button>
                     ))}
                 </div>
+
+                <TranslationSourceNote fields={sourceFields} />
 
                 <form onSubmit={submit} className="space-y-4">
                     {usesHeading ? (
@@ -430,19 +498,6 @@ export function ProductSectionTranslationsDialog({
                                 {t('Retranslate ({{locale}})', {
                                     locale: LOCALE_LABELS[activeLocale],
                                 })}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={translating || form.processing}
-                                onClick={() => retranslate()}
-                            >
-                                {translating ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <RefreshCw className="h-4 w-4" />
-                                )}
-                                {t('Retranslate all')}
                             </Button>
                         </div>
                         <Button type="submit" disabled={form.processing}>

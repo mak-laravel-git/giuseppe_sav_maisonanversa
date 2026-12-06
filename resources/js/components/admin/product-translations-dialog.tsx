@@ -3,6 +3,7 @@ import { Languages, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TranslationSourceNote } from '@/components/admin/translation-source-note';
 import InputError from '@/components/input-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ type LocaleCopy = {
     hero_eyebrow: string;
     hero_subtitle: string;
     description: string;
+    long_description: string;
     expected_delivery_label: string;
     meta_title: string;
     meta_description: string;
@@ -39,6 +41,7 @@ type TranslationStatus = {
     hero_eyebrow: boolean;
     hero_subtitle: boolean;
     description: boolean;
+    long_description: boolean;
     expected_delivery_label: boolean;
     meta_title: boolean;
     meta_description: boolean;
@@ -52,13 +55,36 @@ interface ProductTranslationsDialogProps {
     locales: string[];
     translations: Record<string, LocaleCopy>;
     translationStatus: Record<string, TranslationStatus>;
+    /** The language each field was written in. */
+    translationSources: Record<string, string>;
 }
+
+/** Props reloaded in the background after a DeepL run is queued. */
+const REFRESH_PROPS = [
+    'product',
+    'translations',
+    'translationStatus',
+    'translationSources',
+];
 
 const LOCALE_LABEL_KEYS: Record<string, string> = {
     nl: 'Nederlands',
     en: 'English',
     fr: 'Français',
 };
+
+const FIELD_LABEL_KEYS: [keyof LocaleCopy, string][] = [
+    ['name', 'Name'],
+    ['eyebrow', 'Product label'],
+    ['hero_eyebrow', 'Hero eyebrow'],
+    ['hero_subtitle', 'Hero subtitle'],
+    ['description', 'Product description'],
+    ['long_description', 'Extended description'],
+    ['expected_delivery_label', 'Expected delivery'],
+    ['meta_title', 'Meta title'],
+    ['meta_description', 'Meta description'],
+    ['meta_keywords', 'Meta keywords'],
+];
 
 function emptyLocaleCopy(): LocaleCopy {
     return {
@@ -67,6 +93,7 @@ function emptyLocaleCopy(): LocaleCopy {
         hero_eyebrow: '',
         hero_subtitle: '',
         description: '',
+        long_description: '',
         expected_delivery_label: '',
         meta_title: '',
         meta_description: '',
@@ -87,12 +114,15 @@ export function ProductTranslationsDialog({
     locales,
     translations,
     translationStatus,
+    translationSources,
 }: ProductTranslationsDialogProps) {
     const { t } = useTranslation();
     const locale = wayfinderLocale();
     const [open, setOpen] = useState(false);
     const [translating, setTranslating] = useState(false);
-    const [activeLocale, setActiveLocale] = useState<ProductLocale>('nl');
+    const [activeLocale, setActiveLocale] = useState<ProductLocale>(
+        locales.includes(locale) ? (locale as ProductLocale) : 'nl',
+    );
 
     const form = useForm(
         products.translations.update({
@@ -104,28 +134,54 @@ export function ProductTranslationsDialog({
 
     function handleOpenChange(nextOpen: boolean) {
         if (nextOpen) {
-            setActiveLocale((locales[0] as ProductLocale | undefined) ?? 'nl');
+            setActiveLocale(
+                locales.includes(locale)
+                    ? (locale as ProductLocale)
+                    : ((locales[0] as ProductLocale | undefined) ?? 'nl'),
+            );
             form.setData(initialFormData(translations));
         }
 
         setOpen(nextOpen);
     }
 
+    // Fields written in the active language are the source of the other languages.
+    const sourceFields = FIELD_LABEL_KEYS.filter(
+        ([column]) => translationSources[column] === activeLocale,
+    ).map(([, label]) => t(label));
+
     function submit(event: FormEvent) {
         event.preventDefault();
+
+        // Only the active language is sent; the other languages stay untouched.
+        form.transform((data) => ({
+            target_locale: activeLocale,
+            [activeLocale]: data[activeLocale],
+        }));
         form.submit({
             preserveScroll: true,
             onSuccess: () => setOpen(false),
         });
     }
 
-    function retranslate(targetLocale?: ProductLocale) {
+    function retranslate(targetLocale: ProductLocale) {
         setTranslating(true);
         router.post(
             products.translate({ locale, product: productId }).url,
-            targetLocale ? { target_locale: targetLocale } : {},
+            { target_locale: targetLocale },
             {
                 preserveScroll: true,
+                onSuccess: () => {
+                    setOpen(false);
+
+                    // The queue worker needs a moment; refresh what the dialog reads.
+                    [4000, 12000].forEach((delay) =>
+                        window.setTimeout(
+                            () => router.reload({ only: REFRESH_PROPS }),
+                            delay,
+                        ),
+                    );
+                },
                 onFinish: () => setTranslating(false),
             },
         );
@@ -140,6 +196,7 @@ export function ProductTranslationsDialog({
             !status?.hero_eyebrow ||
             !status?.hero_subtitle ||
             !status?.description ||
+            !status?.long_description ||
             !status?.expected_delivery_label ||
             !status?.meta_title ||
             !status?.meta_description ||
@@ -163,7 +220,7 @@ export function ProductTranslationsDialog({
                     <DialogTitle>{t('Translations')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Edit translations per language. Change source copy via product edit; DeepL translates from that source.',
+                            'Edit the text per language. Saving a translation here never calls DeepL; Retranslate regenerates the selected language with DeepL.',
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -173,7 +230,7 @@ export function ProductTranslationsDialog({
                         <TriangleAlert className="h-4 w-4 text-primary" />
                         <AlertDescription className="text-muted-foreground">
                             {t(
-                                'Some translations are still missing. Save the product again or use DeepL to generate them.',
+                                'Some translations are still missing. Use Retranslate on the language tab to generate them with DeepL.',
                             )}
                         </AlertDescription>
                     </Alert>
@@ -196,6 +253,8 @@ export function ProductTranslationsDialog({
                         </Button>
                     ))}
                 </div>
+
+                <TranslationSourceNote fields={sourceFields} />
 
                 <form onSubmit={submit} className="space-y-4">
                     <div className="space-y-2">
@@ -306,6 +365,36 @@ export function ProductTranslationsDialog({
                             message={
                                 form.errors[
                                     `${activeLocale}.description` as keyof typeof form.errors
+                                ]
+                            }
+                        />
+                    </div>
+                    <div className="space-y-2">
+                        <Label htmlFor={`${activeLocale}-long_description`}>
+                            {t('Extended description')}
+                        </Label>
+                        <Textarea
+                            id={`${activeLocale}-long_description`}
+                            value={
+                                form.data[activeLocale]?.long_description ?? ''
+                            }
+                            onChange={(event) =>
+                                form.setData(
+                                    `${activeLocale}.long_description`,
+                                    event.target.value,
+                                )
+                            }
+                            className="min-h-64 resize-y"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                            {t(
+                                'Blank line = new paragraph. Start a line with ## for a subheading.',
+                            )}
+                        </p>
+                        <InputError
+                            message={
+                                form.errors[
+                                    `${activeLocale}.long_description` as keyof typeof form.errors
                                 ]
                             }
                         />
@@ -423,19 +512,6 @@ export function ProductTranslationsDialog({
                                 {t('Retranslate ({{locale}})', {
                                     locale: t(LOCALE_LABEL_KEYS[activeLocale]),
                                 })}
-                            </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                disabled={translating || form.processing}
-                                onClick={() => retranslate()}
-                            >
-                                {translating ? (
-                                    <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                    <RefreshCw className="h-4 w-4" />
-                                )}
-                                {t('Retranslate all')}
                             </Button>
                         </div>
                         <Button type="submit" disabled={form.processing}>

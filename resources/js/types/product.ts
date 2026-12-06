@@ -40,6 +40,11 @@ export type ProductFaqItem = {
     answer: string;
 };
 
+export type ProductLongDescriptionBlock = {
+    type: 'heading' | 'paragraph';
+    text: string;
+};
+
 export type ProductPageData = {
     id: number;
     slug: string;
@@ -48,6 +53,8 @@ export type ProductPageData = {
     hero_eyebrow: string;
     hero_subtitle: string;
     description: string;
+    long_description: string;
+    long_description_blocks: ProductLongDescriptionBlock[];
     status: string;
     gallery: string[];
     sections: ProductSection[];

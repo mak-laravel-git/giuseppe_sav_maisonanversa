@@ -2,12 +2,14 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ValidatesTranslationTarget;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class TranslateProductSectionsRequest extends FormRequest
 {
+    use ValidatesTranslationTarget;
+
     public function authorize(): bool
     {
         return true;
@@ -18,13 +20,6 @@ class TranslateProductSectionsRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [
-            'target_locale' => [
-                'sometimes',
-                'nullable',
-                'string',
-                Rule::in(config('maison.locales')),
-            ],
-        ];
+        return $this->savableLocaleRules();
     }
 }

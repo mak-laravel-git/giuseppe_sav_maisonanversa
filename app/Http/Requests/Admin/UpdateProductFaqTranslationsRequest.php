@@ -2,11 +2,14 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ValidatesTranslationTarget;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateProductFaqTranslationsRequest extends FormRequest
 {
+    use ValidatesTranslationTarget;
+
     public function authorize(): bool
     {
         return true;
@@ -17,13 +20,16 @@ class UpdateProductFaqTranslationsRequest extends FormRequest
      */
     public function rules(): array
     {
+        $target = $this->submittedSavableLocale();
+
+        if ($target === null) {
+            return $this->savableLocaleRules();
+        }
+
         return [
-            'nl.question' => ['required', 'string', 'max:5000'],
-            'nl.answer' => ['required', 'string', 'max:20000'],
-            'en.question' => ['required', 'string', 'max:5000'],
-            'en.answer' => ['required', 'string', 'max:20000'],
-            'fr.question' => ['required', 'string', 'max:5000'],
-            'fr.answer' => ['required', 'string', 'max:20000'],
+            ...$this->savableLocaleRules(),
+            "{$target}.question" => ['required', 'string', 'max:5000'],
+            "{$target}.answer" => ['required', 'string', 'max:20000'],
         ];
     }
 }

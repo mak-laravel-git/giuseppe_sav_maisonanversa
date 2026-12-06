@@ -7,7 +7,9 @@ use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Models\Concerns\TranslatesWithDeepL;
 use App\Observers\ProductObserver;
+use App\Services\Stripe\StripeCatalog;
 use App\Support\Imagery;
+use App\Support\LongDescription;
 use App\Support\Money;
 use App\Support\StorefrontGates;
 use Database\Factories\ProductFactory;
@@ -16,8 +18,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Throwable;
 
 #[ObservedBy([ProductObserver::class])]
 class Product extends Model
@@ -36,6 +40,7 @@ class Product extends Model
         'hero_eyebrow',
         'hero_subtitle',
         'description',
+        'long_description',
         'expected_delivery_label',
         'meta_title',
         'meta_description',
@@ -66,6 +71,7 @@ class Product extends Model
         'hero_eyebrow',
         'hero_subtitle',
         'description',
+        'long_description',
         'meta_title',
         'meta_description',
         'meta_keywords',
@@ -73,6 +79,7 @@ class Product extends Model
         'brevo_list_id',
         'status',
         'sort_order',
+        'source_locales',
     ];
 
     /**
@@ -81,6 +88,7 @@ class Product extends Model
     protected function casts(): array
     {
         return [
+            'source_locales' => 'array',
             'type' => ProductType::class,
             'status' => ProductStatus::class,
             'amount' => 'decimal:2',
@@ -255,31 +263,65 @@ class Product extends Model
     }
 
     /**
-     * @return list<string>
+     * Only the changed columns are translated, and only into the languages
+     * other than the column's own source language.
      */
-    public function translationTargetLocales(): array
-    {
-        return config('maison.locales');
-    }
-
-    public function translationUsesAutoDetect(): bool
+    public function translatesOnlyChangedColumns(): bool
     {
         return true;
     }
 
-    public function translated(string $column, ?string $locale = null): string
+    /**
+     * Each text column remembers the language it was written in, so the other
+     * languages are translated from it.
+     */
+    public function usesPerColumnSourceLocale(): bool
     {
-        $locale ??= app()->getLocale();
-        $source = (string) ($this->getAttribute($column) ?? '');
+        return true;
+    }
 
-        $this->loadMissing('translations');
+    /**
+     * The product name in the default (Dutch) language, for systems that must
+     * not follow whichever language the name was last written in: Stripe,
+     * Brevo and the staff order and return lists.
+     */
+    public function defaultLocaleName(): string
+    {
+        $name = $this->translated('name', (string) config('maison.default_locale'));
 
-        $row = $this->translations->first(
-            fn (Translation $translation): bool => $translation->locale === $locale
-                && $translation->column === $column,
-        );
+        return $name !== '' ? $name : (string) $this->name;
+    }
 
-        return filled($row?->value) ? (string) $row->value : $source;
+    /**
+     * Called by the translation job after it stored rows. A fresh Dutch name
+     * (the source was written in another language) is pushed to Stripe.
+     *
+     * @param  list<string>  $columns
+     */
+    public function translationsWritten(string $locale, array $columns): void
+    {
+        if ($locale !== (string) config('maison.default_locale') || ! in_array('name', $columns, true)) {
+            return;
+        }
+
+        try {
+            app(StripeCatalog::class)->sync($this->fresh() ?? $this);
+        } catch (Throwable $exception) {
+            Log::error('Stripe catalog sync after translation failed.', [
+                'product_id' => $this->id,
+                'message' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    /**
+     * The long description keeps its `## ` subheadings out of DeepL.
+     *
+     * @return list<string>
+     */
+    public function translationMarkdownColumns(): array
+    {
+        return ['long_description'];
     }
 
     /**
@@ -291,6 +333,8 @@ class Product extends Model
      *     hero_eyebrow: string,
      *     hero_subtitle: string,
      *     description: string,
+     *     long_description: string,
+     *     long_description_blocks: list<array{type: 'heading'|'paragraph', text: string}>,
      *     status: string,
      *     sort_order: int,
      *     gallery: array<int, string>,
@@ -304,6 +348,8 @@ class Product extends Model
      */
     public function toPageShare(?string $locale = null): array
     {
+        $longDescription = $this->translated('long_description', $locale);
+
         return [
             'id' => $this->id,
             'slug' => $this->slug,
@@ -312,6 +358,8 @@ class Product extends Model
             'hero_eyebrow' => $this->translated('hero_eyebrow', $locale),
             'hero_subtitle' => $this->translated('hero_subtitle', $locale),
             'description' => $this->translated('description', $locale),
+            'long_description' => $longDescription,
+            'long_description_blocks' => LongDescription::blocks($longDescription),
             'status' => ($this->status ?? ProductStatus::Active)->value,
             'sort_order' => $this->sort_order ?? 0,
             'gallery' => $this->resolvedGallery(),

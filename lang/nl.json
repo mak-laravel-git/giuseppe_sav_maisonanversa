@@ -3202,5 +3202,19 @@
     "Clubs: {{count}} · available until {{date}}": "Clubs: {{count}} · beschikbaar tot {{date}}",
     "Sample Excel": "Voorbeeld Excel",
     "Sample CSV": "Voorbeeld CSV",
-    "Not sure about the format? Download a sample file above and look at it first.": "Twijfel je over het formaat? Download hierboven een voorbeeldbestand en bekijk het eerst."
+    "Not sure about the format? Download a sample file above and look at it first.": "Twijfel je over het formaat? Download hierboven een voorbeeldbestand en bekijk het eerst.",
+    "Dutch is the source and is never machine translated. Saving here updates the Dutch text and re-translates the changed fields into English and French; hand-edited translations are kept.": "Nederlands is de bron en wordt nooit automatisch vertaald. Opslaan werkt de Nederlandse tekst bij en vertaalt de gewijzigde velden opnieuw naar Engels en Frans; handmatig aangepaste vertalingen blijven behouden.",
+    "Extended description": "Uitgebreide omschrijving",
+    "Blank line = new paragraph. Start a line with ## for a subheading.": "Lege regel = nieuwe alinea. Begin een regel met ## voor een tussenkopje.",
+    "Some translations are still missing. Use Retranslate on the language tab to generate them with DeepL.": "Sommige vertalingen ontbreken nog. Gebruik Opnieuw vertalen op het taaltabblad om ze met DeepL te genereren.",
+    "Edit translations per language. DeepL translates the changed Dutch fields into English and French. Saving an English or French translation here never calls DeepL.": "Bewerk vertalingen per taal. DeepL vertaalt de gewijzigde Nederlandse velden naar Engels en Frans. Een Engelse of Franse vertaling hier opslaan roept DeepL nooit aan.",
+    "Read more ↓": "Lees meer ↓",
+    "Show less ↑": "Minder tonen ↑",
+    "Product text on this form is the Dutch source. After saving, DeepL fills EN and FR for the fields you changed; hand-edited translations are kept. Adjust per language via Translations.": "De tekst op dit formulier is de Nederlandse bron. Na opslaan vult DeepL EN en FR voor de gewijzigde velden; handmatig aangepaste vertalingen blijven behouden. Pas per taal aan via Vertalingen.",
+    "Edit the text per language. Saving a translation here never calls DeepL; Retranslate regenerates the selected language with DeepL.": "Bewerk de tekst per taal. Een vertaling hier opslaan roept DeepL nooit aan; Opnieuw vertalen genereert de gekozen taal met DeepL.",
+    "Edit the FAQ per language. Saving a translation here never calls DeepL; Retranslate regenerates the selected language with DeepL.": "Bewerk de FAQ per taal. Een vertaling hier opslaan roept DeepL nooit aan; Opnieuw vertalen genereert de gekozen taal met DeepL.",
+    "Edit the section per language. Saving a translation here never calls DeepL; Retranslate regenerates the selected language with DeepL.": "Bewerk de sectie per taal. Een vertaling hier opslaan roept DeepL nooit aan; Opnieuw vertalen genereert de gekozen taal met DeepL.",
+    "Every field on this tab is a translation. Saving here never calls DeepL; Retranslate regenerates this language with DeepL.": "Elk veld op dit tabblad is een vertaling. Opslaan roept DeepL nooit aan; Opnieuw vertalen genereert deze taal met DeepL.",
+    "Text on this form is shown in the selected language. Fields you change are saved in that language and DeepL translates them into the other two; hand-edited translations are kept. Adjust per language via Translations.": "De tekst in dit formulier wordt getoond in de gekozen taal. Velden die je wijzigt worden in die taal opgeslagen en DeepL vertaalt ze naar de andere twee; handmatig bewerkte vertalingen blijven behouden. Pas per taal aan via Vertalingen.",
+    "Written in this language and never machine translated here: {{fields}}. Saving one only updates this text; use Retranslate on the other languages to refresh their translations.": "In deze taal geschreven en hier nooit automatisch vertaald: {{fields}}. Opslaan werkt alleen deze tekst bij; gebruik Opnieuw vertalen bij de andere talen om hun vertaling te vernieuwen."
 }

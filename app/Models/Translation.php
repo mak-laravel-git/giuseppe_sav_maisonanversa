@@ -17,7 +17,18 @@ class Translation extends Model
         'column',
         'value',
         'source_hash',
+        'is_manual',
     ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'is_manual' => 'boolean',
+        ];
+    }
 
     /**
      * @return MorphTo<Model, $this>

@@ -30,6 +30,7 @@ class ProductFaq extends Model
         'question',
         'answer',
         'sort_order',
+        'source_locales',
         'is_published',
     ];
 
@@ -39,6 +40,7 @@ class ProductFaq extends Model
     protected function casts(): array
     {
         return [
+            'source_locales' => 'array',
             'sort_order' => 'integer',
             'is_published' => 'boolean',
         ];
@@ -65,31 +67,21 @@ class ProductFaq extends Model
     }
 
     /**
-     * @return list<string>
+     * Only the changed columns are translated, and only into the languages
+     * other than the column's own source language.
      */
-    public function translationTargetLocales(): array
-    {
-        return config('maison.locales');
-    }
-
-    public function translationUsesAutoDetect(): bool
+    public function translatesOnlyChangedColumns(): bool
     {
         return true;
     }
 
-    public function translated(string $column, ?string $locale = null): string
+    /**
+     * Each text column remembers the language it was written in, so the other
+     * languages are translated from it.
+     */
+    public function usesPerColumnSourceLocale(): bool
     {
-        $locale ??= app()->getLocale();
-        $source = (string) ($this->getAttribute($column) ?? '');
-
-        $this->loadMissing('translations');
-
-        $row = $this->translations->first(
-            fn (Translation $translation): bool => $translation->locale === $locale
-                && $translation->column === $column,
-        );
-
-        return filled($row?->value) ? (string) $row->value : $source;
+        return true;
     }
 
     /**
