@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Maison;
 
 use App\Enums\ContactTopic;
 use App\Enums\InquiryType;
+use App\Enums\NotificationEmailType;
 use App\Enums\RoleEnum;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maison\StoreContactInquiryRequest;
@@ -12,8 +13,8 @@ use App\Http\Requests\Maison\StoreCornerInquiryRequest;
 use App\Mail\InquiryConfirmation;
 use App\Mail\InquiryReceived;
 use App\Models\Inquiry;
-use App\Models\SiteSetting;
 use App\Models\User;
+use App\Services\AdminMail\NotificationRecipients;
 use App\Services\Inquiry\InquiryDeviceCookie;
 use App\Support\MailLocale;
 use Illuminate\Http\RedirectResponse;
@@ -23,7 +24,10 @@ use Inertia\Inertia;
 
 class InquiryController extends Controller
 {
-    public function __construct(private InquiryDeviceCookie $deviceCookie) {}
+    public function __construct(
+        private InquiryDeviceCookie $deviceCookie,
+        private NotificationRecipients $recipients,
+    ) {}
 
     public function storeContact(StoreContactInquiryRequest $request, string $locale): RedirectResponse
     {
@@ -46,7 +50,7 @@ class InquiryController extends Controller
             'device_token' => $deviceToken,
         ]);
 
-        $this->queueMails($inquiry);
+        $this->queueMails($inquiry, NotificationEmailType::Feedback);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -57,7 +61,7 @@ class InquiryController extends Controller
     }
 
     /**
-     * The "Write to us" form. Press questions go to the press mailbox; every
+     * The "Write to us" form. Press questions go to the press recipients; every
      * notification is reply-to the visitor so the House can answer from its inbox.
      */
     public function storeMessage(StoreContactMessageRequest $request, string $locale): RedirectResponse
@@ -81,15 +85,10 @@ class InquiryController extends Controller
             'device_token' => $deviceToken,
         ]);
 
-        $site = SiteSetting::current();
-        $mailLocale = MailLocale::resolve($inquiry->locale);
-
-        Mail::to($topic->isPress() ? $site->email_press : $site->email_hello)
-            ->queue(new InquiryReceived($inquiry));
-
-        Mail::to($inquiry->email)
-            ->locale($mailLocale)
-            ->queue(new InquiryConfirmation($inquiry));
+        $this->queueMails(
+            $inquiry,
+            $topic->isPress() ? NotificationEmailType::Press : NotificationEmailType::Contact,
+        );
 
         return back();
     }
@@ -117,8 +116,7 @@ class InquiryController extends Controller
             'ip' => $request->ip(),
         ]);
 
-        Mail::to(SiteSetting::current()->email_hello)
-            ->queue(new InquiryReceived($inquiry));
+        $this->notifyTeam($inquiry, NotificationEmailType::ClubCorner);
 
         Inertia::flash('toast', [
             'type' => 'success',
@@ -133,16 +131,18 @@ class InquiryController extends Controller
         return $user !== null && $user->hasRole(RoleEnum::FOUNDING_CIRCLE->value);
     }
 
-    private function queueMails(Inquiry $inquiry): void
+    private function queueMails(Inquiry $inquiry, NotificationEmailType $type): void
     {
-        $mailLocale = MailLocale::resolve($inquiry->locale);
-
-        Mail::to(SiteSetting::current()->email_hello)
-            ->queue(new InquiryReceived($inquiry));
+        $this->notifyTeam($inquiry, $type);
 
         Mail::to($inquiry->email)
-            ->locale($mailLocale)
+            ->locale(MailLocale::resolve($inquiry->locale))
             ->queue(new InquiryConfirmation($inquiry));
+    }
+
+    private function notifyTeam(Inquiry $inquiry, NotificationEmailType $type): void
+    {
+        $this->recipients->queue($type, fn (): InquiryReceived => new InquiryReceived($inquiry));
     }
 
     /**

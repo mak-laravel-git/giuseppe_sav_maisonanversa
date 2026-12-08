@@ -2,24 +2,23 @@
 
 namespace App\Console\Commands\Returns;
 
+use App\Enums\NotificationEmailType;
 use App\Enums\ReturnStatus;
 use App\Mail\Returns\AdminReturnDigestMail;
 use App\Models\OrderReturn;
+use App\Services\AdminMail\NotificationRecipients;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\Mail;
 
 #[Signature('returns:send-admin-digest')]
 #[Description('Email Yusuf a daily summary of urgent or stale return requests')]
 class SendAdminReturnDigestCommand extends Command
 {
-    public function handle(): int
+    public function handle(NotificationRecipients $recipients): int
     {
-        $email = config('maison.order_admin_email');
-
-        if (! filled($email)) {
-            $this->info('No order admin email configured.');
+        if ($recipients->emailsFor(NotificationEmailType::Returns) === []) {
+            $this->info('No return notification email configured.');
 
             return self::SUCCESS;
         }
@@ -56,8 +55,11 @@ class SendAdminReturnDigestCommand extends Command
             'reason' => $return->status->label(),
         ]);
 
-        Mail::to($email)->send(new AdminReturnDigestMail($rows));
-        $this->info('Digest sent for '.$rows->count().' returns.');
+        $recipients->queue(
+            NotificationEmailType::Returns,
+            fn (): AdminReturnDigestMail => new AdminReturnDigestMail($rows),
+        );
+        $this->info('Digest queued for '.$rows->count().' returns.');
 
         return self::SUCCESS;
     }

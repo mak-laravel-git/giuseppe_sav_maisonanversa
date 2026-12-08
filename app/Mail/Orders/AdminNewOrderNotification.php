@@ -10,10 +10,17 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class AdminNewOrderNotification extends Mailable
 {
     use BrandsMaisonMail, Queueable, SerializesModels;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60];
 
     public function __construct(public Order $order)
     {
@@ -37,5 +44,13 @@ class AdminNewOrderNotification extends Mailable
             html: 'emails.orders.admin-new-order',
             with: $this->maisonBrandData(withHomeCta: false),
         );
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        Log::error('Failed to send order paid admin mail.', [
+            'order_id' => $this->order->id,
+            'error' => $exception?->getMessage(),
+        ]);
     }
 }

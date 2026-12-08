@@ -46,6 +46,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { useLocale } from '@/hooks/use-locale';
+import { usePermission } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes/admin';
 import adminAdmins from '@/routes/admin/admins';
 import adminAppointments from '@/routes/admin/appointments';
@@ -66,6 +67,7 @@ import adminJournal from '@/routes/admin/journal';
 import adminLegalPages from '@/routes/admin/legal-pages';
 import adminLetter from '@/routes/admin/letter';
 import adminMessages from '@/routes/admin/messages';
+import adminNotificationEmails from '@/routes/admin/notification-emails';
 import adminNotifications from '@/routes/admin/notifications';
 import adminNotificationTest from '@/routes/admin/notifications/test';
 import adminOpeningOffers from '@/routes/admin/opening-offers';
@@ -87,6 +89,7 @@ function buildNavGroups(
     locale: string,
     t: (key: string) => string,
     returnsOpenCount = 0,
+    canManageNotificationEmails = false,
 ): NavGroup[] {
     return [
         {
@@ -289,6 +292,16 @@ function buildNavGroups(
                     icon: Globe,
                     permissions: [PERMISSIONS.DASHBOARD.VIEW],
                 },
+                // By role, matching the route: permissions would show it to all staff.
+                ...(canManageNotificationEmails
+                    ? [
+                          {
+                              title: t('Notification emails'),
+                              href: adminNotificationEmails.index(locale),
+                              icon: Mail,
+                          },
+                      ]
+                    : []),
                 {
                     title: t('Storefront access'),
                     href: adminStorefrontAccess.edit(locale),
@@ -329,9 +342,19 @@ export function AppSidebar() {
     const returnsOpenCount =
         (usePage().props.returns as { openCount?: number } | undefined)
             ?.openCount ?? 0;
+    const canManageNotificationEmails = usePermission().hasAnyRole([
+        'super-admin',
+        'admin',
+    ]);
     const navGroups = useMemo(
-        () => buildNavGroups(locale, t, returnsOpenCount),
-        [locale, t, returnsOpenCount],
+        () =>
+            buildNavGroups(
+                locale,
+                t,
+                returnsOpenCount,
+                canManageNotificationEmails,
+            ),
+        [locale, t, returnsOpenCount, canManageNotificationEmails],
     );
 
     return (
