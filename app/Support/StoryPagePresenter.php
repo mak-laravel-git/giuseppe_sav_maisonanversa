@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\HomeHeroMediaType;
 use App\Models\Product;
 use App\Models\StoryPage;
 use Illuminate\Support\Facades\Storage;
@@ -10,7 +11,7 @@ class StoryPagePresenter
 {
     /**
      * @return array{
-     *     hero: array{eyebrow: string, title: string, titleAccent: string, body: string, imageUrl: string|null}|null,
+     *     hero: array{eyebrow: string, title: string, titleAccent: string, body: string, imageUrl: string|null, video: array{desktop: array{mp4: string, webm: string|null, poster: string}, mobile: array{mp4: string, webm: string|null, poster: string}}|null}|null,
      *     city: array{eyebrow: string, title: string, bodyOne: string, bodyTwo: string, closer: string, imageUrl: string|null}|null,
      *     ritual: array{eyebrow: string, title: string, steps: list<array{number: string, title: string, body: string}>, footer: string}|null,
      *     origins: array{eyebrow: string, lead: string, title: string, body: string, italic: string, close: string}|null,
@@ -30,6 +31,7 @@ class StoryPagePresenter
                 'titleAccent' => $page->copy('hero_title_accent', $locale),
                 'body' => $page->copy('hero_body', $locale),
                 'imageUrl' => $this->imageUrl($page->hero_image_path),
+                'video' => $page->hero_media_type === HomeHeroMediaType::Video ? $page->heroMedia()->sources() : null,
             ] : null,
             'city' => $page->city_visible ? [
                 'eyebrow' => $page->copy('city_eyebrow', $locale),

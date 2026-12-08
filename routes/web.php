@@ -34,6 +34,7 @@ use App\Http\Controllers\Admin\SessionChatController as AdminSessionChatControll
 use App\Http\Controllers\Admin\SiteSettingController;
 use App\Http\Controllers\Admin\StorefrontAccessController;
 use App\Http\Controllers\Admin\StoryPageController;
+use App\Http\Controllers\Admin\StoryPageMediaController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\AuthModalRedirectController;
 use App\Http\Controllers\Auth\PasswordResetOtpController;
@@ -719,6 +720,13 @@ Route::prefix('{locale}')
                 Route::post('story-page/translate', 'translate')->name('story-page.translate')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
+
+            Route::controller(StoryPageMediaController::class)
+                ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value)
+                ->group(function () {
+                    Route::post('story-page/media/{slot}', 'store')->name('story-page.media.store');
+                    Route::delete('story-page/media/{slot}', 'destroy')->name('story-page.media.destroy');
+                });
 
             Route::controller(HomeHeroController::class)->group(function () {
                 Route::get('home-hero', 'edit')->name('home-hero.edit')

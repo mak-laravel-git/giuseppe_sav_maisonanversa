@@ -78,7 +78,7 @@ class HomeHeroPresenter
     {
         return [
             'imageUrl' => $this->imageUrl($hero),
-            'video' => $this->video($hero),
+            'video' => $hero->media_type === HomeHeroMediaType::Video ? $hero->heroMedia()->sources() : null,
             'eyebrow' => $this->localizeCopy($hero->translated('eyebrow', $locale), $locale),
             'title' => (string) $hero->title,
             'titleAccent' => (string) $hero->title_accent,
@@ -118,41 +118,6 @@ class HomeHeroPresenter
         }
 
         return Storage::disk('public')->url($path);
-    }
-
-    /**
-     * The video background, or null while the hero shows a photograph. A screen
-     * size without its own file borrows the desktop one.
-     *
-     * @return array{
-     *     desktop: array{mp4: string, webm: string|null, poster: string},
-     *     mobile: array{mp4: string, webm: string|null, poster: string}
-     * }|null
-     */
-    private function video(HomeHero $hero): ?array
-    {
-        if ($hero->media_type !== HomeHeroMediaType::Video || ! $hero->hasPlayableVideo()) {
-            return null;
-        }
-
-        $desktop = [
-            'mp4' => (string) $this->mediaUrl($hero->video_desktop_mp4_path),
-            'webm' => $this->mediaUrl($hero->video_desktop_webm_path),
-            'poster' => (string) $this->mediaUrl($hero->poster_desktop_path),
-        ];
-
-        $mobileMp4 = $this->mediaUrl($hero->video_mobile_mp4_path);
-        $mobile = $mobileMp4 === null
-            ? $desktop
-            : [...$desktop, 'mp4' => $mobileMp4, 'webm' => $this->mediaUrl($hero->video_mobile_webm_path)];
-
-        return [
-            'desktop' => $desktop,
-            'mobile' => [
-                ...$mobile,
-                'poster' => $this->mediaUrl($hero->poster_mobile_path) ?? $desktop['poster'],
-            ],
-        ];
     }
 
     /**

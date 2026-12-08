@@ -2,9 +2,12 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Enums\HomeHeroMediaType;
 use App\Models\StoryPage;
 use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateStoryPageRequest extends FormRequest
 {
@@ -33,7 +36,9 @@ class UpdateStoryPageRequest extends FormRequest
      */
     public function rules(): array
     {
-        $rules = [];
+        $rules = [
+            'hero_media_type' => ['sometimes', Rule::enum(HomeHeroMediaType::class)],
+        ];
 
         foreach (StoryPage::VISIBLE_COLUMNS as $column) {
             $rules[$column] = ['required', 'boolean'];
@@ -49,5 +54,25 @@ class UpdateStoryPageRequest extends FormRequest
         }
 
         return $rules;
+    }
+
+    /**
+     * @return array<int, callable(Validator): void>
+     */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (
+                    $this->input('hero_media_type') === HomeHeroMediaType::Video->value
+                    && ! StoryPage::current()->heroMedia()->hasPlayableVideo()
+                ) {
+                    $validator->errors()->add(
+                        'hero_media_type',
+                        __('Upload a desktop MP4 video and a desktop poster before switching to video.'),
+                    );
+                }
+            },
+        ];
     }
 }

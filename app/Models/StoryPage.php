@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\HomeHeroMediaType;
 use App\Models\Concerns\TranslatesWithDeepL;
+use App\Support\Media\HeroMedia;
 use Illuminate\Database\Eloquent\Model;
 
 class StoryPage extends Model
@@ -84,6 +86,22 @@ class StoryPage extends Model
     ];
 
     /**
+     * The hero can show a video instead of its photograph. The video and
+     * thumbnail files use the homepage hero slots with a `hero_` prefix.
+     *
+     * @var list<string>
+     */
+    public const HERO_VIDEO_COLUMNS = [
+        'hero_media_type',
+        'hero_video_desktop_mp4_path',
+        'hero_video_desktop_webm_path',
+        'hero_poster_desktop_path',
+        'hero_video_mobile_mp4_path',
+        'hero_video_mobile_webm_path',
+        'hero_poster_mobile_path',
+    ];
+
+    /**
      * Dutch source columns DeepL may translate.
      *
      * @var list<string>
@@ -150,6 +168,7 @@ class StoryPage extends Model
         ...self::UNTRANSLATED_COLUMNS,
         ...self::MANUALLY_CURATED_COLUMNS,
         ...self::IMAGE_COLUMNS,
+        ...self::HERO_VIDEO_COLUMNS,
     ];
 
     /**
@@ -160,6 +179,7 @@ class StoryPage extends Model
         ...self::UNTRANSLATED_COLUMNS,
         ...self::TRANSLATION_COLUMNS,
         ...self::IMAGE_COLUMNS,
+        ...self::HERO_VIDEO_COLUMNS,
     ];
 
     /**
@@ -167,7 +187,15 @@ class StoryPage extends Model
      */
     protected function casts(): array
     {
-        return array_fill_keys(self::VISIBLE_COLUMNS, 'boolean');
+        return [
+            ...array_fill_keys(self::VISIBLE_COLUMNS, 'boolean'),
+            'hero_media_type' => HomeHeroMediaType::class,
+        ];
+    }
+
+    public function heroMedia(): HeroMedia
+    {
+        return new HeroMedia($this, 'story-pages', 'hero_');
     }
 
     public static function current(): self
@@ -250,6 +278,7 @@ class StoryPage extends Model
             'closing_line' => 'Every legacy begins with a first chapter.',
             'closing_place' => 'Antwerp, Belgium · Est. 2026',
             'hero_image_path' => null,
+            'hero_media_type' => HomeHeroMediaType::Image->value,
             'city_image_path' => null,
             'name_image_path' => null,
             'make_image_one_path' => null,
