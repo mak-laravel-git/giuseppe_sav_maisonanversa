@@ -3,6 +3,7 @@
 use App\Enums\SessionNotice;
 use App\Mail\InquiryConfirmation;
 use App\Mail\InquiryReceived;
+use App\Mail\NotificationTestMail;
 use App\Mail\OrderConfirmation;
 use App\Mail\Orders\AdminNewOrderNotification;
 use App\Mail\Orders\OrderStatusUpdated;
@@ -47,6 +48,7 @@ test('branded maison mailables include the site logo', function (string $key) {
     'reset-password',
     'verify-email',
     'session-notice',
+    'notification-test',
 ]);
 
 test('verify email notification sends the branded maison mailable', function () {
@@ -73,6 +75,7 @@ function brandedMailable(string $key): Mailable
         'waitlist-confirmation' => new WaitlistConfirmation(NewsletterSubscriber::factory()->create()),
         'inquiry-confirmation' => new InquiryConfirmation(Inquiry::factory()->create()),
         'inquiry-received' => new InquiryReceived(Inquiry::factory()->create()),
+        'notification-test' => new NotificationTestMail,
         'post-delivery-follow-up' => new PostDeliveryFollowUp(Order::factory()->create(['edition_number' => 12])),
         'rsvp-confirmation' => new RsvpConfirmation(CommunityEvent::factory()->create()),
         'admin-new-order' => new AdminNewOrderNotification(Order::factory()->create()),

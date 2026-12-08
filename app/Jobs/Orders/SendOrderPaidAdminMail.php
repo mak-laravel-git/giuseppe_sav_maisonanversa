@@ -2,13 +2,13 @@
 
 namespace App\Jobs\Orders;
 
+use App\Enums\NotificationEmailType;
 use App\Mail\Orders\AdminNewOrderNotification;
 use App\Models\Order;
-use App\Support\MailLocale;
+use App\Services\AdminMail\NotificationRecipients;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 class SendOrderPaidAdminMail implements ShouldQueue
@@ -22,17 +22,12 @@ class SendOrderPaidAdminMail implements ShouldQueue
 
     public function __construct(public Order $order) {}
 
-    public function handle(): void
+    public function handle(NotificationRecipients $recipients): void
     {
-        $email = (string) config('maison.order_admin_email');
-
-        if ($email === '') {
-            return;
-        }
-
-        Mail::to($email)
-            ->locale(MailLocale::resolve(null))
-            ->send(new AdminNewOrderNotification($this->order));
+        $recipients->queue(
+            NotificationEmailType::Orders,
+            fn (): AdminNewOrderNotification => new AdminNewOrderNotification($this->order),
+        );
     }
 
     public function failed(?Throwable $exception): void

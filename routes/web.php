@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\PermissionEnum;
+use App\Enums\RoleEnum;
 use App\Http\Controllers\Admin\ClubController as AdminClubController;
 use App\Http\Controllers\Admin\ClubExportController;
 use App\Http\Controllers\Admin\ClubImportController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\Admin\InquiryController as AdminInquiryController;
 use App\Http\Controllers\Admin\JournalArticleController;
 use App\Http\Controllers\Admin\LegalPageController;
 use App\Http\Controllers\Admin\NotificationController as AdminNotificationController;
+use App\Http\Controllers\Admin\NotificationRecipientController;
 use App\Http\Controllers\Admin\NotificationTestController;
 use App\Http\Controllers\Admin\OpeningOfferController;
 use App\Http\Controllers\Admin\OpsController;
@@ -679,6 +681,19 @@ Route::prefix('{locale}')
                 Route::patch('site-settings', 'update')->name('site-settings.update')
                     ->middleware(['permission:'.PermissionEnum::HERITAGE_VIEW->value, HandlePrecognitiveRequests::class]);
             });
+
+            // Who receives team mail. By role, not permission: the admin-type
+            // permission bypass must not open this to every staff account.
+            Route::controller(NotificationRecipientController::class)
+                ->middleware('role:'.RoleEnum::SUPER_ADMIN->value.'|'.RoleEnum::ADMIN->value)
+                ->group(function () {
+                    Route::get('notification-emails', 'index')->name('notification-emails.index');
+                    Route::post('notification-emails', 'store')->name('notification-emails.store');
+                    Route::put('notification-emails/{notificationRecipient}', 'update')->name('notification-emails.update');
+                    Route::delete('notification-emails/{notificationRecipient}', 'destroy')->name('notification-emails.destroy');
+                    Route::post('notification-emails/{notificationRecipient}/test', 'test')->name('notification-emails.test')
+                        ->middleware('throttle:6,1');
+                });
 
             Route::controller(ContactPageController::class)->group(function () {
                 Route::get('contact-page', 'edit')->name('contact-page.edit')

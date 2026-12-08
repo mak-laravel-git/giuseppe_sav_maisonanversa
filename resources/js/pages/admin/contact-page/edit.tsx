@@ -340,7 +340,7 @@ ContactPageEdit.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Contactpagina',
+            title: 'Contact page',
             href: contactPage.edit(wayfinderLocale()),
         },
     ],

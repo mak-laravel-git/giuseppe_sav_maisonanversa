@@ -2,11 +2,12 @@
 
 namespace App\Jobs\Returns;
 
+use App\Enums\NotificationEmailType;
 use App\Mail\Returns\AdminReturnRequestMail;
 use App\Models\OrderReturn;
+use App\Services\AdminMail\NotificationRecipients;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Mail;
 
 class SendReturnAdminRequestMail implements ShouldQueue
 {
@@ -14,14 +15,11 @@ class SendReturnAdminRequestMail implements ShouldQueue
 
     public function __construct(public OrderReturn $orderReturn) {}
 
-    public function handle(): void
+    public function handle(NotificationRecipients $recipients): void
     {
-        $email = config('maison.order_admin_email');
-
-        if (! filled($email)) {
-            return;
-        }
-
-        Mail::to($email)->send(new AdminReturnRequestMail($this->orderReturn));
+        $recipients->queue(
+            NotificationEmailType::Returns,
+            fn (): AdminReturnRequestMail => new AdminReturnRequestMail($this->orderReturn),
+        );
     }
 }
