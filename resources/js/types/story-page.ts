@@ -1,9 +1,12 @@
+import type { HeroVideoContent } from '@/components/maison/home/hero-video';
+
 export type StoryHeroContent = {
     eyebrow: string;
     title: string;
     titleAccent: string;
     body: string;
     imageUrl: string | null;
+    video: HeroVideoContent | null;
 };
 
 export type StoryCityContent = {

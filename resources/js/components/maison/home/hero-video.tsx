@@ -86,11 +86,18 @@ function useMediaQuery(query: string, serverValue: boolean): boolean {
 }
 
 /**
- * The moving hero background. The poster is always painted first; the video is
+ * The moving hero picture. The poster is always painted first; the video is
  * only requested once the poster and the page have loaded, only for visitors who
- * allow motion, and only fades in once it plays.
+ * allow motion, and only fades in once it plays. It fills its positioned parent.
  */
-export function HeroVideo({ video }: { video: HeroVideoContent }) {
+export function HeroVideo({
+    video,
+    mobileQuery = PORTRAIT,
+}: {
+    video: HeroVideoContent;
+    /** Screens that get the mobile files. A full-screen hero goes by orientation. */
+    mobileQuery?: string;
+}) {
     const pageLoaded = usePageLoaded();
     const [posterSettled, setPosterSettled] = useState(false);
     // A cached or server-rendered poster can finish before `onLoad` is attached.
@@ -99,19 +106,19 @@ export function HeroVideo({ video }: { video: HeroVideoContent }) {
             setPosterSettled(true);
         }
     }, []);
-    const portrait = useMediaQuery(PORTRAIT, false);
+    const mobile = useMediaQuery(mobileQuery, false);
     const reducedMotion = useMediaQuery(REDUCED_MOTION, true);
     const connectionAllows = useSyncExternalStore(
         subscribeToNothing,
         connectionAllowsVideo,
         () => false,
     );
-    const source = portrait ? video.mobile : video.desktop;
+    const source = mobile ? video.mobile : video.desktop;
 
     return (
         <>
             <picture>
-                <source media={PORTRAIT} srcSet={video.mobile.poster} />
+                <source media={mobileQuery} srcSet={video.mobile.poster} />
                 <img
                     ref={posterRef}
                     src={video.desktop.poster}

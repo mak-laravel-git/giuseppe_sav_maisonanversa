@@ -26,6 +26,12 @@
 
         @fonts
 
+        {{-- The story hero's video thumbnail, chosen by the same screen width as the player. --}}
+        @if (($page['component'] ?? null) === 'maison/story' && ($storyVideo = $page['props']['story']['hero']['video'] ?? null))
+            <link rel="preload" as="image" href="{{ $storyVideo['desktop']['poster'] }}" media="(min-width: 768px)" fetchpriority="high">
+            <link rel="preload" as="image" href="{{ $storyVideo['mobile']['poster'] }}" media="(max-width: 767.98px)" fetchpriority="high">
+        @endif
+
         {{--
             The home hero's first picture (the video's thumbnail, or the
             photograph) starts downloading before React asks for it. The video

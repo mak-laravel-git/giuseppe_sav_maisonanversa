@@ -40,11 +40,19 @@ const KINDS: Record<
     },
 };
 
-const GROUPS: Array<{
+type SlotGroup = {
     name: string;
     note: string;
     slots: SlotDefinition[];
-}> = [
+};
+
+type MediaRoute = (args: { locale: string; slot: HomeHeroMediaSlot }) => {
+    url: string;
+};
+
+type MediaRoutes = { store: MediaRoute; destroy: MediaRoute };
+
+const GROUPS: SlotGroup[] = [
     {
         name: 'Desktop (16:9)',
         note: 'The MP4 video and the poster are required before you can switch to video.',
@@ -73,30 +81,46 @@ const GROUPS: Array<{
     },
 ];
 
+/** The same upload slots for the 4:5 box at the top of the story page. */
+export const STORY_HERO_MEDIA_GROUPS: SlotGroup[] = [
+    { ...GROUPS[0], name: 'Desktop (4:5)' },
+    {
+        ...GROUPS[1],
+        name: 'Mobile (4:5)',
+        note: 'Optional. Without a mobile video, phones show the desktop video.',
+    },
+];
+
 /**
- * Video and poster uploads of the hero. Only one request runs at a time: a new
+ * Video and poster uploads of a hero. Only one request runs at a time: a new
  * visit would cancel the upload that is still in flight.
  */
 export function HomeHeroMediaPanel({
     media,
     busy,
     onBusyChange,
+    routes = mediaRoutes,
+    groups = GROUPS,
+    title = 'Video background',
 }: {
     media: HomeHeroMedia;
     busy: boolean;
     onBusyChange: (busy: boolean) => void;
+    routes?: MediaRoutes;
+    groups?: SlotGroup[];
+    title?: string;
 }) {
     const { t } = useTranslation();
 
     return (
         <AdminPanel
-            title={t('Video background')}
+            title={t(title)}
             description={t(
                 'Each file is saved as soon as you choose it. The video plays muted on a loop. Visitors with reduced motion or a slow connection see the poster.',
             )}
         >
             <div className="space-y-6">
-                {GROUPS.map((group) => (
+                {groups.map((group) => (
                     <fieldset
                         key={group.name}
                         className="space-y-4 rounded-lg border bg-muted/20 p-4"
@@ -115,6 +139,7 @@ export function HomeHeroMediaPanel({
                                     currentUrl={media[definition.slot]}
                                     busy={busy}
                                     onBusyChange={onBusyChange}
+                                    routes={routes}
                                 />
                             ))}
                         </div>
@@ -135,11 +160,13 @@ function MediaSlot({
     currentUrl,
     busy,
     onBusyChange,
+    routes,
 }: {
     definition: SlotDefinition;
     currentUrl: string | null;
     busy: boolean;
     onBusyChange: (busy: boolean) => void;
+    routes: MediaRoutes;
 }) {
     const { t } = useTranslation();
     const [file, setFile] = useState<File | null>(null);
@@ -174,7 +201,7 @@ function MediaSlot({
     const upload = (next: File) => {
         setFile(next);
         router.post(
-            mediaRoutes.store(route).url,
+            routes.store(route).url,
             { file: next },
             {
                 ...visitOptions,
@@ -189,7 +216,7 @@ function MediaSlot({
             return;
         }
 
-        router.delete(mediaRoutes.destroy(route).url, visitOptions);
+        router.delete(routes.destroy(route).url, visitOptions);
     };
 
     return (

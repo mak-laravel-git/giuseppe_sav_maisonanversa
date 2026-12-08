@@ -27,6 +27,7 @@ class StoryPageController extends Controller
             'translations' => $this->translationBundle($page),
             'translationStatus' => $this->translationStatus($page),
             'fallbacks' => $this->fallbackImages(),
+            'heroMedia' => $page->heroMedia()->urls(),
         ]);
     }
 
@@ -43,6 +44,10 @@ class StoryPageController extends Controller
 
             foreach ([...StoryPage::VISIBLE_COLUMNS, ...StoryPage::UNTRANSLATED_COLUMNS] as $column) {
                 $structural[$column] = $data[$column];
+            }
+
+            if (array_key_exists('hero_media_type', $data)) {
+                $structural['hero_media_type'] = $data['hero_media_type'];
             }
 
             $page->update($structural);
@@ -156,6 +161,8 @@ class StoryPageController extends Controller
         foreach (StoryPage::IMAGE_SLOTS as $slot => $column) {
             $payload["{$slot}_image_url"] = $this->imageUrl($page->getAttribute($column));
         }
+
+        $payload['hero_media_type'] = $page->hero_media_type->value;
 
         return $payload;
     }

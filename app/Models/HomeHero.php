@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\HomeHeroAction;
 use App\Enums\HomeHeroMediaType;
 use App\Models\Concerns\TranslatesWithDeepL;
+use App\Support\Media\HeroMedia;
 use Illuminate\Database\Eloquent\Model;
 
 class HomeHero extends Model
@@ -116,12 +117,17 @@ class HomeHero extends Model
         return static::query()->create(static::defaults());
     }
 
+    public function heroMedia(): HeroMedia
+    {
+        return new HeroMedia($this, 'home-heroes');
+    }
+
     /**
      * A video background needs at least the desktop MP4 and its poster.
      */
     public function hasPlayableVideo(): bool
     {
-        return filled($this->video_desktop_mp4_path) && filled($this->poster_desktop_path);
+        return $this->heroMedia()->hasPlayableVideo();
     }
 
     /**
