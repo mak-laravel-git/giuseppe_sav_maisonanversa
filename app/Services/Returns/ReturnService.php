@@ -9,6 +9,7 @@ use App\Enums\ReturnStatus;
 use App\Jobs\Returns\SendReturnAdminRequestMail;
 use App\Jobs\Returns\SendReturnCustomerMail;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Models\ReturnEvent;
 use App\Models\ReturnItem;
@@ -18,6 +19,7 @@ use App\Services\Checkout\OrderFulfillment;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
 use App\Support\ReturnRefundCalculator;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -32,6 +34,7 @@ class ReturnService
 
     /**
      * @param  list<UploadedFile>  $photos
+     * @param  array<int|string, int|string>  $items  Order item id => units to return. Empty returns everything still open.
      */
     public function request(
         Order $order,
@@ -40,6 +43,7 @@ class ReturnService
         ?string $comment,
         bool $confirmed,
         array $photos = [],
+        array $items = [],
     ): OrderReturn {
         if (! $confirmed) {
             throw ValidationException::withMessages([
@@ -69,15 +73,17 @@ class ReturnService
 
         $order->loadMissing('product');
 
-        $return = DB::transaction(function () use ($order, $actor, $reason, $comment, $photos): OrderReturn {
+        $selection = $this->selection($order, $items);
+
+        $return = DB::transaction(function () use ($order, $actor, $reason, $comment, $photos, $selection): OrderReturn {
             $requestedAt = now();
             $amount = $this->calculator->expectedAmount(
                 $order,
-                collect([[
-                    'unit_amount' => $order->amount,
-                    'quantity' => 1,
-                ]]),
-                wholeOrder: true,
+                $selection['lines']->map(fn (array $line): array => [
+                    'unit_amount' => $line['item']->unit_amount,
+                    'quantity' => $line['quantity'],
+                ]),
+                wholeOrder: $selection['whole'],
             );
 
             $return = OrderReturn::query()->create([
@@ -94,13 +100,16 @@ class ReturnService
                 'refund_due_by' => $requestedAt->copy()->addDays((int) config('maison.returns.refund_due_days')),
             ]);
 
-            ReturnItem::query()->create([
-                'order_return_id' => $return->id,
-                'product_id' => $order->product_id,
-                'edition_piece_id' => $order->edition_piece_id,
-                'quantity' => 1,
-                'unit_amount' => $order->amount,
-            ]);
+            foreach ($selection['lines'] as $line) {
+                ReturnItem::query()->create([
+                    'order_return_id' => $return->id,
+                    'order_item_id' => $line['item']->id,
+                    'product_id' => $line['item']->product_id,
+                    'edition_piece_id' => $line['item']->edition_piece_id,
+                    'quantity' => $line['quantity'],
+                    'unit_amount' => $line['item']->unit_amount,
+                ]);
+            }
 
             foreach (array_values($photos) as $index => $photo) {
                 $path = $photo->store('returns/'.$return->id, 'public');
@@ -130,6 +139,60 @@ class ReturnService
         );
 
         return $return;
+    }
+
+    /**
+     * Which units come back. Nothing chosen means everything still open. Whole is
+     * true only when that is every unit the order ever had, which is the one case
+     * where the refund is the order's own amount rather than the sum of its lines.
+     *
+     * @param  array<int|string, int|string>  $items  Order item id => units.
+     * @return array{lines: Collection<int, array{item: OrderItem, quantity: int}>, whole: bool}
+     *
+     * @throws ValidationException
+     */
+    private function selection(Order $order, array $items): array
+    {
+        $remaining = $this->eligibility->returnableQuantities($order);
+        $orderItems = $order->items()->get()->keyBy('id');
+
+        if ($items === []) {
+            $items = array_filter($remaining, fn (int $left): bool => $left > 0);
+        }
+
+        $lines = collect();
+
+        foreach ($items as $itemId => $quantity) {
+            $item = $orderItems->get((int) $itemId);
+            $quantity = (int) $quantity;
+
+            if ($quantity === 0) {
+                continue;
+            }
+
+            if ($item === null || $quantity < 1 || $quantity > ($remaining[$item->id] ?? 0)) {
+                throw ValidationException::withMessages([
+                    'items' => __('Choose the items you want to return.'),
+                ]);
+            }
+
+            $lines->push(['item' => $item, 'quantity' => $quantity]);
+        }
+
+        if ($lines->isEmpty()) {
+            throw ValidationException::withMessages([
+                'items' => __('Choose the items you want to return.'),
+            ]);
+        }
+
+        $whole = $orderItems->every(
+            fn (OrderItem $item): bool => $lines->contains(
+                fn (array $line): bool => $line['item']->id === $item->id
+                    && $line['quantity'] === $item->quantity,
+            ),
+        );
+
+        return ['lines' => $lines, 'whole' => $whole];
     }
 
     public function addTracking(OrderReturn $return, ?User $actor, string $carrier, string $trackingNumber): OrderReturn
@@ -194,11 +257,7 @@ class ReturnService
     {
         $this->assertRefundable($return);
 
-        $result = $this->fulfillment->refund(
-            $return->order,
-            null,
-            'return-full-'.$return->id,
-        );
+        $result = $this->refundReturnedItems($return);
 
         $from = $return->status;
         $return->fill([
@@ -213,6 +272,37 @@ class ReturnService
         $this->notifyBuyer($return, 'Return refunded', 'Your return has been refunded.');
 
         return $return->refresh();
+    }
+
+    /**
+     * A return of the whole order is refunded in full as it always was. A return of
+     * some of the items refunds just their money and puts just those items back.
+     *
+     * @return array{order: Order, stripe_refund_id: string|null}
+     */
+    private function refundReturnedItems(OrderReturn $return): array
+    {
+        $order = $return->order->loadMissing('items');
+        $return->loadMissing('items');
+
+        // A return made before items were recorded was always the whole order.
+        $legacy = $return->items->contains(fn ($item): bool => $item->order_item_id === null);
+
+        $coversWholeOrder = $legacy || $order->items->every(
+            fn (OrderItem $item): bool => $return->items
+                ->where('order_item_id', $item->id)
+                ->sum('quantity') >= $item->quantity,
+        );
+
+        if ($coversWholeOrder) {
+            return $this->fulfillment->refund($order, null, 'return-full-'.$return->id);
+        }
+
+        $cents = $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->items->sum(
+            fn ($item): float => (float) $item->unit_amount * $item->quantity,
+        )));
+
+        return $this->fulfillment->refundReturnedItems($order, $return, $cents, 'return-items-'.$return->id);
     }
 
     public function refundPartial(OrderReturn $return, User $actor, string $amount, string $reason): OrderReturn

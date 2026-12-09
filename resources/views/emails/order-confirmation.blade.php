@@ -4,11 +4,19 @@
     'ctaUrl' => $homeUrl,
     'ctaLabel' => __('Visit the house'),
 ])
-    <p style="margin:0 0 16px;">
-        {{ __('Thank you for your purchase of :product.', ['product' => $order->product?->translated('name', $order->locale) ?? __('Product')]) }}
-    </p>
+    @if ($order->items->count() > 1)
+        <p style="margin:0 0 16px;">
+            {{ __('Thank you for your order.') }}
+        </p>
 
-    @if ($order->edition_number !== null && (int) ($order->product?->edition_total ?? 0) > 0)
+        @include('emails.partials.order-items', ['order' => $order, 'locale' => $order->locale])
+    @else
+        <p style="margin:0 0 16px;">
+            {{ __('Thank you for your purchase of :product.', ['product' => $order->product?->translated('name', $order->locale) ?? __('Product')]) }}
+        </p>
+    @endif
+
+    @if ($order->items->count() <= 1 && $order->edition_number !== null && (int) ($order->product?->edition_total ?? 0) > 0)
         <p style="margin:0 0 12px;">
             <strong style="color:#291C18;">{{ __('Edition number') }}:</strong>
             {{ __('Nº :number', ['number' => str_pad((string) $order->edition_number, 3, '0', STR_PAD_LEFT)]) }}

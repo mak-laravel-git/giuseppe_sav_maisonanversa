@@ -5,6 +5,7 @@ import { AdminDatePicker } from '@/components/admin/admin-date-picker';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import { ConfirmDeleteDialog } from '@/components/admin/confirm-delete-dialog';
 import InputError from '@/components/input-error';
+import { OrderItemHistory } from '@/components/maison/returns/order-item-history';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -12,6 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { wayfinderLocale } from '@/lib/wayfinder-defaults';
 import customers from '@/routes/admin/customers';
 import orders from '@/routes/admin/orders';
+import type { OrderItemLine } from '@/types/order';
 
 interface TimelineItem {
     label: string;
@@ -40,7 +42,7 @@ interface Order {
     status_key: string;
     summary: string;
     delivered_on?: string | null;
-    items: { name: string; qty: number; price: string }[];
+    items: OrderItemLine[];
     billing?: { name: string; email: string; phone?: string; address?: string };
     shipping?: {
         line1: string;
@@ -269,21 +271,10 @@ export default function ShowOrder({ order }: { order: Order }) {
                             <h2 className="mb-4 text-sm font-semibold">
                                 {t('Order items')}
                             </h2>
-                            <div className="divide-y">
-                                {order.items.map((item) => (
-                                    <div
-                                        key={item.name}
-                                        className="flex justify-between gap-4 py-3 text-sm"
-                                    >
-                                        <span>
-                                            {item.name} × {item.qty}
-                                        </span>
-                                        <span className="font-medium">
-                                            {item.price}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
+                            <OrderItemHistory
+                                items={order.items}
+                                tone="admin"
+                            />
                         </div>
                         {order.timeline && order.timeline.length > 0 && (
                             <div className="rounded-xl border bg-card p-6 shadow-sm">

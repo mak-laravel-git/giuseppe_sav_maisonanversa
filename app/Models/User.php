@@ -113,6 +113,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * @return HasMany<CartItem, $this>
+     */
+    public function cartItems(): HasMany
+    {
+        return $this->hasMany(CartItem::class)->orderBy('id');
+    }
+
+    /**
      * @return HasOne<FoundingCircleRegisterEntry, $this>
      */
     public function foundingCircleRegister(): HasOne

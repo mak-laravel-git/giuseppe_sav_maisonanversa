@@ -49,6 +49,36 @@ class Order extends Model
     ];
 
     /**
+     * An order's own product and edition columns describe its first item. The item
+     * is created with the order and follows every later change of number, so the
+     * two cannot drift apart.
+     */
+    protected static function booted(): void
+    {
+        static::created(function (Order $order): void {
+            $order->items()->create([
+                'product_id' => $order->product_id,
+                'edition_piece_id' => $order->edition_piece_id,
+                'edition_number' => $order->edition_number,
+                'quantity' => 1,
+                'unit_amount' => $order->amount,
+                'released_quantity' => in_array($order->status, [OrderStatus::Canceled, OrderStatus::Failed, OrderStatus::Refunded], true) ? 1 : 0,
+            ]);
+        });
+
+        static::updated(function (Order $order): void {
+            if (! $order->wasChanged(['edition_piece_id', 'edition_number'])) {
+                return;
+            }
+
+            $order->items()->where('product_id', $order->product_id)->update([
+                'edition_piece_id' => $order->edition_piece_id,
+                'edition_number' => $order->edition_number,
+            ]);
+        });
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -81,6 +111,14 @@ class Order extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * @return HasMany<OrderItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class)->orderBy('id');
     }
 
     /**

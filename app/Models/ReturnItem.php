@@ -17,6 +17,7 @@ class ReturnItem extends Model
      */
     protected $fillable = [
         'order_return_id',
+        'order_item_id',
         'product_id',
         'edition_piece_id',
         'quantity',
@@ -40,6 +41,14 @@ class ReturnItem extends Model
     public function orderReturn(): BelongsTo
     {
         return $this->belongsTo(OrderReturn::class);
+    }
+
+    /**
+     * @return BelongsTo<OrderItem, $this>
+     */
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class);
     }
 
     /**

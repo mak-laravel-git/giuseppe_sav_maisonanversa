@@ -9,31 +9,31 @@ use Illuminate\Support\Facades\DB;
 
 class SimpleStock
 {
-    public function reserve(Product $product): void
+    public function reserve(Product $product, int $quantity = 1): void
     {
         if ($product->type !== ProductType::Simple) {
             return;
         }
 
-        DB::transaction(function () use ($product): void {
+        DB::transaction(function () use ($product, $quantity): void {
             $locked = Product::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
 
-            if ((int) $locked->stock_quantity < 1) {
+            if ((int) $locked->stock_quantity < $quantity) {
                 throw new EditionSoldOutException;
             }
 
-            $locked->decrement('stock_quantity');
+            $locked->decrement('stock_quantity', $quantity);
             app(EditionInventory::class)->bust($locked);
         });
     }
 
-    public function release(Product $product): void
+    public function release(Product $product, int $quantity = 1): void
     {
         if ($product->type !== ProductType::Simple) {
             return;
         }
 
-        $product->increment('stock_quantity');
+        $product->increment('stock_quantity', $quantity);
         app(EditionInventory::class)->bust($product->fresh());
     }
 

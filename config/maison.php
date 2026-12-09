@@ -120,6 +120,7 @@ return [
             'member',
             'settings',
             'checkout',
+            'cart',
             'file-upload-demo',
             'verify',
         ],
@@ -142,6 +143,11 @@ return [
         'enabled' => (bool) env('MAISON_CHECKOUT_ENABLED', true),
         'currency' => 'eur',
         'hold_minutes' => 15,
+        /*
+         * Most units of one stock product a member can put in a cart. Limited
+         * editions are always one: every piece has its own number.
+         */
+        'cart_max_quantity' => 10,
         /*
          * ISO 3166-1 alpha-2 codes we ship to. Must stay inside the EU — the
          * approved Terms (Nov 2026) say delivery is within the European Union only.

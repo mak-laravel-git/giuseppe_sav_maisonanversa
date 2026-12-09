@@ -8,10 +8,12 @@ use App\Enums\PaymentStatus;
 use App\Enums\RegisterVisibility;
 use App\Enums\RoleEnum;
 use App\Jobs\SyncOrderToBrevo;
+use App\Mail\SoldOutNotice;
 use App\Models\AppNotification;
 use App\Models\EditionPiece;
 use App\Models\FoundingCircleClaim;
 use App\Models\FoundingCircleRegisterEntry;
+use App\Models\NewsletterSubscriber;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Models\Payment;
@@ -19,7 +21,9 @@ use App\Models\Product;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Checkout\OrderFulfillment;
+use App\Services\Edition\EditionAllocator;
 use App\Support\OrderPresenter;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Spatie\Permission\Models\Role;
 
@@ -269,4 +273,64 @@ test('canceling an incomplete order frees a stuck allocated piece and register i
         ->allocated_at->toBeNull()
         ->and(FoundingCircleRegisterEntry::query()->where('user_id', $user->id)->exists())->toBeFalse()
         ->and($user->fresh()->hasRole(RoleEnum::FOUNDING_CIRCLE->value))->toBeFalse();
+});
+
+test('another product selling out does not send the founding sold out notice', function () {
+    Queue::fake();
+    Mail::fake();
+    NewsletterSubscriber::factory()->create();
+    $product = Product::factory()->create(['stock_quantity' => 0]);
+    $order = Order::factory()->create([
+        'product_id' => $product->id,
+        'status' => OrderStatus::Incomplete,
+        'stripe_checkout_session_id' => 'cs_test_simple_sold_out',
+        'edition_number' => null,
+    ]);
+    Payment::factory()->forOrder($order)->pending()->create([
+        'stripe_checkout_session_id' => 'cs_test_simple_sold_out',
+    ]);
+
+    app(OrderFulfillment::class)->markPaidFromSession((object) [
+        'id' => 'cs_test_simple_sold_out',
+        'payment_status' => 'paid',
+        'payment_intent' => 'pi_test_simple_sold_out',
+        'metadata' => [],
+    ]);
+
+    Mail::assertNotQueued(SoldOutNotice::class);
+});
+
+test('the last founding number being paid sends the sold out notice', function () {
+    Queue::fake();
+    Mail::fake();
+    NewsletterSubscriber::factory()->create();
+    $founding = Product::founding();
+    $last = EditionPiece::query()
+        ->where('product_id', $founding->id)
+        ->where('status', EditionPieceStatus::Available)
+        ->firstOrFail();
+    EditionPiece::query()
+        ->where('product_id', $founding->id)
+        ->where('status', EditionPieceStatus::Available)
+        ->whereKeyNot($last->id)
+        ->update(['status' => EditionPieceStatus::Allocated]);
+    $order = Order::factory()->create([
+        'product_id' => $founding->id,
+        'status' => OrderStatus::Incomplete,
+        'stripe_checkout_session_id' => 'cs_test_founding_sold_out',
+        'edition_number' => null,
+    ]);
+    app(EditionAllocator::class)->hold($order, $last->id);
+    Payment::factory()->forOrder($order)->pending()->create([
+        'stripe_checkout_session_id' => 'cs_test_founding_sold_out',
+    ]);
+
+    app(OrderFulfillment::class)->markPaidFromSession((object) [
+        'id' => 'cs_test_founding_sold_out',
+        'payment_status' => 'paid',
+        'payment_intent' => 'pi_test_founding_sold_out',
+        'metadata' => [],
+    ]);
+
+    Mail::assertQueued(SoldOutNotice::class);
 });

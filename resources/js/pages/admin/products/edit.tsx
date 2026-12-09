@@ -36,6 +36,7 @@ interface CatalogProduct {
     status: 'active' | 'coming_soon' | 'archived';
     sort_order: number;
     amount: string;
+    price_visibility: ProductFormData['price_visibility'];
     edition_total: string | number | null;
     edition_number_prefix?: string | null;
     edition_number_postfix?: string | null;
@@ -68,6 +69,7 @@ const DETAIL_FIELDS = [
     'status',
     'sort_order',
     'amount',
+    'price_visibility',
     'edition_total',
     'edition_number_prefix',
     'edition_number_postfix',
@@ -115,6 +117,7 @@ export default function EditProduct({
         status: product.status,
         sort_order: String(product.sort_order ?? 0),
         amount: product.amount,
+        price_visibility: product.price_visibility,
         edition_total: String(product.edition_total ?? ''),
         edition_number_prefix: product.edition_number_prefix ?? '',
         edition_number_postfix: product.edition_number_postfix ?? '',

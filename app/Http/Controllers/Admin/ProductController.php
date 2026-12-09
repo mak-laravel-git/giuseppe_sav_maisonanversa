@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\EditionPieceStatus;
+use App\Enums\PriceVisibility;
 use App\Enums\ProductSectionKey;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
@@ -707,7 +708,7 @@ class ProductController extends Controller
 
     public function destroy(string $locale, Product $product): RedirectResponse
     {
-        if ($product->orders()->exists()) {
+        if ($product->orders()->exists() || $product->orderItems()->exists()) {
             return back()->withErrors([
                 'product' => __('This product has orders and cannot be deleted. Unpublish it instead.'),
             ]);
@@ -951,6 +952,7 @@ class ProductController extends Controller
             'sort_order' => (int) ($validated['sort_order'] ?? 0),
             'amount' => $validated['amount'],
             'currency' => 'eur',
+            'price_visibility' => PriceVisibility::from($validated['price_visibility']),
             'edition_total' => $type === ProductType::LimitedEdition ? $validated['edition_total'] : null,
             'edition_number_prefix' => $type === ProductType::LimitedEdition
                 ? ($validated['edition_number_prefix'] ?? null)
@@ -1103,6 +1105,7 @@ class ProductController extends Controller
             'sort_order' => $product->sort_order ?? 0,
             'amount' => (string) $product->amount,
             'currency' => $product->currency,
+            'price_visibility' => ($product->price_visibility ?? PriceVisibility::Public)->value,
             'edition_total' => $product->edition_total,
             'edition_number_prefix' => $product->edition_number_prefix ?? '',
             'edition_number_postfix' => $product->edition_number_postfix ?? '',

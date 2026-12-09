@@ -1,6 +1,11 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import {
+    ReturnLinesList
+    
+} from '@/components/maison/returns/return-lines-list';
+import type {ReturnLine} from '@/components/maison/returns/return-lines-list';
+import {
     MemberPageHeader,
     MemberPanel,
     MemberSectionTitle,
@@ -14,6 +19,7 @@ type ReturnPayload = {
     status_label: string;
     ship_by: string | null;
     return_address: string;
+    lines: ReturnLine[];
     can_add_tracking: boolean;
     can_cancel: boolean;
     carrier: string | null;
@@ -60,13 +66,16 @@ export default function MemberReturnShow({
                 </MemberStatusPill>
             </div>
 
+            <MemberPanel className="mb-6">
+                <MemberSectionTitle title={t('Items')} />
+                <ReturnLinesList lines={orderReturn.lines} />
+            </MemberPanel>
+
             <div className="grid gap-6 lg:grid-cols-2">
                 <MemberPanel>
                     {isRefunded ? (
                         <>
-                            <MemberSectionTitle
-                                title={t('Refund completed')}
-                            />
+                            <MemberSectionTitle title={t('Refund completed')} />
                             <p className="text-sand">
                                 {t(
                                     'Your refund has been processed. The amount will appear on your account within a few business days.',

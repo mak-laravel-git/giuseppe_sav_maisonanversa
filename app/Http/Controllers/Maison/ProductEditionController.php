@@ -113,6 +113,12 @@ class ProductEditionController extends Controller
             ]);
         }
 
+        if (! $product->isPurchasableBy($user)) {
+            throw ValidationException::withMessages([
+                'checkout' => __('This product is not available for checkout yet.'),
+            ]);
+        }
+
         $allocator->releaseExpiredHolds();
 
         try {

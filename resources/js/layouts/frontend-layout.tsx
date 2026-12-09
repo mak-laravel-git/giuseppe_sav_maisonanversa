@@ -227,10 +227,38 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
         [props.auth?.user, purchasesPaused, rememberAuthReturnUrl],
     );
 
+    /*
+     * A product that is not on sale, or whose price this visitor may not see,
+     * cannot be bought. A guest locked out only until login is sent to log in;
+     * nothing is kept, because their product context carries no price.
+     */
+    const canStartPurchase = useCallback(
+        (context: OrderProductContext | undefined): boolean => {
+            if (context?.purchasable === false) {
+                return false;
+            }
+
+            if (context?.priceLock === 'login') {
+                rememberAuthReturnUrl(true);
+                setUserAuthView('login');
+                setUserModal('auth');
+
+                return false;
+            }
+
+            return !context?.priceLock;
+        },
+        [rememberAuthReturnUrl],
+    );
+
     const actions = useMemo<ShellActions>(
         () => ({
             openNewsletter: () => setUserModal('newsletter'),
             openOrder: (product?: OrderProductContext) => {
+                if (!canStartPurchase(product ?? props.checkout)) {
+                    return;
+                }
+
                 if (!requireAuthForCheckout({ kind: 'order', product })) {
                     return;
                 }
@@ -242,6 +270,10 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
                 product?: OrderProductContext,
                 edition?: PreselectedEdition,
             ) => {
+                if (!canStartPurchase(product ?? props.checkout)) {
+                    return;
+                }
+
                 if (
                     !requireAuthForCheckout({
                         kind: 'purchase',
@@ -279,6 +311,7 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
         }),
         [
             props.checkout,
+            canStartPurchase,
             rememberAuthReturnUrl,
             registrationEnabled,
             requireAuthForCheckout,

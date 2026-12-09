@@ -68,6 +68,7 @@ const SOURCE_OPTIONS = [
     { value: 'waitlist', label: 'Wachtlijst' },
     { value: 'sold_out', label: 'Uitverkocht' },
     { value: 'member', label: 'Lid' },
+    { value: 'notify_me', label: 'Notify me' },
 ] as const;
 
 const LOCALE_OPTIONS = [

@@ -31,7 +31,7 @@ class ReturnRequestReceivedMail extends Mailable
 
     public function content(): Content
     {
-        $this->orderReturn->loadMissing('order', 'user');
+        $this->orderReturn->loadMissing('order', 'user', 'items.product');
         $locale = MailLocale::resolve($this->orderReturn->order?->locale);
         $returnUrl = $this->orderReturn->user_id === null
             ? app(GuestReturnLink::class)->showUrl($this->orderReturn, $locale)

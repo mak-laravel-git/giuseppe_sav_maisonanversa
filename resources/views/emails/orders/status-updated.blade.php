@@ -19,7 +19,11 @@
         </p>
     @endif
 
-    @if ($order->edition_number !== null && (int) ($order->product?->edition_total ?? 0) > 0)
+    @if ($order->items->count() > 1)
+        @include('emails.partials.order-items', ['order' => $order, 'locale' => $order->locale])
+    @endif
+
+    @if ($order->items->count() <= 1 && $order->edition_number !== null && (int) ($order->product?->edition_total ?? 0) > 0)
         <p style="margin:0 0 16px;">
             <strong style="color:#291C18;">{{ __('Edition number') }}:</strong>
             {{ __('Nº :number', ['number' => str_pad((string) $order->edition_number, 3, '0', STR_PAD_LEFT)]) }}

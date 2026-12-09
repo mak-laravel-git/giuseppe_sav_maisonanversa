@@ -11,7 +11,7 @@
     <p style="margin:0 0 8px;">Customer: {{ $orderReturn->user?->name ?? $orderReturn->order?->name }}</p>
     <p style="margin:0 0 8px;">
         Items:
-        {{ $orderReturn->items->map(fn ($item) => $item->product?->name)->filter()->implode(', ') ?: ($orderReturn->order?->product?->name ?? '—') }}
+        {{ $orderReturn->items->map(fn ($item) => $item->product?->name.($item->quantity > 1 ? ' × '.$item->quantity : ''))->filter()->implode(', ') ?: ($orderReturn->order?->product?->name ?? '—') }}
     </p>
     <p style="margin:0 0 8px;">
         Reason: {{ $orderReturn->reason?->englishLabel() ?? 'none' }}

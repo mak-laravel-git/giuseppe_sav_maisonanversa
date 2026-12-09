@@ -30,11 +30,13 @@ export default function ProductShow({
     product,
     productCheckout,
     related,
+    acceptsNotifyRequests,
 }: {
     productEdition: Edition;
     product: ProductPageData;
     productCheckout: OrderProductContext;
     related: ProductCard[];
+    acceptsNotifyRequests: boolean;
 }) {
     const renderSection = (section: ProductSection): ReactNode => {
         switch (section.key) {
@@ -69,6 +71,7 @@ export default function ProductShow({
                 edition={productEdition}
                 product={product}
                 checkout={productCheckout}
+                acceptsNotifyRequests={acceptsNotifyRequests}
             />
 
             {product.sections

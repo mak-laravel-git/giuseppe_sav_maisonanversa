@@ -1,5 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import { ArrowLeft, Package, Pencil } from 'lucide-react';
+import { ArrowLeft, BellRing, Package, Pencil } from 'lucide-react';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils';
 import { wayfinderLocale } from '@/lib/wayfinder-defaults';
 import { dashboard } from '@/routes/admin';
 import products from '@/routes/admin/products';
+import notifyRequests from '@/routes/admin/products/notify-requests';
 import type {
     ProductFaqFormData,
     ProductSectionCatalogueEntry,
@@ -283,6 +284,21 @@ export default function ShowProduct({
                                     <Link href={products.index(locale)}>
                                         <ArrowLeft className="h-4 w-4" />{' '}
                                         {t('Back to product')}
+                                    </Link>
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    asChild
+                                    className="w-full"
+                                >
+                                    <Link
+                                        href={notifyRequests.index({
+                                            locale,
+                                            product: product.id,
+                                        })}
+                                    >
+                                        <BellRing className="h-4 w-4" />{' '}
+                                        {t('Notify me')}
                                     </Link>
                                 </Button>
                                 <ProductTranslationsDialog

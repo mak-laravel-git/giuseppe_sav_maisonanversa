@@ -56,6 +56,8 @@ class FoundingEditionCheckout
 
         $payment ??= $order->latestPayment;
 
+        $lineItems = $this->lineItems($order, $product);
+
         $metadata = [
             'order_id' => (string) $order->id,
             'product_id' => (string) $product->id,
@@ -85,6 +87,12 @@ class FoundingEditionCheckout
             ],
         ];
 
+        if ($this->hasSeveralUnits($order)) {
+            // Stripe allows 30 minutes at the least. Stock held for an abandoned cart
+            // order is given back when the session expires.
+            $sessionOptions['expires_at'] = now()->addMinutes(31)->timestamp;
+        }
+
         if ($user === null) {
             $sessionOptions['customer_email'] = $order->email;
         } else {
@@ -96,12 +104,51 @@ class FoundingEditionCheckout
             ? Checkout::customer($user)
             : Checkout::guest();
 
-        $session = $builder->create([$product->stripe_price_id => 1], $sessionOptions);
+        $session = $builder->create($lineItems, $sessionOptions);
 
         return [
             'url' => $session->url,
             'session_id' => $session->id,
         ];
+    }
+
+    /**
+     * What Stripe charges for. An order of one unit is the product's own price; an
+     * order with several items or units lists each product's price with its
+     * quantity, so the payment matches the order total.
+     *
+     * @return array<string, int>
+     */
+    public function lineItems(Order $order, Product $product): array
+    {
+        if (! $this->hasSeveralUnits($order)) {
+            return [$product->stripe_price_id => 1];
+        }
+
+        $lines = [];
+
+        foreach ($order->items as $item) {
+            $itemProduct = $item->product_id === $product->id
+                ? $product
+                : $this->catalog->sync($item->product);
+
+            if (blank($itemProduct->stripe_price_id)) {
+                throw ValidationException::withMessages([
+                    'checkout' => __('Unable to create a Stripe price for this product. Try again shortly.'),
+                ]);
+            }
+
+            $lines[$itemProduct->stripe_price_id] = $item->quantity;
+        }
+
+        return $lines;
+    }
+
+    private function hasSeveralUnits(Order $order): bool
+    {
+        $order->loadMissing('items.product');
+
+        return $order->items->count() > 1 || (int) $order->items->first()?->quantity > 1;
     }
 
     private function ensureEuroOnly(): void

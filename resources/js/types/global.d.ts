@@ -8,14 +8,20 @@ export type RegistrationShared = {
     enabled?: boolean;
 };
 
+/** Why the viewer may not see a price; the amount is empty when set. */
+export type PriceLock = 'login' | 'founding_circle' | 'on_request';
+
 export type CheckoutShared = {
     /** False while purchases are paused (env and/or Admin). */
     enabled?: boolean;
+    /** False when this product is not on sale (coming soon, archived, unpublished). */
+    purchasable?: boolean;
     productId: number | null;
     productSlug?: string | null;
     currency: string;
     amount: string;
     displayAmount: string;
+    priceLock?: PriceLock | null;
     productName: string;
     deliveryLabel: string | null;
     productType?: 'limited_edition' | 'simple';
@@ -61,6 +67,8 @@ declare module '@inertiajs/core' {
             availableLocales: Locale[];
             availableImages: string[];
             checkout: CheckoutShared;
+            /** Lines in the cart; null for guests and staff, who have no cart. */
+            cartCount: number | null;
             registration: RegistrationShared;
             foundingRegister: {
                 taken_count: number;

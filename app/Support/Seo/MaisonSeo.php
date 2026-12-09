@@ -442,6 +442,10 @@ final class MaisonSeo
                 'title' => __('Payment confirmed — Maison Anversa'),
                 'description' => __('Your Founding Edition reservation has been received.'),
             ],
+            'maison.cart.index' => [
+                'title' => __('Your cart').' — Maison Anversa',
+                'description' => __('The products you mean to buy.'),
+            ],
             'maison.checkout.cancel' => [
                 'title' => __('Payment cancelled — Maison Anversa'),
                 'description' => __('Your payment was cancelled. Nothing was charged.'),
@@ -449,6 +453,10 @@ final class MaisonSeo
             'maison.verify' => [
                 'title' => __('Authenticity').' — Maison Anversa',
                 'description' => __('Verified Founding Edition piece'),
+            ],
+            'maison.products.notify.unsubscribe' => [
+                'title' => __('Unsubscribed').' — Maison Anversa',
+                'description' => __('We will not send you an email about this product.'),
             ],
             'maison.heritage-letter.unsubscribe' => [
                 'title' => __('Unsubscribed').' — Maison Anversa',
@@ -731,14 +739,21 @@ final class MaisonSeo
             $offer['price'] = $checkout['amount'];
         }
 
-        return [
+        $schema = [
             '@type' => 'Product',
             'name' => $checkout['productName'] !== '' ? $checkout['productName'] : $product->name,
             'description' => $description,
             'image' => $ogImage,
             'brand' => ['@id' => $organizationId],
-            'offers' => $offer,
         ];
+
+        // Search engines read as guests: an offer is published only with a price
+        // everyone may see.
+        if ($product->isPriceVisibleTo(null)) {
+            $schema['offers'] = $offer;
+        }
+
+        return $schema;
     }
 
     /**

@@ -1,5 +1,10 @@
 import { Form, Head } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
+import {
+    ReturnLinesList
+    
+} from '@/components/maison/returns/return-lines-list';
+import type {ReturnLine} from '@/components/maison/returns/return-lines-list';
 import { PageHero } from '@/components/maison/ui/page-hero';
 
 type Props = {
@@ -9,6 +14,7 @@ type Props = {
         status_label: string;
         ship_by: string | null;
         return_address: string;
+        lines: ReturnLine[];
         can_add_tracking: boolean;
         carrier: string | null;
         tracking_number: string | null;
@@ -22,9 +28,7 @@ type Props = {
     };
 };
 
-export default function GuestReturnShow({
-    return: orderReturn,
-}: Props) {
+export default function GuestReturnShow({ return: orderReturn }: Props) {
     const { t } = useTranslation();
     const showShip = orderReturn.show_ship_instructions ?? true;
     const isRefunded = orderReturn.is_refunded ?? false;
@@ -39,6 +43,12 @@ export default function GuestReturnShow({
             />
 
             <section className="bg-cream px-[6vw] py-16 text-choc">
+                <div className="mx-auto mb-8 max-w-4xl border border-choc/15 bg-white px-6 py-6">
+                    <p className="mb-3 font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
+                        {t('Items')}
+                    </p>
+                    <ReturnLinesList lines={orderReturn.lines} tone="light" />
+                </div>
                 <div className="mx-auto grid max-w-4xl gap-8 lg:grid-cols-2">
                     <div className="border border-choc/15 bg-white px-6 py-6">
                         <p className="font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
@@ -95,17 +105,14 @@ export default function GuestReturnShow({
                                     {t('Instructions')}
                                 </p>
                                 <p className="mt-3 text-[#5C4A3D]">
-                                    {t(
-                                        'Ship the item within 14 days to:',
-                                    )}
+                                    {t('Ship the item within 14 days to:')}
                                 </p>
                                 <p className="mt-2 whitespace-pre-line text-choc">
                                     {orderReturn.return_address}
                                 </p>
                                 {orderReturn.ship_by ? (
                                     <p className="mt-4 font-sans text-sm text-[#8A6A3B]">
-                                        {t('Ship by')}{' '}
-                                        {orderReturn.ship_by}
+                                        {t('Ship by')} {orderReturn.ship_by}
                                     </p>
                                 ) : null}
                             </>

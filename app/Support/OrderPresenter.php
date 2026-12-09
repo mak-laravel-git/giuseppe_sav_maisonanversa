@@ -4,16 +4,22 @@ namespace App\Support;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\ReturnStatus;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\ReturnItem;
+use App\Services\Returns\ReturnEligibility;
 
 class OrderPresenter
 {
+    public function __construct(private ReturnEligibility $eligibility) {}
+
     /**
      * @return array<string, mixed>
      */
     public function summary(Order $order): array
     {
-        $order->loadMissing(['product', 'latestPayment']);
+        $order->loadMissing(['product', 'latestPayment', 'items.product']);
 
         $amount = Money::format((string) $order->amount).__(' €');
         $name = $order->product?->translated('name') ?? __('Product');
@@ -25,10 +31,22 @@ class OrderPresenter
             ? __(':product — Nº :number', ['product' => $name, 'number' => $number])
             : $name;
 
+        // A group order is named after its main product and says how many more.
+        if ($order->items->count() > 1) {
+            $label = __(':product + :count more', ['product' => $label, 'count' => $order->items->count() - 1]);
+        }
+
         return [
             'id' => (string) $order->id,
             'reference' => $order->reference(),
             'label' => $label,
+            'items' => $order->items->map(fn (OrderItem $item): array => [
+                'name' => $item->product?->translated('name') ?? __('Product'),
+                'qty' => (int) $item->quantity,
+                'edition_number' => $item->edition_number !== null
+                    ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
+                    : null,
+            ])->values()->all(),
             'date' => $order->created_at?->toDateString() ?? '',
             'amount' => $amount,
             'status' => $this->displayStatusLabel($order),
@@ -42,7 +60,7 @@ class OrderPresenter
      */
     public function detail(Order $order): array
     {
-        $order->loadMissing(['product', 'statusEvents', 'latestPayment']);
+        $order->loadMissing(['product', 'statusEvents', 'latestPayment', 'items.product', 'items.editionPiece', 'items.returnItems.orderReturn', 'items.returnItems.editionPiece']);
 
         $summary = $this->summary($order);
         $amount = $summary['amount'];
@@ -67,13 +85,7 @@ class OrderPresenter
             ...$summary,
             'summary' => $editionSummary,
             'edition_number' => $order->edition_number,
-            'items' => [
-                [
-                    'name' => $name,
-                    'qty' => 1,
-                    'price' => $amount,
-                ],
-            ],
+            'items' => $this->items($order),
             'billing' => [
                 'name' => $order->name,
                 'email' => $order->email,
@@ -109,6 +121,65 @@ class OrderPresenter
                 ])
                 ->values()
                 ->all(),
+        ];
+    }
+
+    /**
+     * Every line of the order with its price and what has become of it: how many
+     * are still to return and the history of each return made for it.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function items(Order $order): array
+    {
+        $returnable = $this->eligibility->returnableQuantities($order);
+
+        return $order->items
+            ->map(function (OrderItem $item) use ($returnable): array {
+                $history = $item->returnItems
+                    ->sortBy('id')
+                    ->map(fn (ReturnItem $line): array => $this->historyLine($line))
+                    ->values()
+                    ->all();
+
+                $number = $item->edition_number !== null
+                    ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
+                    : null;
+
+                return [
+                    'id' => $item->id,
+                    'name' => $item->product?->translated('name') ?? __('Product'),
+                    'qty' => $item->quantity,
+                    'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
+                    'unit_amount' => (string) $item->unit_amount,
+                    'price' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),
+                    'edition_number' => $number,
+                    'returnable_quantity' => $returnable[$item->id] ?? 0,
+                    'returns' => $history,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function historyLine(ReturnItem $line): array
+    {
+        $return = $line->orderReturn;
+        $refunded = in_array($return?->status, [ReturnStatus::Refunded], true);
+
+        return [
+            'return_id' => $return?->id,
+            'number' => $return?->number,
+            'status_key' => $return?->status->value,
+            'status' => $return !== null ? __($return->status->label()) : null,
+            'quantity' => $line->quantity,
+            'amount' => Money::format(number_format((float) $line->unit_amount * $line->quantity, 2, '.', '')).__(' €'),
+            'edition_number' => $line->editionPiece?->edition_number,
+            'requested_at' => $return?->requested_at?->timezone(config('app.timezone'))->format('Y-m-d'),
+            'back_in_stock' => $refunded,
         ];
     }
 

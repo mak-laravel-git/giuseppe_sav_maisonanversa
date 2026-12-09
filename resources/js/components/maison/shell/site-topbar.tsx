@@ -1,6 +1,7 @@
 import { usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { AuthMenu } from '@/components/maison/shell/auth-menu';
+import { CartLink } from '@/components/maison/shell/cart-link';
 import { MemberNotificationBell } from '@/components/member/member-notification-bell';
 
 /**
@@ -26,6 +27,8 @@ export function SiteTopbar({ onNewsletter }: { onNewsletter: () => void }) {
             </span>
 
             <div className="hidden items-center gap-6 ma-lg:flex">
+                <CartLink />
+
                 {isAuthenticated && <MemberNotificationBell />}
 
                 <button

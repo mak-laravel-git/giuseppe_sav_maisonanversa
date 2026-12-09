@@ -102,8 +102,10 @@ class OrderReturn extends Model
     {
         $this->loadMissing('order.product', 'items.product');
 
-        if ($this->order?->product?->slug === Product::FOUNDING_SLUG) {
-            return true;
+        // A return that lists its items is about those items alone; the order's own
+        // product only speaks for returns made before items were recorded.
+        if ($this->items->isEmpty()) {
+            return $this->order?->product?->slug === Product::FOUNDING_SLUG;
         }
 
         return $this->items->contains(

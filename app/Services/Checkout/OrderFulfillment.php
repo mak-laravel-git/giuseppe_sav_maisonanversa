@@ -5,21 +5,26 @@ namespace App\Services\Checkout;
 use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\ReturnStatus;
 use App\Jobs\Orders\SendOrderPaidAdminMail;
 use App\Jobs\Orders\SendOrderPaidBuyerMail;
 use App\Jobs\SyncOrderToBrevo;
 use App\Mail\SoldOutNotice;
+use App\Models\CartItem;
 use App\Models\NewsletterSubscriber;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OrderReturn;
 use App\Models\OrderStatusEvent;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\EditionInventory;
-use App\Services\Edition\SimpleStock;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
+use App\Services\Stripe\CheckoutSessionExpirer;
 use App\Support\MailLocale;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Cashier\Cashier;
@@ -30,8 +35,9 @@ class OrderFulfillment
     public function __construct(
         private EditionAllocator $allocator,
         private EditionInventory $inventory,
-        private SimpleStock $simpleStock,
+        private OrderInventory $orderInventory,
         private FoundingCircleRegistrar $registrar,
+        private CheckoutSessionExpirer $checkoutSessions,
     ) {}
 
     /**
@@ -92,6 +98,8 @@ class OrderFulfillment
                 $this->allocator->allocate($locked);
             }
 
+            $this->allocator->allocateOtherItems($locked);
+
             $locked->fill([
                 'status' => OrderStatus::Paid,
                 'stripe_checkout_session_id' => $sessionId ?? $locked->stripe_checkout_session_id,
@@ -108,6 +116,8 @@ class OrderFulfillment
                     'user_id' => null,
                 ],
             );
+
+            $this->emptyBoughtFromCart($locked);
 
             $locked->refresh();
             $locked->loadMissing('product', 'user', 'editionPiece');
@@ -140,7 +150,10 @@ class OrderFulfillment
                 );
             }
 
-            if ($this->inventory->snapshot($fulfilled->product)['soldOut']) {
+            // The notice is written about the Founding Edition, so no other
+            // product selling out may send it.
+            if ($fulfilled->product?->slug === Product::FOUNDING_SLUG
+                && $this->inventory->snapshot($fulfilled->product)['soldOut']) {
                 $this->notifySoldOut();
             }
         }
@@ -175,6 +188,9 @@ class OrderFulfillment
 
             if ($amountCents !== null) {
                 $payload['amount'] = $amountCents;
+            } elseif (($alreadyRefunded = $this->refundedByReturns($order)) > 0) {
+                // Some items were refunded already; refund only what is left.
+                $payload['amount'] = max(0, (int) round(((float) $order->amount) * 100) - $alreadyRefunded);
             }
 
             $opts = $idempotencyKey !== null ? ['idempotency_key' => $idempotencyKey] : [];
@@ -190,6 +206,82 @@ class OrderFulfillment
         }
 
         return ['order' => $order->refresh(), 'stripe_refund_id' => $stripeRefundId];
+    }
+
+    /**
+     * Refunds the money of the items in a return and puts those items back: stock
+     * to the shelf, a numbered piece to Available. The rest of the order stays
+     * paid and with the buyer. Once every unit has come back the order is Refunded.
+     *
+     * @return array{order: Order, stripe_refund_id: string|null}
+     *
+     * @throws ApiErrorException
+     */
+    public function refundReturnedItems(Order $order, OrderReturn $return, int $amountCents, ?string $idempotencyKey = null): array
+    {
+        $order->loadMissing('latestPayment');
+        $intentId = $order->latestPayment?->stripe_payment_intent_id
+            ?: $order->stripe_payment_intent_id;
+
+        $stripeRefundId = null;
+
+        if (filled($intentId) && $amountCents > 0) {
+            $opts = $idempotencyKey !== null ? ['idempotency_key' => $idempotencyKey] : [];
+            $refund = Cashier::stripe()->refunds->create([
+                'payment_intent' => $intentId,
+                'amount' => $amountCents,
+            ], $opts);
+            $stripeRefundId = is_string($refund->id ?? null) ? $refund->id : null;
+        }
+
+        $updated = DB::transaction(function () use ($order, $return): Order {
+            /** @var Order $locked */
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $locked->loadMissing('product', 'latestPayment');
+
+            $includesRacket = $return->includesFoundingRacket();
+
+            foreach ($return->items()->with('orderItem')->get() as $returnItem) {
+                if ($returnItem->orderItem !== null) {
+                    $this->orderInventory->releaseUnits($locked, $returnItem->orderItem, $returnItem->quantity);
+                }
+            }
+
+            if ($includesRacket) {
+                $this->registrar->releaseForOrder($locked);
+            }
+
+            $everythingBack = $locked->items()->get()
+                ->every(fn (OrderItem $item): bool => $item->released_quantity >= $item->quantity);
+
+            $locked->latestPayment?->fill([
+                'status' => $everythingBack ? PaymentStatus::Refunded : PaymentStatus::PartiallyRefunded,
+            ])->save();
+
+            if ($everythingBack && $locked->status !== OrderStatus::Refunded) {
+                $locked->fill(['status' => OrderStatus::Refunded])->save();
+
+                OrderStatusEvent::query()->firstOrCreate(
+                    ['order_id' => $locked->id, 'status' => OrderStatus::Refunded],
+                    ['message' => 'Payment refunded.', 'user_id' => null],
+                );
+            }
+
+            return $locked->refresh();
+        });
+
+        return ['order' => $updated, 'stripe_refund_id' => $stripeRefundId];
+    }
+
+    /**
+     * Cents already paid back through returns of this order.
+     */
+    private function refundedByReturns(Order $order): int
+    {
+        return (int) round(((float) OrderReturn::query()
+            ->where('order_id', $order->id)
+            ->whereIn('status', [ReturnStatus::Refunded->value, ReturnStatus::PartiallyRefunded->value])
+            ->sum('refund_amount')) * 100);
     }
 
     /**
@@ -235,7 +327,7 @@ class OrderFulfillment
             }
 
             $this->registrar->releaseForOrder($locked);
-            $this->releaseInventoryOnRefund($locked);
+            $this->orderInventory->release($locked);
 
             if ($locked->latestPayment !== null) {
                 $locked->latestPayment->fill([
@@ -386,6 +478,52 @@ class OrderFulfillment
     }
 
     /**
+     * A buyer who left Stripe with the back button still holds a unit of a stock
+     * product. Before they check out again, close those orders. One whose session
+     * can still be paid keeps its unit.
+     */
+    public function cancelAbandonedCheckouts(User $user, Product $product): void
+    {
+        if (! $product->isSimple()) {
+            return;
+        }
+
+        Order::query()
+            ->where('user_id', $user->id)
+            ->where('product_id', $product->id)
+            ->where('status', OrderStatus::Incomplete)
+            ->orderBy('id')
+            ->get()
+            ->each(function (Order $order): void {
+                if ($this->checkoutSessions->expireAndConfirm($order->stripe_checkout_session_id)) {
+                    $this->cancelIncomplete($order, 'Checkout canceled. The reservation has been released.');
+                }
+            });
+    }
+
+    /**
+     * A new cart checkout replaces the buyer's unpaid ones for the same products,
+     * stock products and numbers alike. One whose Stripe session can still be paid
+     * is left alone, and the checkout then finds its stock or number taken.
+     *
+     * @param  Collection<int, Product>  $products
+     */
+    public function cancelAbandonedCheckoutsFor(User $user, Collection $products): void
+    {
+        Order::query()
+            ->where('user_id', $user->id)
+            ->where('status', OrderStatus::Incomplete)
+            ->whereHas('items', fn ($items) => $items->whereIn('product_id', $products->pluck('id')))
+            ->orderBy('id')
+            ->get()
+            ->each(function (Order $order): void {
+                if ($this->checkoutSessions->expireAndConfirm($order->stripe_checkout_session_id)) {
+                    $this->cancelIncomplete($order, 'Checkout canceled. The reservation has been released.');
+                }
+            });
+    }
+
+    /**
      * Admin or system cancel of an incomplete order: release inventory and cancel pending payment.
      */
     public function cancelIncomplete(Order $order, string $message, ?User $admin = null): Order
@@ -419,31 +557,29 @@ class OrderFulfillment
         });
     }
 
+    /**
+     * What was paid for leaves the cart, so a finished order cannot be bought twice
+     * from it. Only a paid order does this: an abandoned checkout keeps the cart.
+     */
+    private function emptyBoughtFromCart(Order $order): void
+    {
+        if ($order->user_id === null) {
+            return;
+        }
+
+        CartItem::query()
+            ->where('user_id', $order->user_id)
+            ->whereIn('product_id', $order->items()->pluck('product_id'))
+            ->delete();
+    }
+
     private function releaseInventoryOnCancel(Order $order): void
     {
         if ($order->product?->isLimitedEdition()) {
             $this->registrar->releaseForOrder($order);
-            $this->allocator->releaseOnCancel($order);
-
-            return;
         }
 
-        if ($order->product?->isSimple() && $order->status === OrderStatus::Incomplete) {
-            $this->simpleStock->release($order->product);
-        }
-    }
-
-    private function releaseInventoryOnRefund(Order $order): void
-    {
-        if ($order->product?->isLimitedEdition()) {
-            $this->allocator->releaseOnRefund($order);
-
-            return;
-        }
-
-        if ($order->product?->isSimple()) {
-            $this->simpleStock->releaseOnRefund($order->product);
-        }
+        $this->orderInventory->release($order);
     }
 
     private function notifySoldOut(): void

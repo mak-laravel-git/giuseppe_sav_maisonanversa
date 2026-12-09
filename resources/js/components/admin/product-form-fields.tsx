@@ -35,6 +35,7 @@ export type ProductFormData = {
     status: 'active' | 'coming_soon' | 'archived';
     sort_order: string;
     amount: string;
+    price_visibility: 'public' | 'members' | 'founding_circle' | 'hidden';
     edition_total: string;
     edition_number_prefix: string;
     edition_number_postfix: string;
@@ -486,6 +487,47 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                             </span>
                         </div>
                         <InputError message={errors.amount} />
+                    </div>
+                    <div className="grid min-w-0 gap-2">
+                        <Label htmlFor="price_visibility">
+                            {t('Price visibility')}
+                        </Label>
+                        <Select
+                            value={data.price_visibility}
+                            onValueChange={(value) =>
+                                setData(
+                                    'price_visibility',
+                                    value as ProductFormData['price_visibility'],
+                                )
+                            }
+                        >
+                            <SelectTrigger
+                                id="price_visibility"
+                                className="w-full"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="public">
+                                    {t('Everyone')}
+                                </SelectItem>
+                                <SelectItem value="members">
+                                    {t('Logged-in members')}
+                                </SelectItem>
+                                <SelectItem value="founding_circle">
+                                    {t('Founding Circle only')}
+                                </SelectItem>
+                                <SelectItem value="hidden">
+                                    {t('Hidden (price on request)')}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                        <p className="text-xs text-muted-foreground">
+                            {t(
+                                'A visitor who cannot see the price cannot buy the product.',
+                            )}
+                        </p>
+                        <InputError message={errors.price_visibility} />
                     </div>
                     <div className="grid min-w-0 gap-2">
                         <Label htmlFor="expected_delivery_label">

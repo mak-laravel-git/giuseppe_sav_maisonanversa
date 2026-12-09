@@ -12,12 +12,18 @@ export default function CheckoutSuccess({
     editionNumber,
     orderId,
     orderReference,
+    items = [],
 }: {
     paid: boolean;
     pendingConfirmation?: boolean;
     editionNumber?: string | null;
     orderId?: number | null;
     orderReference?: string | null;
+    items?: {
+        name: string;
+        quantity: number;
+        edition_number: string | null;
+    }[];
 }) {
     const { t } = useTranslation();
     const { auth, locale } = usePage().props;
@@ -30,6 +36,7 @@ export default function CheckoutSuccess({
                 'editionNumber',
                 'orderId',
                 'orderReference',
+                'items',
             ],
         },
         {
@@ -84,10 +91,24 @@ export default function CheckoutSuccess({
                         {t('Reference')}: {orderReference}
                     </p>
                 )}
-                {numberLabel && (
-                    <p className="mb-8 font-serif text-3xl text-choc">
-                        {numberLabel}
-                    </p>
+                {items.length > 0 ? (
+                    <ul className="mb-8 space-y-2 font-serif text-xl text-choc">
+                        {items.map((item) => (
+                            <li key={item.name}>
+                                {item.name}
+                                {item.edition_number
+                                    ? ` — Nº ${item.edition_number}`
+                                    : ''}
+                                {item.quantity > 1 ? ` × ${item.quantity}` : ''}
+                            </li>
+                        ))}
+                    </ul>
+                ) : (
+                    numberLabel && (
+                        <p className="mb-8 font-serif text-3xl text-choc">
+                            {numberLabel}
+                        </p>
+                    )
                 )}
                 <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
                     <MaisonButton as={MaisonLink} to="home" variant="choc">

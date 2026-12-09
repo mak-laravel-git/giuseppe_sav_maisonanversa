@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -26,6 +27,11 @@ class ProductFactory extends Factory
             'is_published' => true,
             'grants_founding_circle' => false,
         ];
+    }
+
+    public function comingSoon(): static
+    {
+        return $this->state(['status' => ProductStatus::ComingSoon]);
     }
 
     public function founding(): static

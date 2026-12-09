@@ -12,6 +12,7 @@ use App\Services\Returns\ReturnEligibility;
 use App\Services\Returns\ReturnService;
 use App\Support\OrderPresenter;
 use App\Support\ReturnAddress;
+use App\Support\ReturnLines;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -69,6 +70,8 @@ class GuestOrderReturnController extends Controller
             'confirmed' => ['accepted'],
             'photos' => ['nullable', 'array', 'max:'.(int) config('maison.returns.max_photos')],
             'photos.*' => ['image', 'max:5120'],
+            'items' => ['nullable', 'array'],
+            'items.*' => ['integer', 'min:0', 'max:999'],
         ]);
 
         $reason = $data['reason'] ?? null;
@@ -84,6 +87,7 @@ class GuestOrderReturnController extends Controller
             $data['comment'] ?? null,
             true,
             $request->file('photos', []) ?? [],
+            (array) ($data['items'] ?? []),
         );
 
         $request->session()->forget($guestLinks->sessionKey($order));
@@ -113,6 +117,7 @@ class GuestOrderReturnController extends Controller
                 'number' => $orderReturn->number,
                 'status' => $status->value,
                 'status_label' => $status->label(),
+                'lines' => ReturnLines::for($orderReturn),
                 'ship_by' => $orderReturn->ship_by?->toDateString(),
                 'return_address' => ReturnAddress::resolve(),
                 'refund_amount' => $orderReturn->refund_amount,

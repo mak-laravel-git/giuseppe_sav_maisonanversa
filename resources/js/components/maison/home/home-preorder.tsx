@@ -8,6 +8,7 @@ import { Reveal } from '@/components/maison/ui/reveal';
 import { Wrap } from '@/components/maison/ui/section';
 import { useCheckoutDisplay } from '@/hooks/use-checkout-display';
 import { usePurchasesPaused } from '@/hooks/use-purchases-paused';
+import { priceLockLabel } from '@/lib/price-lock';
 import type { Edition } from '@/types/edition';
 
 const DEFAULT_INCLUDES = [
@@ -35,10 +36,10 @@ export function HomePreorder({
     const items = includes && includes.length > 0 ? includes : DEFAULT_INCLUDES;
 
     const { t } = useTranslation();
-    const { foundingRegister } = usePage().props;
+    const { foundingRegister, checkout } = usePage().props;
     const { taken_count: taken, places_total: total } = foundingRegister;
     const { openPurchase, openCertificate, openNewsletter } = useShellActions();
-    const { priceLabel, deliveryLabel } = useCheckoutDisplay();
+    const { priceLabel, priceLock, deliveryLabel } = useCheckoutDisplay();
     const purchasesPaused = usePurchasesPaused();
     const section = useRef<HTMLDivElement>(null);
     const [revealed, setRevealed] = useState(false);
@@ -145,9 +146,15 @@ export function HomePreorder({
                     </Reveal>
 
                     <Reveal className="border border-gold/20 bg-white/3 p-10">
-                        <div className="mb-1 font-serif text-[48px] leading-none font-light text-cream lining-nums">
-                            {priceLabel}
-                        </div>
+                        {priceLock ? (
+                            <p className="mb-2 font-serif text-[26px] leading-tight font-light text-cream">
+                                {priceLockLabel(t, priceLock)}
+                            </p>
+                        ) : (
+                            <div className="mb-1 font-serif text-[48px] leading-none font-light text-cream lining-nums">
+                                {priceLabel}
+                            </div>
+                        )}
                         <div className="mb-7 font-sans text-[9px] tracking-[0.2em] text-stone uppercase">
                             {t('Full upfront · Including Heritage Experience')}
                         </div>
@@ -168,7 +175,9 @@ export function HomePreorder({
                         >
                             {t('View certificate sample →')}
                         </button>
-                        {edition.soldOut ? (
+                        {edition.soldOut ||
+                        checkout?.purchasable === false ||
+                        (priceLock !== null && priceLock !== 'login') ? (
                             <MaisonButton
                                 variant="gold"
                                 block

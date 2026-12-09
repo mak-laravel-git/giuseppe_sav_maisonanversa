@@ -376,6 +376,7 @@ test('every foreign key to users is one the account reset accounts for', functio
 
     expect($columns)->toBe([
         'app_notifications.created_by',
+        'cart_items.user_id',
         'clubs.approved_by_id',
         'clubs.submitted_by_id',
         'community_comments.author_id',
@@ -402,6 +403,7 @@ test('every foreign key to users is one the account reset accounts for', functio
         'order_returns.user_id',
         'order_status_events.user_id',
         'orders.user_id',
+        'product_notify_requests.user_id',
         'return_events.user_id',
         'user_notifications.user_id',
     ]);

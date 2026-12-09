@@ -6,9 +6,16 @@ import { useLocale } from '@/hooks/use-locale';
 import type { ImageAssetName } from '@/lib/imagery';
 import { IMAGE_ASSETS } from '@/lib/imagery';
 import { maisonUrl } from '@/lib/maison-navigation';
+import { priceLockLabel } from '@/lib/price-lock';
 import type { ProductCard as ProductCardData } from '@/types/product';
 
-function ProductCover({ src, alt }: { src: string | null; alt: string }) {
+export function ProductCover({
+    src,
+    alt,
+}: {
+    src: string | null;
+    alt: string;
+}) {
     const value = src ?? 'heritage-001-front';
 
     if (value in IMAGE_ASSETS) {
@@ -92,7 +99,9 @@ export function ProductCatalogCard({ product }: { product: ProductCardData }) {
                         </p>
                     ) : null}
                     <p className="font-serif text-[18px] font-light text-choc lining-nums">
-                        {`€ ${product.display_amount}`}
+                        {product.price_lock
+                            ? priceLockLabel(t, product.price_lock)
+                            : `€ ${product.display_amount}`}
                     </p>
                 </div>
             </MaisonLink>

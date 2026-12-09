@@ -1,0 +1,32 @@
+<?php
+
+namespace App\Http\Requests\Maison;
+
+use App\Models\Product;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+class StoreCartItemRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->isCustomer() ?? false;
+    }
+
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        return [
+            'product_id' => [
+                'required',
+                'integer',
+                Rule::exists((new Product)->getTable(), 'id')->where('is_published', true),
+            ],
+            'edition_piece_id' => ['sometimes', 'nullable', 'integer', Rule::exists('edition_pieces', 'id')],
+            'quantity' => ['sometimes', 'integer', 'min:1', 'max:'.(int) config('maison.checkout.cart_max_quantity', 10)],
+        ];
+    }
+}

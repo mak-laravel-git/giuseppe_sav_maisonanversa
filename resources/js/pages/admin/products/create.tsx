@@ -41,6 +41,7 @@ const STEP_FIELDS: Record<string, (keyof ProductFormData)[]> = {
     ],
     pricing: [
         'amount',
+        'price_visibility',
         'expected_delivery_label',
         'grants_founding_circle',
         'edition_total',
@@ -72,6 +73,7 @@ export default function CreateProduct({
             status: 'active',
             sort_order: '0',
             amount: '',
+            price_visibility: 'public',
             edition_total: '100',
             edition_number_prefix: '',
             edition_number_postfix: '',

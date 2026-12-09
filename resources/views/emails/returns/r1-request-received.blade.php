@@ -13,6 +13,14 @@
             'rma' => $orderReturn->number,
         ]) }}
     </p>
+    @if ($orderReturn->items->isNotEmpty())
+        <p style="margin:0 0 6px;"><strong style="color:#291C18;">{{ __('Items to return') }}:</strong></p>
+        <ul style="margin:0 0 16px;padding-left:18px;">
+            @foreach ($orderReturn->items as $item)
+                <li>{{ $item->product?->translated('name', $orderReturn->order?->locale) ?? __('Product') }}@if ($item->quantity > 1) × {{ $item->quantity }}@endif</li>
+            @endforeach
+        </ul>
+    @endif
     <p style="margin:0 0 16px;">
         {{ __('Ship the item within 14 days to:') }}
         <br>

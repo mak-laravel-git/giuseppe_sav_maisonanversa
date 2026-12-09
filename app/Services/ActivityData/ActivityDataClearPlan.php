@@ -16,6 +16,7 @@ final readonly class ActivityDataClearPlan
     private const REVIEWED_TABLES = [
         'community_posts', 'community_comments', 'community_sessions', 'community_session_messages',
         'community_events', 'event_rsvps', 'inquiries', 'newsletter_subscribers',
+        'product_notify_requests',
     ];
 
     /**

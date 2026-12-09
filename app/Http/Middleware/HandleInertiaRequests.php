@@ -95,7 +95,7 @@ class HandleInertiaRequests extends Middleware
             'seo' => Inertia::always(fn (): array => MaisonSeo::document($request)),
             'cookieConsent' => fn () => $request->cookie('maison_consent'),
             'checkout' => fn (): array => [
-                ...Product::checkoutShare(),
+                ...Product::checkoutShare(viewer: $request->user()),
                 'shippingCountries' => config('maison.checkout.shipping_countries', []),
             ],
             'registration' => fn (): array => [
@@ -111,6 +111,12 @@ class HandleInertiaRequests extends Middleware
              * original room PNGs are left out: only their AVIF/WebP are served.
              */
             'availableImages' => Inertia::always(Imagery::sharedPaths()),
+            /*
+             * Lines in the cart, for the header's bag on every page. Only a signed-in
+             * customer has a cart; staff and guests get null and no bag. Not called
+             * `cart`: the cart page's own prop would replace it.
+             */
+            'cartCount' => Inertia::always(fn (): ?int => $user?->isCustomer() ? $user->cartItems()->count() : null),
             'notifications' => fn (): ?array => $user ? [
                 'unreadCount' => app(InboxService::class)->unreadCount($user),
                 'preview' => app(InboxService::class)->preview($user),

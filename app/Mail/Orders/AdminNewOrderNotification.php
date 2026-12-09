@@ -38,7 +38,7 @@ class AdminNewOrderNotification extends Mailable
 
     public function content(): Content
     {
-        $this->order->loadMissing('product');
+        $this->order->loadMissing('product', 'items.product');
 
         return new Content(
             html: 'emails.orders.admin-new-order',

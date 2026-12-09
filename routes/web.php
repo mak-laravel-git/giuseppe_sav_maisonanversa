@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\OpeningOfferController;
 use App\Http\Controllers\Admin\OpsController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
+use App\Http\Controllers\Admin\ProductNotifyRequestController;
 use App\Http\Controllers\Admin\RealtimeController;
 use App\Http\Controllers\Admin\ReturnController;
 use App\Http\Controllers\Admin\RoleController;
@@ -46,6 +47,7 @@ use App\Http\Controllers\Community\SessionController;
 use App\Http\Controllers\Community\SessionScoreController;
 use App\Http\Controllers\CookieConsentController;
 use App\Http\Controllers\FileUploadDemoController;
+use App\Http\Controllers\Maison\CartController;
 use App\Http\Controllers\Maison\CheckoutController;
 use App\Http\Controllers\Maison\FoundingCircleRegisterController;
 use App\Http\Controllers\Maison\GuestOrderReturnController;
@@ -53,6 +55,7 @@ use App\Http\Controllers\Maison\GuestReturnLinkRequestController;
 use App\Http\Controllers\Maison\InquiryController;
 use App\Http\Controllers\Maison\NewsletterController;
 use App\Http\Controllers\Maison\ProductEditionController;
+use App\Http\Controllers\Maison\ProductNotifyController;
 use App\Http\Controllers\Maison\ReturnsPageController;
 use App\Http\Controllers\Maison\SessionShareController;
 use App\Http\Controllers\Maison\VerificationController;
@@ -185,6 +188,13 @@ Route::prefix('{locale}')
         Route::post('products/{product:slug}/editions/{editionPiece}/hold', [ProductEditionController::class, 'hold'])
             ->middleware(['auth', 'customer', 'throttle:10,1'])
             ->name('products.editions.hold');
+        Route::post('products/{product:slug}/notify', [ProductNotifyController::class, 'store'])
+            ->middleware('throttle:5,1')
+            ->name('products.notify');
+        Route::get('product-notify/unsubscribe/{notifyRequest}', [ProductNotifyController::class, 'unsubscribe'])
+            ->whereNumber('notifyRequest')
+            ->middleware('signed')
+            ->name('products.notify.unsubscribe');
 
         Route::controller(InquiryController::class)->group(function () {
             Route::post('contact', 'storeContact')
@@ -226,6 +236,16 @@ Route::prefix('{locale}')
             Route::get('checkout/success', 'success')->name('checkout.success');
             Route::get('checkout/cancel', 'cancel')->name('checkout.cancel');
         });
+
+        Route::controller(CartController::class)
+            ->middleware(['auth', 'customer'])
+            ->group(function () {
+                Route::get('cart', 'index')->name('cart.index');
+                Route::post('cart', 'store')->middleware('throttle:30,1')->name('cart.store');
+                Route::post('cart/checkout', 'checkout')->middleware('throttle:10,1')->name('cart.checkout');
+                Route::patch('cart/{cartItem}', 'update')->name('cart.update');
+                Route::delete('cart/{cartItem}', 'destroy')->name('cart.destroy');
+            });
     });
 
 /*
@@ -591,6 +611,16 @@ Route::prefix('{locale}')
                 Route::get('products/{product}/inventory', 'inventory')->name('products.inventory')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
+
+            Route::controller(ProductNotifyRequestController::class)
+                ->prefix('products/{product}/notify-requests')
+                ->name('products.notify-requests.')
+                ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value)
+                ->group(function () {
+                    Route::get('/', 'index')->name('index');
+                    Route::post('send', 'send')->name('send');
+                    Route::get('export', 'export')->name('export');
+                });
 
             Route::controller(FaqController::class)->group(function () {
                 Route::get('faqs', 'index')->name('faqs.index')

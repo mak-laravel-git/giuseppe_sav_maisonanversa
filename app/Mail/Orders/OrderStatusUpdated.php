@@ -40,7 +40,7 @@ class OrderStatusUpdated extends Mailable
 
     public function content(): Content
     {
-        $this->order->loadMissing('product');
+        $this->order->loadMissing('product', 'items.product');
         $locale = MailLocale::resolve($this->order->locale);
         $showReturns = $this->event->status === OrderStatus::Delivered
             || $this->order->status === OrderStatus::Delivered;

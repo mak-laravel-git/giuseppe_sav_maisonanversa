@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\PriceVisibility;
 use App\Enums\ProductSectionKey;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
@@ -56,6 +57,7 @@ class Product extends Model
         'type',
         'amount',
         'currency',
+        'price_visibility',
         'edition_total',
         'edition_number_prefix',
         'edition_number_postfix',
@@ -92,6 +94,7 @@ class Product extends Model
             'type' => ProductType::class,
             'status' => ProductStatus::class,
             'amount' => 'decimal:2',
+            'price_visibility' => PriceVisibility::class,
             'edition_total' => 'integer',
             'archive_edition_numbers' => 'array',
             'gallery' => 'array',
@@ -110,6 +113,30 @@ class Product extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    /**
+     * @return HasMany<OrderItem, $this>
+     */
+    public function orderItems(): HasMany
+    {
+        return $this->hasMany(OrderItem::class);
+    }
+
+    /**
+     * @return HasMany<CartItem, $this>
+     */
+    public function cartItems(): HasMany
+    {
+        return $this->hasMany(CartItem::class);
+    }
+
+    /**
+     * @return HasMany<ProductNotifyRequest, $this>
+     */
+    public function notifyRequests(): HasMany
+    {
+        return $this->hasMany(ProductNotifyRequest::class);
     }
 
     /**
@@ -188,6 +215,61 @@ class Product extends Model
         }
 
         return $user?->seesEarlyAccess() ?? false;
+    }
+
+    /** Published and active: coming soon and archived products are never sold. */
+    public function isOnSale(): bool
+    {
+        return $this->is_published
+            && ($this->status ?? ProductStatus::Active) === ProductStatus::Active;
+    }
+
+    /**
+     * The one rule every way of buying asks (checkout and edition holds), so a
+     * hidden button is never the only thing stopping a purchase.
+     */
+    public function isPurchasableBy(?User $user): bool
+    {
+        return $this->isOnSale()
+            && $this->isVisibleTo($user)
+            && $this->isPriceVisibleTo($user);
+    }
+
+    /** Only a coming soon product the visitor can see takes "notify me" signups. */
+    public function acceptsNotifyRequestsFrom(?User $user): bool
+    {
+        return $this->status === ProductStatus::ComingSoon && $this->isVisibleTo($user);
+    }
+
+    /** The "now available" mail waits until anybody can open and buy the product. */
+    public function canAnnounceAvailability(): bool
+    {
+        return $this->isOnSale() && $this->isVisibleTo(null);
+    }
+
+    public function isPriceVisibleTo(?User $user): bool
+    {
+        return $this->priceLockFor($user) === null;
+    }
+
+    /**
+     * Why the viewer may not see the price, or null when they may. Staff always
+     * see it.
+     *
+     * @return 'login'|'founding_circle'|'on_request'|null
+     */
+    public function priceLockFor(?User $user): ?string
+    {
+        if ($user?->isAdmin()) {
+            return null;
+        }
+
+        return match ($this->price_visibility ?? PriceVisibility::Public) {
+            PriceVisibility::Public => null,
+            PriceVisibility::Members => $user === null ? 'login' : null,
+            PriceVisibility::FoundingCircle => $user?->isFoundingCircle() ? null : 'founding_circle',
+            PriceVisibility::Hidden => 'on_request',
+        };
     }
 
     public function isInEarlyAccess(): bool
@@ -341,13 +423,15 @@ class Product extends Model
      *     sections: array<int, array<string, mixed>>,
      *     faqs: array<int, array{id: int, question: string, answer: string}>,
      *     amount: string,
+     *     price_lock: 'login'|'founding_circle'|'on_request'|null,
      *     currency: string,
      *     expected_delivery_label: string,
      *     edition_total: int|null
      * }
      */
-    public function toPageShare(?string $locale = null): array
+    public function toPageShare(?string $locale = null, ?User $viewer = null): array
     {
+        $priceLock = $this->priceLockFor($viewer);
         $longDescription = $this->translated('long_description', $locale);
 
         return [
@@ -365,7 +449,8 @@ class Product extends Model
             'gallery' => $this->resolvedGallery(),
             'sections' => $this->visibleSectionShare($locale),
             'faqs' => $this->publishedFaqShare($locale),
-            'amount' => (string) $this->amount,
+            'amount' => $priceLock === null ? (string) $this->amount : '',
+            'price_lock' => $priceLock,
             'currency' => $this->currency,
             'expected_delivery_label' => $this->translated('expected_delivery_label', $locale),
             'edition_total' => $this->edition_total,
@@ -421,11 +506,12 @@ class Product extends Model
     }
 
     /**
-     * @return array{id: int, slug: string, name: string, status: string, hero_subtitle: string, cover_asset: string|null, amount: string, display_amount: string, currency: string, type: string}
+     * @return array{id: int, slug: string, name: string, status: string, hero_subtitle: string, cover_asset: string|null, amount: string, display_amount: string, price_lock: string|null, currency: string, type: string}
      */
-    public function toCardShare(): array
+    public function toCardShare(?User $viewer = null): array
     {
         $gallery = $this->resolvedGallery();
+        $priceLock = $this->priceLockFor($viewer);
 
         return [
             'id' => $this->id,
@@ -434,8 +520,9 @@ class Product extends Model
             'status' => ($this->status ?? ProductStatus::Active)->value,
             'hero_subtitle' => $this->translated('hero_subtitle'),
             'cover_asset' => $gallery[0] ?? null,
-            'amount' => (string) $this->amount,
-            'display_amount' => Money::format((string) $this->amount),
+            'amount' => $priceLock === null ? (string) $this->amount : '',
+            'display_amount' => $priceLock === null ? Money::format((string) $this->amount) : '',
+            'price_lock' => $priceLock,
             'currency' => $this->currency,
             'type' => $this->type->value,
         ];
@@ -515,13 +602,15 @@ class Product extends Model
     /**
      * Shared checkout display for Inertia. Defaults to the founding SKU
      * (global storefront CTAs); pass a specific product for per-product
-     * checkout contexts such as the products catalog detail page.
+     * checkout contexts such as the products catalog detail page. Without a
+     * viewer the price is what a guest may see.
      *
-     * @return array{enabled: bool, productId: int|null, currency: string, amount: string, displayAmount: string, productName: string, deliveryLabel: string|null, productType: string}
+     * @return array{enabled: bool, purchasable: bool, productId: int|null, currency: string, amount: string, displayAmount: string, priceLock: string|null, productName: string, deliveryLabel: string|null, productType: string}
      */
-    public static function checkoutShare(?self $product = null): array
+    public static function checkoutShare(?self $product = null, ?User $viewer = null): array
     {
         $product ??= static::founding();
+        $priceLock = $product?->priceLockFor($viewer);
         $amount = $product?->amount;
         $deliveryLabel = $product !== null
             ? ($product->translated('expected_delivery_label')
@@ -534,11 +623,13 @@ class Product extends Model
         if ($amount === null) {
             return [
                 'enabled' => StorefrontGates::purchasesEnabled(),
+                'purchasable' => $product?->isOnSale() ?? false,
                 'productId' => $product?->id,
                 'productSlug' => $product?->slug,
                 'currency' => 'eur',
                 'amount' => '',
                 'displayAmount' => '',
+                'priceLock' => $priceLock,
                 'productName' => '',
                 'deliveryLabel' => $deliveryLabel,
                 'productType' => $product?->type?->value ?? ProductType::LimitedEdition->value,
@@ -547,11 +638,13 @@ class Product extends Model
 
         return [
             'enabled' => StorefrontGates::purchasesEnabled(),
+            'purchasable' => $product->isOnSale(),
             'productId' => $product->id,
             'productSlug' => $product->slug,
             'currency' => $product->currency,
-            'amount' => (string) $amount,
-            'displayAmount' => Money::format((string) $amount),
+            'amount' => $priceLock === null ? (string) $amount : '',
+            'displayAmount' => $priceLock === null ? Money::format((string) $amount) : '',
+            'priceLock' => $priceLock,
             'productName' => $product->translated('name'),
             'deliveryLabel' => $deliveryLabel,
             'productType' => $product->type->value,

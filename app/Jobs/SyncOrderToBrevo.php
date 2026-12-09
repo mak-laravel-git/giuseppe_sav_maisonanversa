@@ -23,7 +23,7 @@ class SyncOrderToBrevo implements ShouldQueue
     public function handle(BrevoContacts $brevo): void
     {
         $this->order->refresh();
-        $this->order->loadMissing('user', 'product');
+        $this->order->loadMissing('user', 'product', 'items.product');
 
         $brevo->upsertOrderContact($this->order);
     }

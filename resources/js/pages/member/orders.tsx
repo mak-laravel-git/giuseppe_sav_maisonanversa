@@ -6,10 +6,17 @@ import {
     MemberStatusPill,
 } from '@/components/member/member-ui';
 
+type OrderSummaryItem = {
+    name: string;
+    qty: number;
+    edition_number: string | null;
+};
+
 type Order = {
     id: string;
     reference?: string;
     label: string;
+    items?: OrderSummaryItem[];
     date: string;
     amount: string;
     status: string;
@@ -19,6 +26,24 @@ type Order = {
 
 function orderDetailHref(locale: string, orderId: string): string {
     return `/${locale}/member/orders/${orderId}`;
+}
+
+function OrderItemNames({ items }: { items: OrderSummaryItem[] }) {
+    if (items.length < 2) {
+        return null;
+    }
+
+    return (
+        <ul className="mt-2 space-y-0.5 font-sans text-[12px] text-sand">
+            {items.map((item, index) => (
+                <li key={`${item.name}-${index}`}>
+                    {item.qty > 1 ? `${item.qty} × ` : ''}
+                    {item.name}
+                    {item.edition_number ? ` — Nº ${item.edition_number}` : ''}
+                </li>
+            ))}
+        </ul>
+    );
 }
 
 const orderReferenceLinkClassName =
@@ -48,6 +73,7 @@ export default function MemberOrders({ orders }: { orders: Order[] }) {
                                     <p className="text-[15px] text-cream">
                                         {order.label}
                                     </p>
+                                    <OrderItemNames items={order.items ?? []} />
                                     <p className="mt-1 font-sans text-[11px] text-stone">
                                         <Link
                                             href={orderDetailHref(
@@ -132,6 +158,7 @@ export default function MemberOrders({ orders }: { orders: Order[] }) {
                                     <p className="text-[15px] text-cream">
                                         {order.label}
                                     </p>
+                                    <OrderItemNames items={order.items ?? []} />
                                     <p className="font-sans text-[11px] text-stone">
                                         {order.method}
                                     </p>

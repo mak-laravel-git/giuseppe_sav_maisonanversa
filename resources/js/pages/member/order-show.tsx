@@ -1,11 +1,14 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
+import { OrderItemHistory } from '@/components/maison/returns/order-item-history';
 import {
     MemberPageHeader,
     MemberPanel,
     MemberSectionTitle,
     MemberStatusPill,
 } from '@/components/member/member-ui';
+
+import type { OrderItemLine } from '@/types/order';
 
 type OrderDetail = {
     id: string;
@@ -17,7 +20,7 @@ type OrderDetail = {
     status_key: string;
     method: string;
     summary: string;
-    items: { name: string; qty: number; price: string }[];
+    items: OrderItemLine[];
     shipping?: {
         line1: string;
         line2?: string | null;
@@ -153,9 +156,7 @@ export default function MemberOrderShow({
                                 href={`/${locale}/contact`}
                                 className="font-sans text-[10px] tracking-[0.18em] text-gold uppercase"
                             >
-                                {t(
-                                    'Issue with your product? Contact us',
-                                )}
+                                {t('Issue with your product? Contact us')}
                             </Link>
                         </div>
                     ) : null}
@@ -165,26 +166,7 @@ export default function MemberOrderShow({
             <div className="grid gap-6 lg:grid-cols-5">
                 <MemberPanel className="lg:col-span-3">
                     <MemberSectionTitle title={t('Line items')} />
-                    <ul className="space-y-4">
-                        {order.items.map((item) => (
-                            <li
-                                key={item.name}
-                                className="flex items-start justify-between gap-4 border-b border-gold/10 pb-4 last:border-0 last:pb-0"
-                            >
-                                <div>
-                                    <p className="text-[15px] text-cream">
-                                        {item.name}
-                                    </p>
-                                    <p className="mt-1 font-sans text-[11px] text-stone uppercase">
-                                        {t('Qty')} {item.qty}
-                                    </p>
-                                </div>
-                                <p className="font-serif text-[20px] text-cream">
-                                    {item.price}
-                                </p>
-                            </li>
-                        ))}
-                    </ul>
+                    <OrderItemHistory items={order.items} linkReturns />
                     <div className="mt-6 flex items-center justify-between border-t border-gold/20 pt-4">
                         <p className="font-sans text-[10px] tracking-[0.18em] text-gold uppercase">
                             {t('Total')}

@@ -1,7 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
+import { AddToCartButton } from '@/components/maison/product/add-to-cart-button';
 import { ProductGallery } from '@/components/maison/product/product-gallery';
 import { ProductLongDescription } from '@/components/maison/product/product-long-description';
+import { ProductNotifyForm } from '@/components/maison/product/product-notify-form';
 import { SectionIcon } from '@/components/maison/product/section-icon';
 import type { OrderProductContext } from '@/components/maison/shell/shell-actions';
 import { useShellActions } from '@/components/maison/shell/shell-actions';
@@ -10,7 +12,8 @@ import { Section, Wrap } from '@/components/maison/ui/section';
 import { useCheckoutDisplay } from '@/hooks/use-checkout-display';
 import { useLocale } from '@/hooks/use-locale';
 import { usePurchasesPaused } from '@/hooks/use-purchases-paused';
-import { FOUNDING_PRODUCT_SLUG } from '@/lib/maison-navigation';
+import { FOUNDING_PRODUCT_SLUG, maisonUrl } from '@/lib/maison-navigation';
+import { priceLockLabel } from '@/lib/price-lock';
 import type { Edition } from '@/types/edition';
 import type { ProductPageData } from '@/types/product';
 import { productSectionItems } from '@/types/product';
@@ -19,26 +22,32 @@ export function ProductDetail({
     edition,
     product,
     checkout,
+    acceptsNotifyRequests = false,
 }: {
     edition: Edition;
     product: ProductPageData;
     /** Per-product checkout context; omitted falls back to the founding SKU. */
     checkout?: OrderProductContext;
+    /** Coming soon: offer "notify me" instead of the Heritage Letter. */
+    acceptsNotifyRequests?: boolean;
 }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
     const { foundingRegister } = usePage().props;
-    const { openPurchase, openNewsletter } = useShellActions();
+    const { openPurchase, openNewsletter, openAuth } = useShellActions();
     const purchasesPaused = usePurchasesPaused();
     const isFoundingProduct = product.slug === FOUNDING_PRODUCT_SLUG;
-    const { priceLabel, deliveryLabel } = useCheckoutDisplay(checkout);
+    const { priceLabel, priceLock, deliveryLabel } =
+        useCheckoutDisplay(checkout);
     const isSoldOut = edition.soldOut || product.status === 'archived';
     const isComingSoon = product.status === 'coming_soon';
     // The founding racket quotes the same count as the register and the homepage.
     const numbersAvailable = isFoundingProduct
         ? foundingRegister.remaining_count
         : edition.available;
-    const canReserve = !isSoldOut && !isComingSoon;
+    const canReserve = !isSoldOut && !isComingSoon && priceLock === null;
+    // On sale, but this visitor may not see the price yet.
+    const lockedOnSale = !isSoldOut && !isComingSoon ? priceLock : null;
     const specs = productSectionItems(product.sections, 'specs');
     const guarantees = productSectionItems(product.sections, 'guarantees');
 
@@ -60,9 +69,15 @@ export function ProductDetail({
                         <p className="mb-1.5 font-serif text-[clamp(28px,3.5vw,48px)] leading-[1.1] font-medium [&_em]:text-gold [&_em]:italic">
                             {product.name}
                         </p>
-                        <div className="mb-1 font-serif text-[40px] leading-none font-light text-choc lining-nums">
-                            {priceLabel}
-                        </div>
+                        {priceLock ? (
+                            <p className="mb-2 font-serif text-[24px] leading-tight font-light text-choc">
+                                {priceLockLabel(t, priceLock)}
+                            </p>
+                        ) : (
+                            <div className="mb-1 font-serif text-[40px] leading-none font-light text-choc lining-nums">
+                                {priceLabel}
+                            </div>
+                        )}
                         <div className="mb-7 flex items-center gap-3">
                             <span
                                 aria-hidden="true"
@@ -151,8 +166,31 @@ export function ProductDetail({
                                             'Reservations are temporarily paused.',
                                         )}
                                     </p>
-                                ) : null}
+                                ) : (
+                                    <AddToCartButton checkout={checkout} />
+                                )}
                             </>
+                        ) : lockedOnSale === 'login' ? (
+                            <MaisonButton
+                                variant="filled"
+                                block
+                                onClick={() => openAuth('login')}
+                                className="mb-3"
+                            >
+                                {t('Log in to see the price')}
+                            </MaisonButton>
+                        ) : lockedOnSale === 'on_request' ? (
+                            <Link
+                                href={maisonUrl('contact', locale)}
+                                className="mb-3 block border border-choc px-6 py-3.5 text-center font-sans text-[10px] tracking-[0.2em] text-choc uppercase"
+                            >
+                                {t('Contact us')}
+                            </Link>
+                        ) : acceptsNotifyRequests ? (
+                            <ProductNotifyForm
+                                key={product.slug}
+                                slug={product.slug}
+                            />
                         ) : (
                             <MaisonButton
                                 variant="filled"
@@ -163,7 +201,9 @@ export function ProductDetail({
                                 {t('Sign up for the Heritage Letter')}
                             </MaisonButton>
                         )}
-                        {canReserve && (
+                        {(canReserve ||
+                            lockedOnSale === 'login' ||
+                            lockedOnSale === 'on_request') && (
                             <MaisonButton
                                 variant="outlineChoc"
                                 block
