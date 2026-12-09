@@ -46,13 +46,14 @@ class OpsController extends Controller
         $filters = $this->orderFilters($request);
 
         $orders = Order::query()
-            ->with(['product', 'user:id,name,email', 'latestPayment'])
+            ->with(['product', 'items.product', 'user:id,name,email', 'latestPayment'])
             ->when($filters['search'] !== '', function ($query) use ($filters): void {
                 $search = $filters['search'];
                 $query->where(function ($inner) use ($search): void {
                     $inner->where('name', 'like', "%{$search}%")
                         ->orWhere('email', 'like', "%{$search}%")
-                        ->orWhereHas('product', fn ($product) => $product->where('name', 'like', "%{$search}%"));
+                        ->orWhereHas('product', fn ($product) => $product->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('items.product', fn ($product) => $product->where('name', 'like', "%{$search}%"));
 
                     if (ctype_digit($search)) {
                         $inner->orWhere('id', (int) $search);
@@ -81,7 +82,8 @@ class OpsController extends Controller
 
                 return [
                     ...$summary,
-                    'product_name' => $order->product?->translated('name') ?? __('Product'),
+                    'product_name' => $order->items->map(fn ($item) => $item->product?->translated('name'))->filter()->implode(', ')
+                        ?: ($order->product?->translated('name') ?? __('Product')),
                     'customer' => $order->name,
                     'customer_email' => $order->email,
                     'user_id' => $order->user_id,

@@ -25,6 +25,7 @@ class StoreCartItemRequest extends FormRequest
                 'integer',
                 Rule::exists((new Product)->getTable(), 'id')->where('is_published', true),
             ],
+            'edition_piece_id' => ['sometimes', 'nullable', 'integer', Rule::exists('edition_pieces', 'id')],
             'quantity' => ['sometimes', 'integer', 'min:1', 'max:'.(int) config('maison.checkout.cart_max_quantity', 10)],
         ];
     }

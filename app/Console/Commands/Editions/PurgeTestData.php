@@ -78,7 +78,8 @@ class PurgeTestData extends Command
             ->with(['editionPiece', 'user'])
             ->where(fn ($query) => $query
                 ->whereIn('id', $ids)
-                ->orWhereIn('edition_piece_id', $pieceIds))
+                ->orWhereIn('edition_piece_id', $pieceIds)
+                ->orWhereHas('items', fn ($items) => $items->whereIn('edition_piece_id', $pieceIds)))
             ->get();
     }
 

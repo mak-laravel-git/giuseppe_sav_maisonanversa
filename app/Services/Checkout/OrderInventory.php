@@ -41,6 +41,35 @@ class OrderInventory
         });
     }
 
+    /**
+     * Gives back some units of one line, for a returned item. A numbered piece goes
+     * back whole; stock goes back by the units returned, never more than are still
+     * out.
+     */
+    public function releaseUnits(Order $order, OrderItem $item, int $quantity): void
+    {
+        $locked = OrderItem::query()->with('product')->whereKey($item->id)->lockForUpdate()->first();
+
+        if ($locked === null || $locked->product === null) {
+            return;
+        }
+
+        if ($locked->product->isLimitedEdition()) {
+            $this->releasePiece($order, $locked);
+
+            return;
+        }
+
+        $units = min($quantity, $locked->quantity - $locked->released_quantity);
+
+        if ($units < 1) {
+            return;
+        }
+
+        $this->simpleStock->release($locked->product, $units);
+        $locked->increment('released_quantity', $units);
+    }
+
     private function releaseItem(Order $order, OrderItem $item): void
     {
         if ($item->product === null) {

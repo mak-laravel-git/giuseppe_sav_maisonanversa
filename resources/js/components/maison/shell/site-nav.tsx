@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { PlaceholderImage } from '@/components/maison/placeholder-image';
 import { AuthMenu } from '@/components/maison/shell/auth-menu';
+import { CartLink } from '@/components/maison/shell/cart-link';
 import { LanguageSwitcher } from '@/components/maison/shell/language-switcher';
 import { MemberNotificationBell } from '@/components/member/member-notification-bell';
 import { useLocale } from '@/hooks/use-locale';
@@ -102,6 +103,7 @@ export function SiteNav() {
                     data-slot="header-language"
                     className="gap-0.5 [&_button]:min-h-8 [&_button]:min-w-8 [&_button]:rounded-sm [&_button]:px-1.5 [&_button]:py-1 [&_button]:text-[9px]"
                 />
+                <CartLink />
                 {isAuthenticated && <MemberNotificationBell />}
             </div>
 

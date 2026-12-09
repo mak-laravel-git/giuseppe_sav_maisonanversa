@@ -30,6 +30,7 @@ class ShippingNotification extends Mailable implements ShouldQueue
 
     public function content(): Content
     {
+        $this->order->loadMissing('items.product');
         $locale = MailLocale::resolve($this->order->locale);
 
         return new Content(

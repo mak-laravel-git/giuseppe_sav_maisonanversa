@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Services\Returns\ReturnService;
+use App\Support\ReturnLines;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -199,6 +200,7 @@ class ReturnController extends Controller
             ...$this->listRow($return, $urgencyDays),
             'reason' => $return->reason?->label(),
             'comment' => $return->comment,
+            'lines' => ReturnLines::for($return),
             'expected_refund_amount' => $return->expected_refund_amount,
             'refund_amount' => $return->refund_amount,
             'refund_reason' => $return->refund_reason,

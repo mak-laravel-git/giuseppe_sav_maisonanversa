@@ -13,6 +13,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\Checkout\OrderFulfillment;
 use App\Services\Checkout\ProductCheckout;
+use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\LimitedEditionLedger;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -180,17 +181,92 @@ test('checking out holds every line at once and opens one payment', function () 
         ->and($user->cartItems()->count())->toBe(3);
 });
 
-test('an order holds one edition number, so two limited editions are not paid for together', function () {
+function twoEditionCart(): array
+{
+    $user = actingAsCheckoutUser();
+    $founding = Product::founding();
+    $second = secondLimitedProduct();
+    $accessory = cartProduct(['stock_quantity' => 5]);
+    putInCart($user, $second);
+    putInCart($user, $accessory);
+    putInCart($user, $founding);
+    fakeCartStripe();
+
+    test()->post(localized('maison.cart.checkout'), cartDetails([
+        'edition_pieces' => [$founding->id => pieceOf($founding, 12)->id, $second->id => pieceOf($second, 3)->id],
+    ]))->assertSessionHasNoErrors();
+
+    return [$user, $founding, $second, $accessory, Order::query()->sole()];
+}
+
+function payOrder(Order $order): void
+{
+    app(OrderFulfillment::class)->markPaidFromSession((object) [
+        'id' => 'cs_test_cart',
+        'payment_status' => 'paid',
+        'payment_intent' => 'pi_test_cart',
+        'metadata' => ['order_id' => (string) $order->id, 'payment_id' => (string) $order->payments()->value('id')],
+    ]);
+}
+
+test('two limited editions are held together, each on its own line', function () {
+    [, $founding, $second, $accessory, $order] = twoEditionCart();
+
+    expect($order->product_id)->toBe($founding->id)
+        ->and($order->items)->toHaveCount(3)
+        ->and($order->items->firstWhere('product_id', $founding->id)->edition_piece_id)->toBe(pieceOf($founding, 12)->id)
+        ->and($order->items->firstWhere('product_id', $second->id)->edition_piece_id)->toBe(pieceOf($second, 3)->id)
+        ->and(pieceOf($founding, 12))->status->toBe(EditionPieceStatus::Reserved)->order_id->toBe($order->id)
+        ->and(pieceOf($second, 3))->status->toBe(EditionPieceStatus::Reserved)->order_id->toBe($order->id)
+        ->and($accessory->fresh()->stock_quantity)->toBe(4);
+});
+
+test('paying numbers every limited edition on the order', function () {
+    Bus::fake([SendOrderPaidBuyerMail::class, SendOrderPaidAdminMail::class, SyncOrderToBrevo::class]);
+    [, $founding, $second, , $order] = twoEditionCart();
+
+    payOrder($order);
+
+    expect($order->fresh()->edition_number)->toBe(12)
+        ->and($order->items()->where('product_id', $second->id)->sole()->edition_number)->toBe(3)
+        ->and(pieceOf($founding, 12))->status->toBe(EditionPieceStatus::Allocated)->order_id->toBe($order->id)
+        ->and(pieceOf($second, 3))->status->toBe(EditionPieceStatus::Allocated)->order_id->toBe($order->id);
+});
+
+test('giving up the payment frees every number and the stock', function () {
+    [, $founding, $second, $accessory, $order] = twoEditionCart();
+
+    app(OrderFulfillment::class)->markCanceledBySessionId('cs_test_cart');
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Canceled)
+        ->and(pieceOf($founding, 12)->status)->toBe(EditionPieceStatus::Available)
+        ->and(pieceOf($second, 3))->status->toBe(EditionPieceStatus::Available)->order_id->toBeNull()
+        ->and($accessory->fresh()->stock_quantity)->toBe(5);
+});
+
+test('when one number\'s hold runs out the whole unpaid order is given back', function () {
+    [, $founding, $second, $accessory, $order] = twoEditionCart();
+
+    pieceOf($second, 3)->update(['reserved_until' => now()->subMinute()]);
+    app(EditionAllocator::class)->releaseExpiredHolds();
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Canceled)
+        ->and(pieceOf($founding, 12)->status)->toBe(EditionPieceStatus::Available)
+        ->and(pieceOf($second, 3)->status)->toBe(EditionPieceStatus::Available)
+        ->and($accessory->fresh()->stock_quantity)->toBe(5);
+});
+
+test('a number taken by somebody else from the second edition stops the checkout', function () {
     $user = actingAsCheckoutUser();
     $founding = Product::founding();
     $second = secondLimitedProduct();
     putInCart($user, $founding);
     putInCart($user, $second);
-    fakeCartStripe();
+    pieceOf($second, 3)->update(['status' => EditionPieceStatus::Allocated]);
 
     $this->post(localized('maison.cart.checkout'), cartDetails([
         'edition_pieces' => [$founding->id => pieceOf($founding, 12)->id, $second->id => pieceOf($second, 3)->id],
-    ]))->assertSessionHasErrors('cart');
+    ]))->assertSessionHasErrors("edition_pieces.{$second->id}");
 
     expect(Order::query()->count())->toBe(0)
         ->and(pieceOf($founding, 12)->status)->toBe(EditionPieceStatus::Available);
@@ -330,4 +406,137 @@ test('stripe is asked to charge every product with its quantity', function () {
     $lines = app(ProductCheckout::class)->lineItems($order->fresh(), $first);
 
     expect($lines)->toBe(['price_first' => 2, 'price_second' => 1]);
+});
+
+test('the cart page lists the lines with today\'s prices and a total', function () {
+    $user = actingAsCheckoutUser();
+    $accessory = cartProduct(['amount' => '40.00', 'stock_quantity' => 5]);
+    $limited = secondLimitedProduct();
+    putInCart($user, $accessory, 2);
+    putInCart($user, $limited);
+
+    $this->get(localized('maison.cart.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page
+            ->component('maison/cart')
+            ->has('cart.lines', 2)
+            ->where('cart.lines.0.quantity', 2)
+            ->where('cart.lines.0.product.id', $accessory->id)
+            ->where('cart.lines.1.is_limited', true)
+            ->where('cart.total', '200.00')
+            ->where('cart.can_checkout', true));
+});
+
+test('a line that can no longer be bought is flagged and blocks checkout', function () {
+    $user = actingAsCheckoutUser();
+    $product = cartProduct(['stock_quantity' => 5]);
+    putInCart($user, $product, 3);
+    $product->update(['stock_quantity' => 1]);
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cart.lines.0.problem', fn ($problem) => $problem !== null)
+            ->where('cart.can_checkout', false));
+});
+
+test('the cart page is for signed-in members only', function () {
+    $this->get(localized('maison.cart.index'))->assertRedirect();
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(localized('maison.cart.index'))
+        ->assertForbidden();
+});
+
+test('the header carries the number of lines in the cart, and nothing for staff or guests', function () {
+    $user = actingAsCheckoutUser();
+    putInCart($user, cartProduct());
+    putInCart($user, cartProduct());
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page->where('cartCount', 2));
+
+    auth()->logout();
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page->where('cartCount', null));
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page->where('cartCount', null));
+});
+
+test('a limited edition goes in the cart with the number the member picked', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 4);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id])
+        ->assertSessionHasNoErrors();
+
+    expect($user->cartItems()->sole()->edition_piece_id)->toBe($piece->id)
+        ->and($piece->fresh()->status)->toBe(EditionPieceStatus::Available);
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cart.lines.0.edition.piece_id', $piece->id)
+            ->where('cart.lines.0.edition.label', $piece->edition_number)
+            ->where('cart.lines.0.edition_lost', false));
+});
+
+test('a number that is not for the member to have is refused', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $taken = pieceOf($limited, 2);
+    $taken->update(['status' => EditionPieceStatus::Allocated]);
+    $otherProductsPiece = pieceOf(secondLimitedProduct(), 1);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $taken->id])
+        ->assertSessionHasErrors('cart');
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $otherProductsPiece->id])
+        ->assertSessionHasErrors('cart');
+
+    expect($user->cartItems()->count())->toBe(0);
+});
+
+test('the member can change the number of a limited edition already in the cart', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $line = putInCart($user, $limited);
+    $line->update(['edition_piece_id' => pieceOf($limited, 1)->id]);
+    $other = pieceOf($limited, 5);
+
+    $this->patch(localized('maison.cart.update', ['cartItem' => $line->id]), ['edition_piece_id' => $other->id])
+        ->assertSessionHasNoErrors();
+
+    expect($line->fresh()->edition_piece_id)->toBe($other->id)
+        ->and($line->fresh()->quantity)->toBe(1);
+});
+
+test('checkout takes the number saved on the cart line', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 3);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+    fakeCartStripe();
+
+    $this->post(localized('maison.cart.checkout'), cartDetails())
+        ->assertRedirect('https://checkout.stripe.com/c/pay/cart');
+
+    expect(Order::query()->sole()->edition_piece_id)->toBe($piece->id)
+        ->and($piece->fresh())->status->toBe(EditionPieceStatus::Reserved);
+});
+
+test('a saved number that someone else took must be chosen again', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 3);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+    $piece->update(['status' => EditionPieceStatus::Allocated]);
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cart.lines.0.edition', null)
+            ->where('cart.lines.0.edition_lost', true));
+
+    $this->post(localized('maison.cart.checkout'), cartDetails())
+        ->assertSessionHasErrors("edition_pieces.{$limited->id}");
 });

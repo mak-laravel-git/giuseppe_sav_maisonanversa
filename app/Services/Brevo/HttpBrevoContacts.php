@@ -84,7 +84,7 @@ class HttpBrevoContacts implements BrevoContacts
     {
         $apiKey = (string) config('services.brevo.api_key');
 
-        $order->loadMissing('user', 'product');
+        $order->loadMissing('user', 'product', 'items.product');
         $email = $this->orderContactEmail($order);
         $listIds = $this->orderListIds($order);
 
@@ -251,17 +251,38 @@ class HttpBrevoContacts implements BrevoContacts
      */
     private function orderListIds(Order $order): array
     {
-        if ($order->product === null) {
-            return [];
+        $listIds = [];
+
+        foreach ($this->orderProducts($order) as $product) {
+            $productListId = $this->ensureProductList($product);
+
+            if ($productListId !== null && $productListId > 0) {
+                $listIds[] = $productListId;
+            }
         }
 
-        $productListId = $this->ensureProductList($order->product);
+        return array_values(array_unique($listIds));
+    }
 
-        if ($productListId === null || $productListId <= 0) {
-            return [];
+    /**
+     * Every product on the order: a group order puts the buyer on each product's list.
+     *
+     * @return list<Product>
+     */
+    private function orderProducts(Order $order): array
+    {
+        $products = $order->items
+            ->map(fn ($item): ?Product => $item->product)
+            ->filter()
+            ->unique('id')
+            ->values()
+            ->all();
+
+        if ($products === [] && $order->product !== null) {
+            return [$order->product];
         }
 
-        return [$productListId];
+        return $products;
     }
 
     private function productListFolderId(string $apiKey): int
@@ -334,7 +355,10 @@ class HttpBrevoContacts implements BrevoContacts
 
     private function orderProductName(Order $order): string
     {
-        return (string) ($order->product?->translated('name', $order->locale) ?? '');
+        return collect($this->orderProducts($order))
+            ->map(fn (Product $product): string => (string) $product->translated('name', $order->locale))
+            ->filter()
+            ->implode(', ');
     }
 
     private function orderNote(Order $order): string

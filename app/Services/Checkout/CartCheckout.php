@@ -2,13 +2,11 @@
 
 namespace App\Services\Checkout;
 
-use App\Enums\EditionPieceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\EditionSoldOutException;
 use App\Exceptions\EditionUnavailableException;
 use App\Models\CartItem;
-use App\Models\EditionPiece;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
@@ -132,9 +130,11 @@ class CartCheckout
                 continue;
             }
 
-            $pieceId = $product->isLimitedEdition() ? (int) ($editionPieces[$product->id] ?? 0) : null;
+            $pieceId = $product->isLimitedEdition()
+                ? (int) ($editionPieces[$product->id] ?? $cartItem->edition_piece_id ?? 0)
+                : null;
 
-            if ($pieceId !== null && ! $this->pieceIsChoosable($user, $product, $pieceId)) {
+            if ($pieceId !== null && ! $this->availability->pieceIsChoosable($user, $product, $pieceId)) {
                 $errors["edition_pieces.{$product->id}"] = $pieceId === 0
                     ? __('Please choose an available edition number.')
                     : __('This edition number is no longer available. Please choose another.');
@@ -153,35 +153,13 @@ class CartCheckout
             throw ValidationException::withMessages(['cart' => __('Your cart is empty.')]);
         }
 
-        $tooMany = $this->availability->limitedEditionConflict(array_column($lines, 'product'));
-
-        if ($tooMany !== null) {
-            throw ValidationException::withMessages(['cart' => $tooMany]);
-        }
-
         return $lines;
     }
 
-    private function pieceIsChoosable(User $user, Product $product, int $pieceId): bool
-    {
-        if ($pieceId < 1) {
-            return false;
-        }
-
-        $piece = EditionPiece::query()
-            ->whereKey($pieceId)
-            ->where('product_id', $product->id)
-            ->first();
-
-        return $piece !== null
-            && ! $piece->isArchive()
-            && ($piece->status === EditionPieceStatus::Available || $piece->isHeldBy($user));
-    }
-
     /**
-     * The order's own product is its limited edition when the cart has one (an
-     * order holds one number), otherwise the first line. The founding racket is
-     * a limited edition, so its register place is handled as before.
+     * The order's own product is the founding racket when the cart has it (its
+     * register place hangs on the order), else the first limited edition, else the
+     * first line. The other limited editions keep their numbers on their items.
      *
      * @param  list<array{product: Product, quantity: int, piece_id: int|null}>  $lines
      * @return array{product: Product, quantity: int, piece_id: int|null}
@@ -190,7 +168,9 @@ class CartCheckout
     {
         $collection = collect($lines);
 
-        return $collection->first(fn (array $line): bool => $line['product']->isLimitedEdition()) ?? $lines[0];
+        return $collection->first(fn (array $line): bool => $line['product']->slug === Product::FOUNDING_SLUG)
+            ?? $collection->first(fn (array $line): bool => $line['product']->isLimitedEdition())
+            ?? $lines[0];
     }
 
     /**
@@ -254,7 +234,14 @@ class CartCheckout
                 return;
             }
 
-            $this->allocator->hold($order, $line['piece_id']);
+            if ((int) $product->id === (int) $order->product_id) {
+                $this->allocator->hold($order, $line['piece_id']);
+
+                return;
+            }
+
+            $item = $order->items()->where('product_id', $product->id)->firstOrFail();
+            $this->allocator->holdItem($order, $item, (int) $line['piece_id']);
         } catch (EditionSoldOutException) {
             throw ValidationException::withMessages([
                 "lines.{$product->id}" => __(':product is sold out.', ['product' => $product->translated('name')]),

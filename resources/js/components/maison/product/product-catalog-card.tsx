@@ -9,7 +9,13 @@ import { maisonUrl } from '@/lib/maison-navigation';
 import { priceLockLabel } from '@/lib/price-lock';
 import type { ProductCard as ProductCardData } from '@/types/product';
 
-function ProductCover({ src, alt }: { src: string | null; alt: string }) {
+export function ProductCover({
+    src,
+    alt,
+}: {
+    src: string | null;
+    alt: string;
+}) {
     const value = src ?? 'heritage-001-front';
 
     if (value in IMAGE_ASSETS) {

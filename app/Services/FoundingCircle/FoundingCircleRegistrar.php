@@ -86,7 +86,11 @@ class FoundingCircleRegistrar
 
     public function releaseForOrder(Order $order): void
     {
-        if ($order->user_id === null) {
+        $order->loadMissing('product');
+
+        // Only the founding racket has a place in the register. Another limited
+        // edition's number must never be matched against the member's racket number.
+        if ($order->user_id === null || ! $this->isFoundingProduct($order->product)) {
             return;
         }
 

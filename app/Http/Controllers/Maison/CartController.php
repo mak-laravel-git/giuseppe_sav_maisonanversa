@@ -48,7 +48,15 @@ class CartController extends Controller
             throw ValidationException::withMessages(['cart' => $problem]);
         }
 
-        if ($existing !== null && $product->isLimitedEdition()) {
+        $pieceId = $product->isLimitedEdition() ? $request->integer('edition_piece_id') : 0;
+
+        if ($pieceId > 0 && ! $availability->pieceIsChoosable($user, $product, $pieceId)) {
+            throw ValidationException::withMessages([
+                'cart' => __('This edition number is no longer available. Please choose another.'),
+            ]);
+        }
+
+        if ($existing !== null && $product->isLimitedEdition() && $pieceId === 0) {
             Inertia::flash('toast', ['type' => 'success', 'message' => __('This is already in your cart.')]);
 
             return back();
@@ -56,7 +64,7 @@ class CartController extends Controller
 
         $user->cartItems()->updateOrCreate(
             ['product_id' => $product->id],
-            ['quantity' => $quantity],
+            ['quantity' => $quantity] + ($pieceId > 0 ? ['edition_piece_id' => $pieceId] : []),
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Added to your cart.')]);
@@ -68,14 +76,29 @@ class CartController extends Controller
     {
         $this->ownCartItem($request, $cartItem);
 
-        $quantity = $cartItem->product->isLimitedEdition() ? 1 : $request->integer('quantity');
-        $problem = $availability->problem($cartItem->product, $quantity, $request->user());
+        $product = $cartItem->product;
+        $quantity = $product->isLimitedEdition() ? 1 : ($request->has('quantity') ? $request->integer('quantity') : $cartItem->quantity);
+        $problem = $availability->problem($product, $quantity, $request->user());
 
         if ($problem !== null) {
             throw ValidationException::withMessages(['quantity' => $problem]);
         }
 
-        $cartItem->update(['quantity' => $quantity]);
+        $attributes = ['quantity' => $quantity];
+
+        if ($product->isLimitedEdition() && $request->has('edition_piece_id')) {
+            $pieceId = $request->integer('edition_piece_id');
+
+            if (! $availability->pieceIsChoosable($request->user(), $product, $pieceId)) {
+                throw ValidationException::withMessages([
+                    'edition_piece_id' => __('This edition number is no longer available. Please choose another.'),
+                ]);
+            }
+
+            $attributes['edition_piece_id'] = $pieceId;
+        }
+
+        $cartItem->update($attributes);
 
         return back();
     }

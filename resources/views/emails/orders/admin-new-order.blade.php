@@ -12,12 +12,17 @@
         {{ $order->name }} ({{ $order->email }})
     </p>
 
-    <p style="margin:0 0 12px;">
-        <strong style="color:#291C18;">{{ __('Product') }}:</strong>
-        {{ $order->product?->translated('name', 'nl') ?? __('Product') }}
-    </p>
+    @if ($order->items->count() > 1)
+        <p style="margin:0 0 6px;"><strong style="color:#291C18;">{{ __('Products') }}:</strong></p>
+        @include('emails.partials.order-items', ['order' => $order, 'locale' => 'nl'])
+    @else
+        <p style="margin:0 0 12px;">
+            <strong style="color:#291C18;">{{ __('Product') }}:</strong>
+            {{ $order->product?->translated('name', 'nl') ?? __('Product') }}
+        </p>
+    @endif
 
-    @if ($order->edition_number !== null)
+    @if ($order->items->count() <= 1 && $order->edition_number !== null)
         <p style="margin:0 0 12px;">
             <strong style="color:#291C18;">{{ __('Edition number') }}:</strong>
             Nº {{ str_pad((string) $order->edition_number, 3, '0', STR_PAD_LEFT) }}

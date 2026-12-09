@@ -2,11 +2,17 @@ import { Form, Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+    fullSelection,
+    ReturnItemsPicker,
+    selectionTotal,
+} from '@/components/maison/returns/return-items-picker';
+import {
     MemberPageHeader,
     MemberPanel,
     MemberSectionTitle,
 } from '@/components/member/member-ui';
 import { cn } from '@/lib/utils';
+import type { OrderItemLine } from '@/types/order';
 
 type ReasonOption = {
     value: string;
@@ -20,11 +26,10 @@ type Props = {
         reference?: string;
         label: string;
         amount: string;
-        items: { name: string; qty: number; price: string }[];
+        items: OrderItemLine[];
     };
     reasons: ReasonOption[];
     returnAddress: string;
-    expectedRefund: string;
 };
 
 const STEPS = ['items', 'reason', 'review'] as const;
@@ -33,12 +38,18 @@ export default function MemberReturnCreate({
     order,
     reasons,
     returnAddress,
-    expectedRefund,
 }: Props) {
     const { t } = useTranslation();
     const { locale } = usePage().props;
     const [step, setStep] = useState(0);
     const [reason, setReason] = useState('');
+    const [selection, setSelection] = useState(() =>
+        fullSelection(order.items),
+    );
+    const chosenUnits = Object.values(selection).reduce(
+        (sum, units) => sum + units,
+        0,
+    );
     const selected = reasons.find((option) => option.value === reason);
     const damaged = Boolean(selected?.maison_pays_shipping);
     const stepKey = STEPS[step];
@@ -62,11 +73,7 @@ export default function MemberReturnCreate({
             />
 
             <ol className="mb-6 flex flex-wrap gap-2">
-                {[
-                    t('Items'),
-                    t('Reason'),
-                    t('Confirm'),
-                ].map((label, index) => (
+                {[t('Items'), t('Reason'), t('Confirm')].map((label, index) => (
                     <li
                         key={label}
                         className={cn(
@@ -92,24 +99,16 @@ export default function MemberReturnCreate({
                         <div className={cn(stepKey !== 'items' && 'hidden')}>
                             <MemberPanel>
                                 <MemberSectionTitle title={t('Items')} />
-                                <label className="flex items-start gap-3">
-                                    <input
-                                        type="checkbox"
-                                        checked
-                                        readOnly
-                                        className="mt-1"
-                                    />
-                                    <span>
-                                        <span className="block text-cream">
-                                            {order.label}
-                                        </span>
-                                        <span className="mt-2 block font-serif text-sm text-sand italic">
-                                            {t(
-                                                'Include everything that came with it: box, Heritage Passport, cards and accessories.',
-                                            )}
-                                        </span>
-                                    </span>
-                                </label>
+                                <ReturnItemsPicker
+                                    items={order.items}
+                                    value={selection}
+                                    onChange={setSelection}
+                                />
+                                {errors.items ? (
+                                    <p className="mt-2 text-sm text-red-300">
+                                        {errors.items}
+                                    </p>
+                                ) : null}
                             </MemberPanel>
                         </div>
 
@@ -173,9 +172,11 @@ export default function MemberReturnCreate({
                                 <MemberSectionTitle title={t('Summary')} />
                                 <p className="text-cream">
                                     {t('Expected refund amount')}: €
-                                    {expectedRefund}
+                                    {selectionTotal(order.items, selection)}
                                 </p>
-                                <p className="mt-2 text-sand">{returnAddress}</p>
+                                <p className="mt-2 text-sand">
+                                    {returnAddress}
+                                </p>
                                 <p className="mt-3 font-sans text-sm text-sand">
                                     {damaged
                                         ? t(
@@ -220,8 +221,9 @@ export default function MemberReturnCreate({
                             {step < STEPS.length - 1 ? (
                                 <button
                                     type="button"
+                                    disabled={step === 0 && chosenUnits === 0}
                                     onClick={() => setStep(step + 1)}
-                                    className="inline-flex min-h-11 items-center justify-center border border-cream bg-cream px-6 font-sans text-[10px] font-medium tracking-[0.2em] text-choc uppercase"
+                                    className="inline-flex min-h-11 items-center justify-center border border-cream bg-cream px-6 font-sans text-[10px] font-medium tracking-[0.2em] text-choc uppercase disabled:cursor-not-allowed disabled:opacity-60"
                                 >
                                     {t('Continue')}
                                 </button>

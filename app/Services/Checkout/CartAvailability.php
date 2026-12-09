@@ -62,18 +62,23 @@ class CartAvailability
     }
 
     /**
-     * An order holds one edition number, so only one limited edition can be paid
-     * for at a time. Null when the products are fine together.
-     *
-     * @param  iterable<Product>  $products
+     * Whether the buyer may have this edition number: it is for sale and either
+     * free or already held by them.
      */
-    public function limitedEditionConflict(iterable $products): ?string
+    public function pieceIsChoosable(User $user, Product $product, int $pieceId): bool
     {
-        $limited = collect($products)->filter(fn (Product $product): bool => $product->isLimitedEdition());
+        if ($pieceId < 1) {
+            return false;
+        }
 
-        return $limited->count() > 1
-            ? __('Limited editions are bought one at a time. Remove one of them from your cart to continue.')
-            : null;
+        $piece = EditionPiece::query()
+            ->whereKey($pieceId)
+            ->where('product_id', $product->id)
+            ->first();
+
+        return $piece !== null
+            && ! $piece->isArchive()
+            && ($piece->status === EditionPieceStatus::Available || $piece->isHeldBy($user));
     }
 
     /**

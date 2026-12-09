@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\ReturnStatus;
 use App\Models\Order;
 use App\Models\OrderReturn;
+use App\Models\ReturnItem;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
@@ -120,15 +121,34 @@ class ReturnEligibility
 
     public function hasReturnableQuantity(Order $order): bool
     {
-        $consumed = OrderReturn::query()
-            ->where('order_id', $order->id)
-            ->whereIn('status', array_map(
-                fn (ReturnStatus $status): string => $status->value,
-                ReturnStatus::consuming(),
-            ))
-            ->exists();
+        return array_sum($this->returnableQuantities($order)) > 0;
+    }
 
-        // v1: one product line per order, quantity 1.
-        return ! $consumed;
+    /**
+     * How many units of each order line can still be returned: what was bought
+     * less what an open or finished return already claims. A declined or cancelled
+     * return claims nothing, so those units can be returned again.
+     *
+     * @return array<int, int> Order item id => units left.
+     */
+    public function returnableQuantities(Order $order): array
+    {
+        $claimed = ReturnItem::query()
+            ->selectRaw('order_item_id, SUM(quantity) as claimed')
+            ->whereIn('order_return_id', OrderReturn::query()
+                ->select('id')
+                ->where('order_id', $order->id)
+                ->whereIn('status', array_map(
+                    fn (ReturnStatus $status): string => $status->value,
+                    ReturnStatus::consuming(),
+                )))
+            ->groupBy('order_item_id')
+            ->pluck('claimed', 'order_item_id');
+
+        return $order->items()->get()
+            ->mapWithKeys(fn ($item): array => [
+                $item->id => max(0, $item->quantity - (int) ($claimed[$item->id] ?? 0)),
+            ])
+            ->all();
     }
 }

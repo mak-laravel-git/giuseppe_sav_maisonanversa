@@ -23,6 +23,7 @@ class CartItem extends Model
         'user_id',
         'product_id',
         'quantity',
+        'edition_piece_id',
     ];
 
     /**
@@ -41,6 +42,16 @@ class CartItem extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The number the member picked for a limited edition, if any.
+     *
+     * @return BelongsTo<EditionPiece, $this>
+     */
+    public function editionPiece(): BelongsTo
+    {
+        return $this->belongsTo(EditionPiece::class);
     }
 
     /**

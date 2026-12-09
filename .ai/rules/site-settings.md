@@ -27,3 +27,6 @@ A missing route-model binding (e.g. a deleted session id) throws before HandleIn
 
 ## Close auth modal after login on public pages
 AuthMenu swaps Log in for the gold profile initial when auth.user is set. FrontendLayout must clear userModal auth (and not auto-open auth) once authenticated, because login can return to a public Maison URL while the layout stays mounted.
+
+## The header's bag reads `cartCount`, never `cart`
+`CartLink` (SiteTopbar and the mobile row of SiteNav) reads the shared `cartCount`: lines in the member's cart, `null` for guests and staff, who get no bag. It is not called `cart` because the cart page's own `cart` prop replaces a shared prop of that name, which blanked the bag on the very page it links to. Like `foundingRegister`, it is `Inertia::always()`.

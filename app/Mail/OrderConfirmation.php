@@ -31,7 +31,7 @@ class OrderConfirmation extends Mailable
 
     public function content(): Content
     {
-        $this->order->loadMissing('product');
+        $this->order->loadMissing('product', 'items.product');
 
         $locale = MailLocale::resolve($this->order->locale);
 
@@ -47,10 +47,15 @@ class OrderConfirmation extends Mailable
 
     private function translatedProductName(): string
     {
-        $this->order->loadMissing('product');
+        $this->order->loadMissing('product', 'items.product');
 
         $locale = MailLocale::resolve($this->order->locale);
 
-        return $this->order->product?->translated('name', $locale) ?? __('Product');
+        $name = $this->order->product?->translated('name', $locale) ?? __('Product');
+        $others = $this->order->items->count() - 1;
+
+        return $others > 0
+            ? __(':product + :count more', ['product' => $name, 'count' => $others])
+            : $name;
     }
 }

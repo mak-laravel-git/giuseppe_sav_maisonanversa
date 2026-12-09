@@ -5,6 +5,7 @@ namespace App\Services\Checkout;
 use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\ReturnStatus;
 use App\Jobs\Orders\SendOrderPaidAdminMail;
 use App\Jobs\Orders\SendOrderPaidBuyerMail;
 use App\Jobs\SyncOrderToBrevo;
@@ -12,6 +13,8 @@ use App\Mail\SoldOutNotice;
 use App\Models\CartItem;
 use App\Models\NewsletterSubscriber;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OrderReturn;
 use App\Models\OrderStatusEvent;
 use App\Models\Payment;
 use App\Models\Product;
@@ -94,6 +97,8 @@ class OrderFulfillment
             if ($locked->product?->isLimitedEdition()) {
                 $this->allocator->allocate($locked);
             }
+
+            $this->allocator->allocateOtherItems($locked);
 
             $locked->fill([
                 'status' => OrderStatus::Paid,
@@ -183,6 +188,9 @@ class OrderFulfillment
 
             if ($amountCents !== null) {
                 $payload['amount'] = $amountCents;
+            } elseif (($alreadyRefunded = $this->refundedByReturns($order)) > 0) {
+                // Some items were refunded already; refund only what is left.
+                $payload['amount'] = max(0, (int) round(((float) $order->amount) * 100) - $alreadyRefunded);
             }
 
             $opts = $idempotencyKey !== null ? ['idempotency_key' => $idempotencyKey] : [];
@@ -198,6 +206,82 @@ class OrderFulfillment
         }
 
         return ['order' => $order->refresh(), 'stripe_refund_id' => $stripeRefundId];
+    }
+
+    /**
+     * Refunds the money of the items in a return and puts those items back: stock
+     * to the shelf, a numbered piece to Available. The rest of the order stays
+     * paid and with the buyer. Once every unit has come back the order is Refunded.
+     *
+     * @return array{order: Order, stripe_refund_id: string|null}
+     *
+     * @throws ApiErrorException
+     */
+    public function refundReturnedItems(Order $order, OrderReturn $return, int $amountCents, ?string $idempotencyKey = null): array
+    {
+        $order->loadMissing('latestPayment');
+        $intentId = $order->latestPayment?->stripe_payment_intent_id
+            ?: $order->stripe_payment_intent_id;
+
+        $stripeRefundId = null;
+
+        if (filled($intentId) && $amountCents > 0) {
+            $opts = $idempotencyKey !== null ? ['idempotency_key' => $idempotencyKey] : [];
+            $refund = Cashier::stripe()->refunds->create([
+                'payment_intent' => $intentId,
+                'amount' => $amountCents,
+            ], $opts);
+            $stripeRefundId = is_string($refund->id ?? null) ? $refund->id : null;
+        }
+
+        $updated = DB::transaction(function () use ($order, $return): Order {
+            /** @var Order $locked */
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $locked->loadMissing('product', 'latestPayment');
+
+            $includesRacket = $return->includesFoundingRacket();
+
+            foreach ($return->items()->with('orderItem')->get() as $returnItem) {
+                if ($returnItem->orderItem !== null) {
+                    $this->orderInventory->releaseUnits($locked, $returnItem->orderItem, $returnItem->quantity);
+                }
+            }
+
+            if ($includesRacket) {
+                $this->registrar->releaseForOrder($locked);
+            }
+
+            $everythingBack = $locked->items()->get()
+                ->every(fn (OrderItem $item): bool => $item->released_quantity >= $item->quantity);
+
+            $locked->latestPayment?->fill([
+                'status' => $everythingBack ? PaymentStatus::Refunded : PaymentStatus::PartiallyRefunded,
+            ])->save();
+
+            if ($everythingBack && $locked->status !== OrderStatus::Refunded) {
+                $locked->fill(['status' => OrderStatus::Refunded])->save();
+
+                OrderStatusEvent::query()->firstOrCreate(
+                    ['order_id' => $locked->id, 'status' => OrderStatus::Refunded],
+                    ['message' => 'Payment refunded.', 'user_id' => null],
+                );
+            }
+
+            return $locked->refresh();
+        });
+
+        return ['order' => $updated, 'stripe_refund_id' => $stripeRefundId];
+    }
+
+    /**
+     * Cents already paid back through returns of this order.
+     */
+    private function refundedByReturns(Order $order): int
+    {
+        return (int) round(((float) OrderReturn::query()
+            ->where('order_id', $order->id)
+            ->whereIn('status', [ReturnStatus::Refunded->value, ReturnStatus::PartiallyRefunded->value])
+            ->sum('refund_amount')) * 100);
     }
 
     /**

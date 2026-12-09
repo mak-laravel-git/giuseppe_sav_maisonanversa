@@ -442,6 +442,10 @@ final class MaisonSeo
                 'title' => __('Payment confirmed — Maison Anversa'),
                 'description' => __('Your Founding Edition reservation has been received.'),
             ],
+            'maison.cart.index' => [
+                'title' => __('Your cart').' — Maison Anversa',
+                'description' => __('The products you mean to buy.'),
+            ],
             'maison.checkout.cancel' => [
                 'title' => __('Payment cancelled — Maison Anversa'),
                 'description' => __('Your payment was cancelled. Nothing was charged.'),

@@ -1,5 +1,6 @@
 import { Link, usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
+import { AddToCartButton } from '@/components/maison/product/add-to-cart-button';
 import { ProductGallery } from '@/components/maison/product/product-gallery';
 import { ProductLongDescription } from '@/components/maison/product/product-long-description';
 import { ProductNotifyForm } from '@/components/maison/product/product-notify-form';
@@ -165,7 +166,9 @@ export function ProductDetail({
                                             'Reservations are temporarily paused.',
                                         )}
                                     </p>
-                                ) : null}
+                                ) : (
+                                    <AddToCartButton checkout={checkout} />
+                                )}
                             </>
                         ) : lockedOnSale === 'login' ? (
                             <MaisonButton

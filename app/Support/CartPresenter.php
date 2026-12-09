@@ -20,13 +20,12 @@ class CartPresenter
      *     total: string,
      *     display_total: string,
      *     can_checkout: bool,
-     *     purchases_enabled: bool,
-     *     notice: string|null
+     *     purchases_enabled: bool
      * }
      */
     public function for(User $user): array
     {
-        $cartItems = $user->cartItems()->with('product')->get();
+        $cartItems = $user->cartItems()->with(['product', 'editionPiece'])->get();
 
         $lines = $cartItems->map(fn (CartItem $item): array => $this->line($item, $user))->values();
 
@@ -35,18 +34,15 @@ class CartPresenter
             ->sum(fn (CartItem $item): int => $item->product->amountInCents() * $item->quantity);
 
         $total = number_format($payableCents / 100, 2, '.', '');
-        $notice = $this->availability->limitedEditionConflict($cartItems->map(fn (CartItem $item) => $item->product));
 
         return [
             'lines' => $lines->all(),
             'total' => $total,
             'display_total' => Money::format($total),
             'can_checkout' => $lines->isNotEmpty()
-                && $notice === null
                 && $lines->every(fn (array $line): bool => $line['problem'] === null)
                 && StorefrontGates::purchasesEnabled(),
             'purchases_enabled' => StorefrontGates::purchasesEnabled(),
-            'notice' => $notice,
         ];
     }
 
@@ -66,6 +62,8 @@ class CartPresenter
             'max_quantity' => $this->availability->maxQuantity($product),
             'is_limited' => $product->isLimitedEdition(),
             'problem' => $this->problem($item, $user),
+            'edition' => $this->pickedEdition($item, $user),
+            'edition_lost' => $item->edition_piece_id !== null && $this->pickedEdition($item, $user) === null,
             'price_lock' => $priceLock,
             'unit_amount' => $priceLock === null ? (string) $product->amount : '',
             'display_unit_amount' => $priceLock === null ? Money::format((string) $product->amount) : '',
@@ -78,6 +76,23 @@ class CartPresenter
                 'type' => $product->type->value,
             ],
         ];
+    }
+
+    /**
+     * The number the member picked, while they can still have it. A number that
+     * was taken or let go in the meantime is no longer shown as chosen.
+     *
+     * @return array{piece_id: int, label: string}|null
+     */
+    private function pickedEdition(CartItem $item, User $user): ?array
+    {
+        $piece = $item->editionPiece;
+
+        if ($piece === null || ! $this->availability->pieceIsChoosable($user, $item->product, $piece->id)) {
+            return null;
+        }
+
+        return ['piece_id' => $piece->id, 'label' => (string) $piece->edition_number];
     }
 
     private function problem(CartItem $item, User $user): ?string

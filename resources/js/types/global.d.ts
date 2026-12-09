@@ -67,6 +67,8 @@ declare module '@inertiajs/core' {
             availableLocales: Locale[];
             availableImages: string[];
             checkout: CheckoutShared;
+            /** Lines in the cart; null for guests and staff, who have no cart. */
+            cartCount: number | null;
             registration: RegistrationShared;
             foundingRegister: {
                 taken_count: number;

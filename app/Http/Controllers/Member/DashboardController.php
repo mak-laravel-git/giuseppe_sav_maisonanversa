@@ -123,6 +123,7 @@ class DashboardController extends Controller implements HasMiddleware
     {
         $orders = $request->user()
             ->orders()
+            ->with(['product', 'latestPayment', 'items.product'])
             ->latest()
             ->get()
             ->map(fn (Order $order) => $presenter->summary($order))

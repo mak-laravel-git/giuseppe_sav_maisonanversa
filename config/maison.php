@@ -120,6 +120,7 @@ return [
             'member',
             'settings',
             'checkout',
+            'cart',
             'file-upload-demo',
             'verify',
         ],

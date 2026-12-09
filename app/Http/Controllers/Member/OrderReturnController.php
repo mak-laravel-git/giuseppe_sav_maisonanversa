@@ -10,6 +10,7 @@ use App\Services\Returns\ReturnEligibility;
 use App\Services\Returns\ReturnService;
 use App\Support\OrderPresenter;
 use App\Support\ReturnAddress;
+use App\Support\ReturnLines;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -53,6 +54,8 @@ class OrderReturnController extends Controller
             'confirmed' => ['accepted'],
             'photos' => ['nullable', 'array', 'max:'.(int) config('maison.returns.max_photos')],
             'photos.*' => ['image', 'max:5120'],
+            'items' => ['nullable', 'array'],
+            'items.*' => ['integer', 'min:0', 'max:999'],
         ]);
 
         $reason = $data['reason'] ?? null;
@@ -68,6 +71,7 @@ class OrderReturnController extends Controller
             $data['comment'] ?? null,
             true,
             $request->file('photos', []) ?? [],
+            (array) ($data['items'] ?? []),
         );
 
         Inertia::flash('toast', [
@@ -144,6 +148,7 @@ class OrderReturnController extends Controller
             'status_label' => $return->status->label(),
             'reason' => $return->reason?->label(),
             'comment' => $return->comment,
+            'lines' => ReturnLines::for($return),
             'maison_pays_return_shipping' => $return->maison_pays_return_shipping,
             'expected_refund_amount' => $return->expected_refund_amount,
             'refund_amount' => $return->refund_amount,

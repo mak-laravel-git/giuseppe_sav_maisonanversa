@@ -1,7 +1,13 @@
 import { Form, Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+    fullSelection,
+    ReturnItemsPicker,
+    selectionTotal,
+} from '@/components/maison/returns/return-items-picker';
 import { PageHero } from '@/components/maison/ui/page-hero';
+import type { OrderItemLine } from '@/types/order';
 
 type ReasonOption = {
     value: string;
@@ -14,10 +20,10 @@ type Props = {
         id: string;
         reference?: string;
         label: string;
+        items: OrderItemLine[];
     };
     reasons: ReasonOption[];
     returnAddress: string;
-    expectedRefund: string;
     storeUrl: string;
 };
 
@@ -25,12 +31,18 @@ export default function GuestReturnCreate({
     order,
     reasons,
     returnAddress,
-    expectedRefund,
     storeUrl,
 }: Props) {
     const { t } = useTranslation();
     const { locale } = usePage().props;
     const [reason, setReason] = useState('');
+    const [selection, setSelection] = useState(() =>
+        fullSelection(order.items),
+    );
+    const chosenUnits = Object.values(selection).reduce(
+        (sum, units) => sum + units,
+        0,
+    );
     const selected = reasons.find((option) => option.value === reason);
     const damaged = Boolean(selected?.maison_pays_shipping);
 
@@ -56,14 +68,19 @@ export default function GuestReturnCreate({
                                 <p className="font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
                                     {t('Items')}
                                 </p>
-                                <p className="mt-3 font-serif text-lg text-choc">
-                                    {order.label}
-                                </p>
-                                <p className="mt-2 font-serif text-sm text-[#8A7363] italic">
-                                    {t(
-                                        'Include everything that came with it: box, Heritage Passport, cards and accessories.',
-                                    )}
-                                </p>
+                                <div className="mt-3">
+                                    <ReturnItemsPicker
+                                        items={order.items}
+                                        value={selection}
+                                        onChange={setSelection}
+                                        tone="light"
+                                    />
+                                </div>
+                                {errors.items ? (
+                                    <p className="mt-2 text-sm text-red-700">
+                                        {errors.items}
+                                    </p>
+                                ) : null}
                             </div>
 
                             <div className="border border-choc/15 bg-white px-6 py-6">
@@ -125,7 +142,7 @@ export default function GuestReturnCreate({
                                 </p>
                                 <p className="mt-3 text-choc">
                                     {t('Expected refund amount')}: €
-                                    {expectedRefund}
+                                    {selectionTotal(order.items, selection)}
                                 </p>
                                 <p className="mt-2 whitespace-pre-line text-[#5C4A3D]">
                                     {returnAddress}
@@ -162,7 +179,7 @@ export default function GuestReturnCreate({
 
                             <button
                                 type="submit"
-                                disabled={processing}
+                                disabled={processing || chosenUnits === 0}
                                 className="inline-flex min-h-11 items-center justify-center border border-choc bg-choc px-6 font-sans text-[10px] tracking-[0.2em] text-cream uppercase disabled:opacity-60"
                             >
                                 {t('Confirm return')}

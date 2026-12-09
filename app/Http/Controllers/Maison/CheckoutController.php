@@ -166,6 +166,15 @@ class CheckoutController extends Controller
                 : null,
             'orderId' => $order?->id,
             'orderReference' => $order?->reference(),
+            'items' => $order !== null && $order->items()->count() > 1
+                ? $order->items()->with('product')->get()->map(fn ($item): array => [
+                    'name' => $item->product?->translated('name') ?? __('Product'),
+                    'quantity' => $item->quantity,
+                    'edition_number' => $item->edition_number !== null
+                        ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
+                        : null,
+                ])->values()->all()
+                : [],
         ]);
     }
 
