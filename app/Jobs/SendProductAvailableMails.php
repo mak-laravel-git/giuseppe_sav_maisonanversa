@@ -2,9 +2,11 @@
 
 namespace App\Jobs;
 
+use App\Enums\NotificationType;
 use App\Mail\ProductAvailable;
 use App\Models\Product;
 use App\Models\ProductNotifyRequest;
+use App\Support\MailLocale;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Collection;
@@ -53,6 +55,37 @@ class SendProductAvailableMails implements ShouldQueue
             ProductNotifyRequest::query()->whereKey($notifyRequest->id)->update(['notified_at' => null]);
 
             throw $exception;
+        }
+
+        $this->notifyInApp($notifyRequest);
+    }
+
+    /**
+     * A signed-in requester also gets the realtime notification. It never holds
+     * the mail back: the mail is already queued.
+     */
+    private function notifyInApp(ProductNotifyRequest $notifyRequest): void
+    {
+        if ($notifyRequest->user_id === null) {
+            return;
+        }
+
+        $locale = MailLocale::resolve($notifyRequest->locale);
+        $name = $this->product->translated('name', $locale);
+
+        try {
+            notify_user(
+                $notifyRequest->user_id,
+                NotificationType::Success,
+                __(':product is now available', ['product' => $name], $locale),
+                __('You asked us to let you know. :product can be ordered now.', ['product' => $name], $locale),
+                [
+                    'link_url' => route('maison.products.show', ['locale' => $locale, 'product' => $this->product->slug]),
+                    'link_label' => __('View the product', [], $locale),
+                ],
+            );
+        } catch (Throwable $exception) {
+            report($exception);
         }
     }
 }

@@ -1,15 +1,19 @@
 <?php
 
+use App\Enums\NotificationEmailType;
 use App\Enums\RoleEnum;
 use App\Enums\SubscriberSource;
 use App\Jobs\SendProductAvailableMails;
+use App\Mail\AdminProductNotifyRequest;
 use App\Mail\ProductAvailable;
 use App\Mail\ProductNotifyConfirmation;
 use App\Mail\WaitlistConfirmation;
 use App\Models\NewsletterSubscriber;
+use App\Models\NotificationRecipient;
 use App\Models\Product;
 use App\Models\ProductNotifyRequest;
 use App\Models\User;
+use App\Models\UserNotification;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Mail;
@@ -181,4 +185,97 @@ test('a member cannot reach the signup list', function () {
     $this->actingAs(User::factory()->create())
         ->get(route('admin.products.notify-requests.export', ['product' => $product]))
         ->assertForbidden();
+});
+
+function notifyTeamAdmin(): User
+{
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::SUPER_ADMIN->value);
+    $admin->syncTypeFromRoles();
+
+    return $admin;
+}
+
+test('the mailbox set for new orders hears about a signup and every admin gets the realtime notice', function () {
+    Mail::fake();
+    $admin = notifyTeamAdmin();
+    $ordersMailbox = NotificationRecipient::factory()->receiving(NotificationEmailType::Orders)->create();
+    $contactMailbox = NotificationRecipient::factory()->receiving(NotificationEmailType::Contact)->create();
+    $product = Product::factory()->comingSoon()->create();
+
+    $this->post(notifyUrl($product), ['email' => 'reader@example.com']);
+
+    Mail::assertQueued(AdminProductNotifyRequest::class, 1);
+    Mail::assertQueued(AdminProductNotifyRequest::class, fn (AdminProductNotifyRequest $mail) => $mail->hasTo($ordersMailbox->email));
+    Mail::assertNotQueued(AdminProductNotifyRequest::class, fn (AdminProductNotifyRequest $mail) => $mail->hasTo($contactMailbox->email));
+    expect(UserNotification::query()->where('user_id', $admin->id)->sole()->notification->message)
+        ->toContain('reader@example.com');
+});
+
+test('with no mailbox set for new orders every admin is mailed, not the old order address', function () {
+    Mail::fake();
+    config(['maison.order_admin_email' => 'orders@example.com']);
+    $admins = [notifyTeamAdmin(), notifyTeamAdmin()];
+    $product = Product::factory()->comingSoon()->create();
+
+    $this->post(notifyUrl($product), ['email' => 'reader@example.com']);
+
+    Mail::assertQueued(AdminProductNotifyRequest::class, 2);
+
+    foreach ($admins as $admin) {
+        Mail::assertQueued(AdminProductNotifyRequest::class, fn (AdminProductNotifyRequest $mail) => $mail->hasTo($admin->email));
+    }
+
+    Mail::assertNotQueued(AdminProductNotifyRequest::class, fn (AdminProductNotifyRequest $mail) => $mail->hasTo('orders@example.com'));
+});
+
+test('signing up twice tells the team once', function () {
+    Mail::fake();
+    $admin = notifyTeamAdmin();
+    $product = Product::factory()->comingSoon()->create();
+
+    $this->post(notifyUrl($product), ['email' => 'reader@example.com']);
+    $this->post(notifyUrl($product), ['email' => 'reader@example.com']);
+
+    Mail::assertQueued(AdminProductNotifyRequest::class, 1);
+    expect(UserNotification::query()->where('user_id', $admin->id)->count())->toBe(1);
+});
+
+test('a signed-in requester also gets a realtime notification and a guest does not', function () {
+    Mail::fake();
+    $member = User::factory()->create();
+    $product = Product::factory()->comingSoon()->create();
+
+    $this->post(notifyUrl($product), ['email' => 'guest@example.com']);
+    expect(UserNotification::query()->count())->toBe(0);
+
+    $this->actingAs($member)->post(notifyUrl($product), ['email' => $member->email]);
+
+    $row = UserNotification::query()->sole();
+    expect($row->user_id)->toBe($member->id)
+        ->and($row->notification->data['link_url'])->toContain($product->slug);
+});
+
+test('the team mail names the product, the person and how many wait', function () {
+    $product = Product::factory()->comingSoon()->state(['name' => 'Quiet Piece'])->create();
+    ProductNotifyRequest::factory()->for($product)->create();
+    $notifyRequest = ProductNotifyRequest::factory()->for($product)->create(['email' => 'reader@example.com']);
+
+    (new AdminProductNotifyRequest($notifyRequest))
+        ->assertSeeInHtml('Quiet Piece')
+        ->assertSeeInHtml('reader@example.com')
+        ->assertSeeInHtml('notify-requests');
+});
+
+test('a waiting member also gets a realtime notification when the product is available', function () {
+    Mail::fake();
+    $member = User::factory()->create();
+    $product = Product::factory()->create();
+    ProductNotifyRequest::factory()->for($product)->create(['user_id' => $member->id]);
+    ProductNotifyRequest::factory()->for($product)->create();
+
+    SendProductAvailableMails::dispatchSync($product);
+
+    Mail::assertQueued(ProductAvailable::class, 2);
+    expect(UserNotification::query()->sole()->user_id)->toBe($member->id);
 });

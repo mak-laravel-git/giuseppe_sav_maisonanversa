@@ -3,6 +3,7 @@
 namespace App\Services\ProductNotify;
 
 use App\Enums\SubscriberSource;
+use App\Jobs\SendProductNotifyRequestAlerts;
 use App\Mail\ProductNotifyConfirmation;
 use App\Models\Product;
 use App\Models\ProductNotifyRequest;
@@ -16,7 +17,7 @@ class ProductNotifySignup
     public function __construct(private HeritageLetterSubscription $heritageLetter) {}
 
     /**
-     * Signing up twice changes nothing and mails nothing. Somebody who was told
+     * Signing up twice changes nothing and tells nobody. Somebody who was told
      * before, and asks again because the product is coming soon again, waits again.
      */
     public function signUp(Product $product, string $email, bool $joinHeritageLetter, Request $request, string $locale): ProductNotifyRequest
@@ -36,6 +37,7 @@ class ProductNotifySignup
 
         if ($notifyRequest->wasRecentlyCreated) {
             Mail::to($notifyRequest->email)->queue(new ProductNotifyConfirmation($notifyRequest));
+            SendProductNotifyRequestAlerts::dispatch($notifyRequest)->afterCommit();
         } elseif ($notifyRequest->notified_at !== null) {
             $notifyRequest->update([
                 'notified_at' => null,

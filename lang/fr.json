@@ -3326,5 +3326,10 @@
     "Signed up": "Inscrit le",
     "Nobody has signed up yet.": "Personne ne s’est encore inscrit.",
     "Notified": "Prévenu",
-    "Waiting": "En attente"
+    "Waiting": "En attente",
+    "New Notify Me signup": "Nouvelle inscription « Me prévenir »",
+    ":email wants to hear when :product is available.": ":email souhaite être prévenu(e) dès que :product est disponible.",
+    "New Notify Me signup — :product": "Nouvelle inscription « Me prévenir » — :product",
+    "Open the list": "Ouvrir la liste",
+    "People waiting": "Personnes en attente"
 }

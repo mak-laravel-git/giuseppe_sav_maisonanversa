@@ -3326,5 +3326,10 @@
     "Signed up": "Aangemeld",
     "Nobody has signed up yet.": "Nog niemand aangemeld.",
     "Notified": "Verwittigd",
-    "Waiting": "In afwachting"
+    "Waiting": "In afwachting",
+    "New Notify Me signup": "Nieuwe aanmelding voor \"Hou me op de hoogte\"",
+    ":email wants to hear when :product is available.": ":email wil weten wanneer :product beschikbaar is.",
+    "New Notify Me signup — :product": "Nieuwe aanmelding voor \"Hou me op de hoogte\" — :product",
+    "Open the list": "Open de lijst",
+    "People waiting": "Aantal wachtenden"
 }
