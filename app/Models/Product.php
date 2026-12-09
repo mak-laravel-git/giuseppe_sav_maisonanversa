@@ -124,6 +124,14 @@ class Product extends Model
     }
 
     /**
+     * @return HasMany<CartItem, $this>
+     */
+    public function cartItems(): HasMany
+    {
+        return $this->hasMany(CartItem::class);
+    }
+
+    /**
      * @return HasMany<ProductNotifyRequest, $this>
      */
     public function notifyRequests(): HasMany

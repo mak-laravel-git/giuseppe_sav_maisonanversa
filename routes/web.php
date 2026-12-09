@@ -47,6 +47,7 @@ use App\Http\Controllers\Community\SessionController;
 use App\Http\Controllers\Community\SessionScoreController;
 use App\Http\Controllers\CookieConsentController;
 use App\Http\Controllers\FileUploadDemoController;
+use App\Http\Controllers\Maison\CartController;
 use App\Http\Controllers\Maison\CheckoutController;
 use App\Http\Controllers\Maison\FoundingCircleRegisterController;
 use App\Http\Controllers\Maison\GuestOrderReturnController;
@@ -235,6 +236,16 @@ Route::prefix('{locale}')
             Route::get('checkout/success', 'success')->name('checkout.success');
             Route::get('checkout/cancel', 'cancel')->name('checkout.cancel');
         });
+
+        Route::controller(CartController::class)
+            ->middleware(['auth', 'customer'])
+            ->group(function () {
+                Route::get('cart', 'index')->name('cart.index');
+                Route::post('cart', 'store')->middleware('throttle:30,1')->name('cart.store');
+                Route::post('cart/checkout', 'checkout')->middleware('throttle:10,1')->name('cart.checkout');
+                Route::patch('cart/{cartItem}', 'update')->name('cart.update');
+                Route::delete('cart/{cartItem}', 'destroy')->name('cart.destroy');
+            });
     });
 
 /*

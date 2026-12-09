@@ -3331,5 +3331,11 @@
     ":email wants to hear when :product is available.": ":email wil weten wanneer :product beschikbaar is.",
     "New Notify Me signup — :product": "Nieuwe aanmelding voor \"Hou me op de hoogte\" — :product",
     "Open the list": "Open de lijst",
-    "People waiting": "Aantal wachtenden"
+    "People waiting": "Aantal wachtenden",
+    "This is already in your cart.": "Dit zit al in je winkelmandje.",
+    "Added to your cart.": "Toegevoegd aan je winkelmandje.",
+    "Removed from your cart.": "Verwijderd uit je winkelmandje.",
+    "Your cart is empty.": "Je winkelmandje is leeg.",
+    "Only :count of :product left.": "Nog maar :count van :product beschikbaar.",
+    "Limited editions are bought one at a time. Remove one of them from your cart to continue.": "Limited editions koop je één per keer. Haal er één uit je winkelmandje om verder te gaan."
 }

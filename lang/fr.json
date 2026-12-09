@@ -3331,5 +3331,11 @@
     ":email wants to hear when :product is available.": ":email souhaite être prévenu(e) dès que :product est disponible.",
     "New Notify Me signup — :product": "Nouvelle inscription « Me prévenir » — :product",
     "Open the list": "Ouvrir la liste",
-    "People waiting": "Personnes en attente"
+    "People waiting": "Personnes en attente",
+    "This is already in your cart.": "Cet article est déjà dans votre panier.",
+    "Added to your cart.": "Ajouté à votre panier.",
+    "Removed from your cart.": "Retiré de votre panier.",
+    "Your cart is empty.": "Votre panier est vide.",
+    "Only :count of :product left.": "Il ne reste que :count de :product.",
+    "Limited editions are bought one at a time. Remove one of them from your cart to continue.": "Les éditions limitées s’achètent une par une. Retirez-en une de votre panier pour continuer."
 }

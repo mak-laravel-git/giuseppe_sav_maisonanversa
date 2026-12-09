@@ -28,3 +28,9 @@ Every way of closing an order (cancel, failed payment, expired session or hold, 
 
 ## order_items mirrors the order's own product columns
 Creating an Order creates its first order_items row, and changes to orders.edition_piece_id or edition_number are copied to that row by the model. Write those columns through Eloquent models, never a query builder update.
+
+## A cart holds nothing; CartCheckout takes everything or nothing
+Putting a product in cart_items reserves no stock and no edition number. CartCheckout re-checks every line (CartAvailability, the same rules the cart page shows), then takes stock and the chosen number for all lines inside one transaction, so one failing line leaves nothing held. The cart is emptied only when the order is paid (OrderFulfillment::emptyBoughtFromCart), never when the checkout starts or is abandoned. A new cart checkout first closes the buyer's unpaid orders that share a product (cancelAbandonedCheckoutsFor).
+
+## An order holds one limited edition
+edition_pieces.order_id is unique, so one order can hold one edition number. CartCheckout makes the cart's limited edition the order's own product (orders.product_id) and refuses a cart with two limited editions (CartAvailability::limitedEditionConflict). Do not add a second numbered item to an order without first dropping that unique index and making EditionAllocator hold and allocate per order_items row.

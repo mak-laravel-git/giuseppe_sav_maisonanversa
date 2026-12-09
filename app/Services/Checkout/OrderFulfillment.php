@@ -9,6 +9,7 @@ use App\Jobs\Orders\SendOrderPaidAdminMail;
 use App\Jobs\Orders\SendOrderPaidBuyerMail;
 use App\Jobs\SyncOrderToBrevo;
 use App\Mail\SoldOutNotice;
+use App\Models\CartItem;
 use App\Models\NewsletterSubscriber;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
@@ -20,6 +21,7 @@ use App\Services\Edition\EditionInventory;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
 use App\Services\Stripe\CheckoutSessionExpirer;
 use App\Support\MailLocale;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Cashier\Cashier;
@@ -109,6 +111,8 @@ class OrderFulfillment
                     'user_id' => null,
                 ],
             );
+
+            $this->emptyBoughtFromCart($locked);
 
             $locked->refresh();
             $locked->loadMissing('product', 'user', 'editionPiece');
@@ -414,6 +418,28 @@ class OrderFulfillment
     }
 
     /**
+     * A new cart checkout replaces the buyer's unpaid ones for the same products,
+     * stock products and numbers alike. One whose Stripe session can still be paid
+     * is left alone, and the checkout then finds its stock or number taken.
+     *
+     * @param  Collection<int, Product>  $products
+     */
+    public function cancelAbandonedCheckoutsFor(User $user, Collection $products): void
+    {
+        Order::query()
+            ->where('user_id', $user->id)
+            ->where('status', OrderStatus::Incomplete)
+            ->whereHas('items', fn ($items) => $items->whereIn('product_id', $products->pluck('id')))
+            ->orderBy('id')
+            ->get()
+            ->each(function (Order $order): void {
+                if ($this->checkoutSessions->expireAndConfirm($order->stripe_checkout_session_id)) {
+                    $this->cancelIncomplete($order, 'Checkout canceled. The reservation has been released.');
+                }
+            });
+    }
+
+    /**
      * Admin or system cancel of an incomplete order: release inventory and cancel pending payment.
      */
     public function cancelIncomplete(Order $order, string $message, ?User $admin = null): Order
@@ -445,6 +471,22 @@ class OrderFulfillment
 
             return $locked->refresh();
         });
+    }
+
+    /**
+     * What was paid for leaves the cart, so a finished order cannot be bought twice
+     * from it. Only a paid order does this: an abandoned checkout keeps the cart.
+     */
+    private function emptyBoughtFromCart(Order $order): void
+    {
+        if ($order->user_id === null) {
+            return;
+        }
+
+        CartItem::query()
+            ->where('user_id', $order->user_id)
+            ->whereIn('product_id', $order->items()->pluck('product_id'))
+            ->delete();
     }
 
     private function releaseInventoryOnCancel(Order $order): void
