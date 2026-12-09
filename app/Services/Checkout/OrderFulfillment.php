@@ -17,8 +17,8 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\EditionInventory;
-use App\Services\Edition\SimpleStock;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
+use App\Services\Stripe\CheckoutSessionExpirer;
 use App\Support\MailLocale;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -30,8 +30,9 @@ class OrderFulfillment
     public function __construct(
         private EditionAllocator $allocator,
         private EditionInventory $inventory,
-        private SimpleStock $simpleStock,
+        private OrderInventory $orderInventory,
         private FoundingCircleRegistrar $registrar,
+        private CheckoutSessionExpirer $checkoutSessions,
     ) {}
 
     /**
@@ -140,7 +141,10 @@ class OrderFulfillment
                 );
             }
 
-            if ($this->inventory->snapshot($fulfilled->product)['soldOut']) {
+            // The notice is written about the Founding Edition, so no other
+            // product selling out may send it.
+            if ($fulfilled->product?->slug === Product::FOUNDING_SLUG
+                && $this->inventory->snapshot($fulfilled->product)['soldOut']) {
                 $this->notifySoldOut();
             }
         }
@@ -235,7 +239,7 @@ class OrderFulfillment
             }
 
             $this->registrar->releaseForOrder($locked);
-            $this->releaseInventoryOnRefund($locked);
+            $this->orderInventory->release($locked);
 
             if ($locked->latestPayment !== null) {
                 $locked->latestPayment->fill([
@@ -386,6 +390,30 @@ class OrderFulfillment
     }
 
     /**
+     * A buyer who left Stripe with the back button still holds a unit of a stock
+     * product. Before they check out again, close those orders. One whose session
+     * can still be paid keeps its unit.
+     */
+    public function cancelAbandonedCheckouts(User $user, Product $product): void
+    {
+        if (! $product->isSimple()) {
+            return;
+        }
+
+        Order::query()
+            ->where('user_id', $user->id)
+            ->where('product_id', $product->id)
+            ->where('status', OrderStatus::Incomplete)
+            ->orderBy('id')
+            ->get()
+            ->each(function (Order $order): void {
+                if ($this->checkoutSessions->expireAndConfirm($order->stripe_checkout_session_id)) {
+                    $this->cancelIncomplete($order, 'Checkout canceled. The reservation has been released.');
+                }
+            });
+    }
+
+    /**
      * Admin or system cancel of an incomplete order: release inventory and cancel pending payment.
      */
     public function cancelIncomplete(Order $order, string $message, ?User $admin = null): Order
@@ -423,27 +451,9 @@ class OrderFulfillment
     {
         if ($order->product?->isLimitedEdition()) {
             $this->registrar->releaseForOrder($order);
-            $this->allocator->releaseOnCancel($order);
-
-            return;
         }
 
-        if ($order->product?->isSimple() && $order->status === OrderStatus::Incomplete) {
-            $this->simpleStock->release($order->product);
-        }
-    }
-
-    private function releaseInventoryOnRefund(Order $order): void
-    {
-        if ($order->product?->isLimitedEdition()) {
-            $this->allocator->releaseOnRefund($order);
-
-            return;
-        }
-
-        if ($order->product?->isSimple()) {
-            $this->simpleStock->releaseOnRefund($order->product);
-        }
+        $this->orderInventory->release($order);
     }
 
     private function notifySoldOut(): void

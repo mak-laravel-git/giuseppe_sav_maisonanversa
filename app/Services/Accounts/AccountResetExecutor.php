@@ -32,13 +32,13 @@ class AccountResetExecutor
     /** Written to the backup file in full before anything changes. */
     private const BACKUP_TABLES = [
         'users', 'model_has_roles', 'model_has_permissions', 'notifications', 'subscriptions', 'subscription_items',
-        'orders', 'payments', 'order_status_events', 'order_returns', 'return_items', 'return_photos', 'return_events',
+        'orders', 'order_items', 'payments', 'order_status_events', 'order_returns', 'return_items', 'return_photos', 'return_events',
         'products', 'edition_pieces', 'founding_circle_register', 'founding_circle_claims',
         'clubs', 'community_sessions', 'community_session_participants', 'community_session_messages',
         'community_session_message_attachments', 'community_session_scores', 'community_session_chat_reads',
         'community_events', 'event_rsvps', 'community_posts', 'community_comments', 'community_likes',
         'community_reports', 'community_post_hides', 'translations', 'app_notifications', 'user_notifications',
-        'newsletter_subscribers', 'inquiries', 'monitoring_restarts', 'data_imports',
+        'newsletter_subscribers', 'inquiries', 'monitoring_restarts', 'data_imports', 'product_notify_requests',
     ];
 
     /** A reset must never add or remove a row here. */
@@ -47,12 +47,12 @@ class AccountResetExecutor
         'newsletter_subscribers', 'inquiries', 'journal_articles', 'faqs', 'dressing_items', 'legal_pages',
         'home_heroes', 'story_pages', 'seo_metas', 'site_settings', 'commerce_settings', 'roles', 'permissions',
         'role_has_permissions', 'app_notifications', 'posts', 'attachments', 'monitoring_restarts',
-        'data_imports', 'data_import_rows',
+        'data_imports', 'data_import_rows', 'product_notify_requests',
     ];
 
     /** Must end up empty: every order and every event is removed. */
     private const EMPTIED_TABLES = [
-        'orders', 'payments', 'order_status_events', 'order_returns', 'return_items', 'return_photos',
+        'orders', 'order_items', 'payments', 'order_status_events', 'order_returns', 'return_items', 'return_photos',
         'return_events', 'community_events', 'event_rsvps',
     ];
 

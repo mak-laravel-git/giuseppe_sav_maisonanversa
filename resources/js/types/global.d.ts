@@ -8,14 +8,20 @@ export type RegistrationShared = {
     enabled?: boolean;
 };
 
+/** Why the viewer may not see a price; the amount is empty when set. */
+export type PriceLock = 'login' | 'founding_circle' | 'on_request';
+
 export type CheckoutShared = {
     /** False while purchases are paused (env and/or Admin). */
     enabled?: boolean;
+    /** False when this product is not on sale (coming soon, archived, unpublished). */
+    purchasable?: boolean;
     productId: number | null;
     productSlug?: string | null;
     currency: string;
     amount: string;
     displayAmount: string;
+    priceLock?: PriceLock | null;
     productName: string;
     deliveryLabel: string | null;
     productType?: 'limited_edition' | 'simple';

@@ -472,6 +472,7 @@ class AccountResetPlanner
             'payments' => DB::table('payments')->count(),
             'order_status_events' => DB::table('order_status_events')->count(),
             'order_returns' => DB::table('order_returns')->count(),
+            'order_items' => DB::table('order_items')->count(),
             'return_items' => DB::table('return_items')->count(),
             'return_photos' => DB::table('return_photos')->count(),
             'return_events' => DB::table('return_events')->count(),

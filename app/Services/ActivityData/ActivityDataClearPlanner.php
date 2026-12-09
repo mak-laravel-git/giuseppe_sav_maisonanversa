@@ -52,12 +52,13 @@ class ActivityDataClearPlanner
         'notifications' => 'Notifications',
         'inquiries' => 'Appointments & feedback',
         'newsletter_subscribers' => 'Heritage Letter',
+        'product_notify_requests' => 'Notify Me signups',
     ];
 
     /** Not one row may be added to or removed from these. */
     private const UNTOUCHED_TABLES = [
         'users', 'roles', 'permissions', 'role_has_permissions', 'model_has_roles', 'model_has_permissions',
-        'subscriptions', 'subscription_items', 'orders', 'payments', 'order_status_events', 'order_returns',
+        'subscriptions', 'subscription_items', 'orders', 'order_items', 'payments', 'order_status_events', 'order_returns',
         'return_items', 'return_photos', 'return_events', 'products', 'product_sections',
         'product_section_items', 'product_faqs', 'edition_pieces', 'opening_offers',
         'founding_circle_register', 'founding_circle_claims', 'clubs', 'data_imports', 'data_import_rows',
@@ -268,6 +269,12 @@ class ActivityDataClearPlanner
 
         if (DB::table('newsletter_subscribers')->exists()) {
             $warnings[] = 'Brevo is NOT changed: these contacts stay on the Brevo list. Unsubscribe links this site already emailed stop working.';
+        }
+
+        $waiting = DB::table('product_notify_requests')->whereNull('notified_at')->count();
+
+        if ($waiting > 0) {
+            $warnings[] = "{$waiting} Notify Me signup(s) are still waiting for their mail and will be removed.";
         }
 
         $queued = $this->queuedJobs();

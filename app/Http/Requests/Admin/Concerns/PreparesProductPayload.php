@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin\Concerns;
 
+use App\Enums\PriceVisibility;
 use App\Enums\ProductSectionKey;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
@@ -46,6 +47,9 @@ trait PreparesProductPayload
             'status' => filled($this->input('status'))
                 ? (string) $this->input('status')
                 : ProductStatus::Active->value,
+            'price_visibility' => filled($this->input('price_visibility'))
+                ? (string) $this->input('price_visibility')
+                : PriceVisibility::Public->value,
             ...$this->normalizedProductContent(),
         ]);
     }
@@ -68,6 +72,7 @@ trait PreparesProductPayload
             'status' => ['required', Rule::enum(ProductStatus::class)],
             'sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
             'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
+            'price_visibility' => ['required', Rule::enum(PriceVisibility::class)],
             'edition_total' => [
                 'nullable',
                 'required_if:type,'.ProductType::LimitedEdition->value,

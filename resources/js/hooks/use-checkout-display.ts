@@ -19,6 +19,7 @@ export function useCheckoutDisplay(override?: OrderProductContext) {
     const deliveryLabel =
         source?.deliveryLabel ?? commerce?.defaultExpectedDeliveryLabel ?? null;
     const priceLabel = displayAmount !== '' ? `€ ${displayAmount}` : '';
+    const priceLock = source?.priceLock ?? null;
 
     return {
         productId,
@@ -29,6 +30,7 @@ export function useCheckoutDisplay(override?: OrderProductContext) {
         productType,
         deliveryLabel,
         priceLabel,
+        priceLock,
         shippingEstimateMin: commerce?.shippingEstimateMin ?? '12.00',
         shippingEstimateMax: commerce?.shippingEstimateMax ?? '18.00',
         shippingEuIncluded: commerce?.shippingEuIncluded ?? true,

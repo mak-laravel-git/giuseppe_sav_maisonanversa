@@ -38,6 +38,7 @@ class CheckoutController extends Controller
         ProductCheckout $checkout,
         EditionAllocator $allocator,
         EditionInventory $inventory,
+        OrderFulfillment $fulfillment,
     ): SymfonyResponse {
         if (! StorefrontGates::purchasesEnabled()) {
             throw ValidationException::withMessages([
@@ -48,6 +49,11 @@ class CheckoutController extends Controller
         $product = $request->resolveProduct();
 
         $allocator->releaseExpiredHolds();
+
+        if ($product !== null) {
+            $fulfillment->cancelAbandonedCheckouts($request->user(), $product);
+            $product->refresh();
+        }
 
         $heldByBuyer = false;
 

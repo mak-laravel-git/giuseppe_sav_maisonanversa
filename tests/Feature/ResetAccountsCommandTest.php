@@ -402,6 +402,7 @@ test('every foreign key to users is one the account reset accounts for', functio
         'order_returns.user_id',
         'order_status_events.user_id',
         'orders.user_id',
+        'product_notify_requests.user_id',
         'return_events.user_id',
         'user_notifications.user_id',
     ]);

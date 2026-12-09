@@ -26,6 +26,7 @@ const SOURCE_LABELS: Record<string, string> = {
     waitlist: 'Wachtlijst',
     sold_out: 'Sold out',
     member: 'Member',
+    notify_me: 'Notify me',
 };
 
 const STATUS_LABELS: Record<string, string> = {

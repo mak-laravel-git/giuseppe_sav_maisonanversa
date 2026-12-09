@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
 import { CirclePortal } from '@/components/maison/circle/circle-portal';
 import { MaisonSeoHead } from '@/components/maison/seo/maison-seo-head';
@@ -45,6 +46,10 @@ export default function Circle() {
     const { t } = useTranslation();
     const { openPurchase } = useShellActions();
     const purchasesPaused = usePurchasesPaused();
+    const { checkout } = usePage().props;
+    const notOnSale =
+        checkout?.purchasable === false ||
+        (!!checkout?.priceLock && checkout.priceLock !== 'login');
 
     return (
         <>
@@ -110,7 +115,7 @@ export default function Circle() {
                     <div className="mt-10 text-center">
                         <MaisonButton
                             variant="choc"
-                            disabled={purchasesPaused}
+                            disabled={purchasesPaused || notOnSale}
                             onClick={() => openPurchase()}
                             className="max-w-full px-4 text-center whitespace-normal"
                         >
@@ -119,6 +124,12 @@ export default function Circle() {
                         {purchasesPaused ? (
                             <p className="mt-3 font-sans text-[10px] tracking-[0.12em] text-choc3">
                                 {t('Reservations are temporarily paused.')}
+                            </p>
+                        ) : notOnSale ? (
+                            <p className="mt-3 font-sans text-[10px] tracking-[0.12em] text-choc3">
+                                {t(
+                                    'This product is not available for checkout yet.',
+                                )}
                             </p>
                         ) : null}
                     </div>

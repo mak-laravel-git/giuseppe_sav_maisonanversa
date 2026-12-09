@@ -96,6 +96,7 @@ class ReturnService
 
             ReturnItem::query()->create([
                 'order_return_id' => $return->id,
+                'order_item_id' => $order->items()->where('product_id', $order->product_id)->value('id'),
                 'product_id' => $order->product_id,
                 'edition_piece_id' => $order->edition_piece_id,
                 'quantity' => 1,

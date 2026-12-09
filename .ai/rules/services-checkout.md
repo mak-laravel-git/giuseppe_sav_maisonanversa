@@ -21,4 +21,10 @@ Payment webhooks hit POST /stripe/webhook with no /en|/nl|/fr prefix. Do not poi
 Logged-in checkout uses Cashier Checkout::customer($user). If users.stripe_id points at a deleted or other-account customer, Stripe throws No such customer. Call StripeCustomerGuard::forgetIfMissing($user) before creating the session so Cashier can create a fresh customer.
 
 ## Incomplete cancel frees Allocated pieces and register
-markCanceledBySessionId, markFailedFromSession, and cancelIncomplete must call registrar->releaseForOrder then allocator->releaseOnCancel (not release). release() leaves Allocated alone; releaseOnCancel clears Reserved and Allocated the same way releaseOnRefund does. Paid orders still unwind only via markRefunded.
+markCanceledBySessionId, markFailedFromSession, and cancelIncomplete must call registrar->releaseForOrder, then OrderInventory::release (not EditionAllocator::release, which leaves Allocated alone). Paid orders still unwind only via markRefunded.
+
+## Stock and numbers go back only through OrderInventory
+Every way of closing an order (cancel, failed payment, expired session or hold, number taken over by a newer order, refund) gives stock back through OrderInventory::release. It walks order_items and records released_quantity, so nothing is returned twice. Never call SimpleStock::release for an order anywhere else.
+
+## order_items mirrors the order's own product columns
+Creating an Order creates its first order_items row, and changes to orders.edition_piece_id or edition_number are copied to that row by the model. Write those columns through Eloquent models, never a query builder update.

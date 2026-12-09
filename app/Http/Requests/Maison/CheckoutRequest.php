@@ -80,7 +80,7 @@ class CheckoutRequest extends FormRequest
                 return;
             }
 
-            if (! $product->isVisibleTo($this->user())) {
+            if (! $product->isPurchasableBy($this->user())) {
                 $validator->errors()->add(
                     'product_id',
                     __('This product is not available for checkout yet.'),

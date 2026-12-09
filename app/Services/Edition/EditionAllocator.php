@@ -13,6 +13,7 @@ use App\Models\OrderStatusEvent;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
+use App\Services\Checkout\OrderInventory;
 use App\Services\Stripe\CheckoutSessionExpirer;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,7 @@ class EditionAllocator
     public function __construct(
         private EditionInventory $inventory,
         private CheckoutSessionExpirer $checkoutSessions,
+        private OrderInventory $orderInventory,
     ) {}
 
     public function holdForUser(User $user, Product $product, int $editionPieceId): EditionPiece
@@ -182,62 +184,19 @@ class EditionAllocator
     }
 
     /**
-     * Return a reserved or allocated piece to available stock after incomplete cancel/fail/expire.
+     * Give back what an order holds after an incomplete cancel, fail or expiry.
      */
     public function releaseOnCancel(Order $order): void
     {
-        $this->returnLinkedPieceToAvailable($order);
+        $this->orderInventory->release($order);
     }
 
     /**
-     * Return a reserved or allocated piece to available stock after a refund.
+     * Give back what an order holds after a refund.
      */
     public function releaseOnRefund(Order $order): void
     {
-        $this->returnLinkedPieceToAvailable($order);
-    }
-
-    private function returnLinkedPieceToAvailable(Order $order): void
-    {
-        DB::transaction(function () use ($order): void {
-            $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->first();
-
-            if ($lockedOrder === null || $lockedOrder->edition_piece_id === null) {
-                return;
-            }
-
-            $piece = EditionPiece::query()
-                ->whereKey($lockedOrder->edition_piece_id)
-                ->lockForUpdate()
-                ->first();
-
-            if ($piece === null || $piece->isArchive()) {
-                return;
-            }
-
-            if (! in_array($piece->status, [
-                EditionPieceStatus::Reserved,
-                EditionPieceStatus::Allocated,
-                EditionPieceStatus::Returning,
-            ], true)) {
-                return;
-            }
-
-            $piece->fill([
-                'status' => EditionPieceStatus::Available,
-                'order_id' => null,
-                'reserved_by_user_id' => null,
-                'reserved_until' => null,
-                'allocated_at' => null,
-            ])->save();
-
-            $lockedOrder->forceFill([
-                'edition_piece_id' => null,
-                'edition_number' => null,
-            ])->save();
-
-            $this->inventory->bust($lockedOrder->product);
-        });
+        $this->orderInventory->release($order);
     }
 
     public function releaseExpiredHolds(): int
@@ -311,10 +270,10 @@ class EditionAllocator
             if ($lockedOrder !== null && $lockedOrder->status === OrderStatus::Incomplete) {
                 $sessionId = $lockedOrder->stripe_checkout_session_id;
 
-                $lockedOrder->fill([
-                    'status' => OrderStatus::Canceled,
-                    'edition_piece_id' => null,
-                ])->save();
+                // The whole order is given up, so everything else it holds goes back too.
+                $lockedOrder->forceFill(['edition_piece_id' => null])->save();
+                $this->orderInventory->release($lockedOrder);
+                $lockedOrder->fill(['status' => OrderStatus::Canceled])->save();
 
                 Payment::query()
                     ->where('order_id', $lockedOrder->id)
@@ -376,10 +335,10 @@ class EditionAllocator
 
         $sessionId = $previous->stripe_checkout_session_id;
 
-        $previous->fill([
-            'status' => OrderStatus::Canceled,
-            'edition_piece_id' => null,
-        ])->save();
+        // Unlink the number first: the incoming order is about to take it over.
+        $previous->forceFill(['edition_piece_id' => null])->save();
+        $this->orderInventory->release($previous);
+        $previous->fill(['status' => OrderStatus::Canceled])->save();
 
         Payment::query()
             ->where('order_id', $previous->id)

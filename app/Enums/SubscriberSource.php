@@ -10,4 +10,5 @@ enum SubscriberSource: string
     case Waitlist = 'waitlist';
     case SoldOut = 'sold_out';
     case Member = 'member';
+    case NotifyMe = 'notify_me';
 }

@@ -27,13 +27,13 @@ class SimpleStock
         });
     }
 
-    public function release(Product $product): void
+    public function release(Product $product, int $quantity = 1): void
     {
         if ($product->type !== ProductType::Simple) {
             return;
         }
 
-        $product->increment('stock_quantity');
+        $product->increment('stock_quantity', $quantity);
         app(EditionInventory::class)->bust($product->fresh());
     }
 

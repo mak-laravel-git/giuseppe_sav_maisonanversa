@@ -46,7 +46,7 @@ class MaisonController extends Controller
         $upcoming = SessionFeed::joinable()->limit(3)->get();
 
         return $this->page('home', [
-            'product' => Product::founding()?->toPageShare(),
+            'product' => Product::founding()?->toPageShare(viewer: request()->user()),
             'hero' => app(HomeHeroPresenter::class)->toStorefront(
                 HomeHero::current(),
                 $locale,
@@ -100,7 +100,7 @@ class MaisonController extends Controller
             ->orderBy('id')
             ->paginate($filters['per_page'])
             ->withQueryString()
-            ->through(fn (Product $product): array => $product->toCardShare());
+            ->through(fn (Product $product): array => $product->toCardShare($request->user()));
 
         return $this->page('products/index', [
             'products' => $products,
@@ -138,11 +138,12 @@ class MaisonController extends Controller
         $product->loadMissing('sections.items', 'faqs');
 
         return $this->page('products/show', [
-            'product' => $product->toPageShare(),
-            'productCheckout' => Product::checkoutShare($product),
+            'product' => $product->toPageShare(viewer: request()->user()),
+            'productCheckout' => Product::checkoutShare($product, request()->user()),
             'productEdition' => app(EditionInventory::class)->snapshot($product),
+            'acceptsNotifyRequests' => $product->acceptsNotifyRequestsFrom(request()->user()),
             'related' => $related
-                ->map(fn (Product $item): array => $item->toCardShare())
+                ->map(fn (Product $item): array => $item->toCardShare(request()->user()))
                 ->values()
                 ->all(),
         ]);

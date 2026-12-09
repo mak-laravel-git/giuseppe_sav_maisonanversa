@@ -57,7 +57,7 @@ class OpeningRegisterPresenter
         );
 
         return [
-            'product' => Product::checkoutShare($product),
+            'product' => Product::checkoutShare($product, $user),
             'name' => $product->translated('name'),
             'total' => (int) ($product->edition_total ?? count($tiles)),
             'available' => count(array_filter($tiles, fn (array $tile): bool => $tile['available'])),

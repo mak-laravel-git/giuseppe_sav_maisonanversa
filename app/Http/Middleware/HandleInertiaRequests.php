@@ -95,7 +95,7 @@ class HandleInertiaRequests extends Middleware
             'seo' => Inertia::always(fn (): array => MaisonSeo::document($request)),
             'cookieConsent' => fn () => $request->cookie('maison_consent'),
             'checkout' => fn (): array => [
-                ...Product::checkoutShare(),
+                ...Product::checkoutShare(viewer: $request->user()),
                 'shippingCountries' => config('maison.checkout.shipping_countries', []),
             ],
             'registration' => fn (): array => [

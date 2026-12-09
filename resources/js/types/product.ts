@@ -1,3 +1,5 @@
+import type { PriceLock } from '@/types/global';
+
 export const PRODUCT_SECTION_KEYS = [
     'specs',
     'includes',
@@ -60,6 +62,7 @@ export type ProductPageData = {
     sections: ProductSection[];
     faqs: ProductFaqItem[];
     amount: string;
+    price_lock: PriceLock | null;
     currency: string;
     expected_delivery_label: string;
     edition_total: number | null;
@@ -89,6 +92,7 @@ export type ProductCard = {
     cover_asset: string | null;
     amount: string;
     display_amount: string;
+    price_lock: PriceLock | null;
     currency: string;
     type: string;
 };
