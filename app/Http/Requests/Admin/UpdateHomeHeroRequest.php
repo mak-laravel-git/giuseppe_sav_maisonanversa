@@ -35,17 +35,25 @@ class UpdateHomeHeroRequest extends FormRequest
             'image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:8192'],
             'remove_image' => ['sometimes', 'boolean'],
             'media_type' => ['sometimes', Rule::enum(HomeHeroMediaType::class)],
-            'eyebrow' => ['required', 'string', 'max:160'],
             'title' => ['required', 'string', 'max:80'],
             'title_accent' => ['required', 'string', 'max:80'],
             'tagline' => ['required', 'string', 'max:255'],
             'show_counter' => ['required', 'boolean'],
-            'counter_line_one' => ['required', 'string', 'max:80'],
-            'counter_line_two' => ['required', 'string', 'max:80'],
+            'contents' => ['required', 'array'],
         ];
 
+        foreach (array_values(config('maison.locales')) as $locale) {
+            $rules["contents.{$locale}"] = ['required', 'array'];
+
+            $rules["contents.{$locale}.eyebrow"] = ['nullable', 'string', 'max:160'];
+            $rules["contents.{$locale}.counter_line_one"] = ['nullable', 'string', 'max:80'];
+            $rules["contents.{$locale}.counter_line_two"] = ['nullable', 'string', 'max:80'];
+            $rules["contents.{$locale}.primary_label"] = ['nullable', 'string', 'max:80'];
+            $rules["contents.{$locale}.secondary_label"] = ['nullable', 'string', 'max:80'];
+            $rules["contents.{$locale}.tertiary_label"] = ['nullable', 'string', 'max:80'];
+        }
+
         foreach (HomeHero::SLOTS as $slot) {
-            $rules["{$slot}_label"] = ['nullable', 'string', 'max:80'];
             $rules["{$slot}_action"] = ['required', Rule::enum(HomeHeroAction::class)];
             $rules["{$slot}_target"] = ['nullable', 'string', 'max:500'];
         }
@@ -78,14 +86,19 @@ class UpdateHomeHeroRequest extends FormRequest
                         continue;
                     }
 
-                    $label = trim((string) $this->input("{$slot}_label", ''));
                     $target = trim((string) $this->input("{$slot}_target", ''));
 
-                    if ($action !== HomeHeroAction::Hidden && $label === '') {
-                        $validator->errors()->add(
-                            "{$slot}_label",
-                            __('A visible button needs a label.'),
-                        );
+                    if ($action !== HomeHeroAction::Hidden) {
+                        foreach (array_values(config('maison.locales')) as $locale) {
+                            $label = trim((string) data_get($this->input('contents'), "{$locale}.{$slot}_label", ''));
+
+                            if ($label === '') {
+                                $validator->errors()->add(
+                                    "contents.{$locale}.{$slot}_label",
+                                    __('A visible button needs a label.'),
+                                );
+                            }
+                        }
                     }
 
                     if ($action === HomeHeroAction::MaisonPage && ! array_key_exists($target, HomeHeroPresenter::PAGES)) {
@@ -100,6 +113,19 @@ class UpdateHomeHeroRequest extends FormRequest
                             "{$slot}_target",
                             __('An external button requires an https address.'),
                         );
+                    }
+                }
+
+                foreach (array_values(config('maison.locales')) as $locale) {
+                    foreach (['eyebrow', 'counter_line_one', 'counter_line_two'] as $column) {
+                        $value = trim((string) data_get($this->input('contents'), "{$locale}.{$column}", ''));
+
+                        if ($value === '') {
+                            $validator->errors()->add(
+                                "contents.{$locale}.{$column}",
+                                __('This field is required.'),
+                            );
+                        }
                     }
                 }
             },

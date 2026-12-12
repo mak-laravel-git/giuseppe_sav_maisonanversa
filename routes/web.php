@@ -795,10 +795,6 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::put('home-hero', 'update')->name('home-hero.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
-                Route::put('home-hero/translations', 'updateTranslations')->name('home-hero.translations.update')
-                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
-                Route::post('home-hero/translate', 'translate')->name('home-hero.translate')
-                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 
             Route::controller(HomeHeroMediaController::class)

@@ -2,6 +2,7 @@
 
 use App\Enums\HomeHeroAction;
 use App\Enums\RoleEnum;
+use App\Jobs\TranslateModelJob;
 use App\Models\HomeHero;
 use App\Models\Product;
 use App\Models\User;
@@ -9,6 +10,7 @@ use App\Support\HomeHeroPresenter;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -20,7 +22,7 @@ beforeEach(function () {
     $this->admin->syncTypeFromRoles();
 });
 
-test('heritage staff can open the home hero editor', function () {
+test('heritage staff can open the home hero editor with per-locale contents', function () {
     config(['maison.admin_type_grants_all_permissions' => false]);
 
     $staff = User::factory()->admin()->create();
@@ -32,6 +34,9 @@ test('heritage staff can open the home hero editor', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/home-hero/edit')
             ->where('hero.title', 'Maison')
+            ->has('contents.nl')
+            ->has('contents.en')
+            ->has('contents.fr')
             ->has('actions', count(HomeHeroAction::cases()))
             ->has('pages', count(HomeHeroPresenter::PAGES))
             ->where('actions', function ($actions) {
@@ -72,9 +77,56 @@ test('the seeded hero renders on the homepage', function () {
         );
 });
 
+test('english homepage localizes dutch source copy when en translation rows are missing', function () {
+    HomeHero::current()->updateWithoutTranslating([
+        'eyebrow' => 'Antwerpen, België — Founding Edition 2026',
+        'counter_line_one' => 'Nummers nog',
+        'counter_line_two' => 'beschikbaar',
+        'primary_label' => 'Ontdek Heritage Nº 001 →',
+        'secondary_label' => 'Betreed het Huis',
+        'tertiary_label' => 'Heritage Letter',
+    ]);
+    HomeHero::current()->translations()->where('locale', 'en')->delete();
+
+    $this->get('/en')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('hero.eyebrow', 'Antwerp, Belgium — Founding Edition 2026')
+            ->where('hero.counterLines.0', 'Numbers still')
+            ->where('hero.counterLines.1', 'available')
+            ->where('hero.buttons.0.label', 'Discover Heritage Nº 001 →')
+            ->where('hero.buttons.1.label', 'Enter the House')
+            ->where('hero.tagline', 'European Heritage Sports & Lifestyle House')
+        );
+});
+
+test('the home hero editor suggests distinct en and fr copy from dutch source', function () {
+    HomeHero::current()->updateWithoutTranslating([
+        'eyebrow' => 'Antwerpen, België — Founding Edition 2026',
+        'primary_label' => 'Ontdek Heritage Nº 001 →',
+        'secondary_label' => 'Betreed het Huis',
+        'tertiary_label' => 'Heritage Letter',
+        'counter_line_one' => 'Nummers nog',
+        'counter_line_two' => 'beschikbaar',
+    ]);
+    HomeHero::current()->translations()->whereIn('locale', ['en', 'fr'])->delete();
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.home-hero.edit', ['locale' => 'en']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('contents.nl.eyebrow', 'Antwerpen, België — Founding Edition 2026')
+            ->where('contents.en.eyebrow', 'Antwerp, Belgium — Founding Edition 2026')
+            ->where('contents.fr.eyebrow', 'Anvers, Belgique — Founding Edition 2026')
+            ->where('contents.nl.primary_label', 'Ontdek Heritage Nº 001 →')
+            ->where('contents.en.primary_label', 'Discover Heritage Nº 001 →')
+            ->where('contents.fr.primary_label', 'Découvrir Heritage Nº 001 →')
+        );
+});
+
 test('the hero tagline always uses the source column, never a locale translation', function () {
     $hero = HomeHero::current();
-    $hero->update([
+    $hero->updateWithoutTranslating([
         'tagline' => 'European Heritage Sports & Lifestyle House',
     ]);
 
@@ -99,14 +151,40 @@ test('the hero tagline always uses the source column, never a locale translation
     }
 });
 
-test('admin update changes copy, image, and a button, and the homepage follows the locale', function () {
+test('admin update saves all locales without queuing DeepL', function () {
     Storage::fake('public');
+    Bus::fake();
 
     $this->actingAs($this->admin)
         ->post(route('admin.home-hero.update', ['locale' => 'nl']), [
             '_method' => 'PUT',
             ...homeHeroPayload([
-                'eyebrow' => 'Antwerpen, het huis',
+                'contents' => [
+                    'nl' => [
+                        'eyebrow' => 'Antwerpen, het huis',
+                        'counter_line_one' => 'Nummers nog',
+                        'counter_line_two' => 'beschikbaar',
+                        'primary_label' => 'Ontdek →',
+                        'secondary_label' => 'Het Huis',
+                        'tertiary_label' => 'Heritage Letter',
+                    ],
+                    'en' => [
+                        'eyebrow' => 'Antwerp, the house',
+                        'counter_line_one' => 'Numbers still',
+                        'counter_line_two' => 'available',
+                        'primary_label' => 'Discover →',
+                        'secondary_label' => 'The House',
+                        'tertiary_label' => 'Heritage Letter',
+                    ],
+                    'fr' => [
+                        'eyebrow' => 'Anvers, la maison',
+                        'counter_line_one' => 'Numéros encore',
+                        'counter_line_two' => 'disponibles',
+                        'primary_label' => 'Découvrir →',
+                        'secondary_label' => 'La Maison',
+                        'tertiary_label' => 'Heritage Letter',
+                    ],
+                ],
                 'primary_action' => HomeHeroAction::External->value,
                 'primary_target' => 'https://maisonanversa.com/atelier',
                 'image' => UploadedFile::fake()->image('hero.jpg'),
@@ -114,28 +192,28 @@ test('admin update changes copy, image, and a button, and the homepage follows t
         ])
         ->assertRedirect();
 
-    $hero = HomeHero::current()->fresh();
+    Bus::assertNotDispatched(TranslateModelJob::class);
+
+    $hero = HomeHero::current()->fresh()->load('translations');
 
     expect($hero->eyebrow)->toBe('Antwerpen, het huis')
+        ->and($hero->primary_label)->toBe('Ontdek →')
         ->and($hero->primary_action)->toBe(HomeHeroAction::External)
-        ->and($hero->image_path)->toStartWith('home-heroes/');
-
-    $hero->translations()->create([
-        'locale' => 'en',
-        'column' => 'eyebrow',
-        'value' => 'Antwerp, the house',
-        'source_hash' => $hero->translationSourceHash('eyebrow'),
-    ]);
+        ->and($hero->image_path)->toStartWith('home-heroes/')
+        ->and($hero->translated('eyebrow', 'en'))->toBe('Antwerp, the house')
+        ->and($hero->translated('primary_label', 'en'))->toBe('Discover →')
+        ->and($hero->translated('eyebrow', 'fr'))->toBe('Anvers, la maison');
 
     $this->get('/nl')->assertInertia(fn (Assert $page) => $page
         ->where('hero.eyebrow', 'Antwerpen, het huis')
-        ->where('hero.buttons.0.kind', 'link')
+        ->where('hero.buttons.0.label', 'Ontdek →')
         ->where('hero.buttons.0.href', 'https://maisonanversa.com/atelier')
         ->where('hero.imageUrl', fn ($url) => is_string($url) && str_contains($url, 'home-heroes/'))
     );
 
     $this->get('/en')->assertInertia(fn (Assert $page) => $page
         ->where('hero.eyebrow', 'Antwerp, the house')
+        ->where('hero.buttons.0.label', 'Discover →')
         ->where('hero.buttons.0.href', 'https://maisonanversa.com/atelier')
     );
 });
@@ -155,7 +233,7 @@ test('an unknown action and an insecure external url are rejected', function () 
 });
 
 test('founding circle, community, and register destinations resolve to maison routes', function () {
-    HomeHero::current()->update([
+    HomeHero::current()->updateWithoutTranslating([
         'primary_action' => HomeHeroAction::FoundingCircle,
         'primary_label' => 'Founding Circle',
         'primary_target' => null,
@@ -176,7 +254,7 @@ test('founding circle, community, and register destinations resolve to maison ro
 });
 
 test('a newsletter button opens the letter modal without a href', function () {
-    HomeHero::current()->update([
+    HomeHero::current()->updateWithoutTranslating([
         'primary_action' => HomeHeroAction::Newsletter,
         'primary_label' => 'Heritage Letter',
         'primary_target' => null,
@@ -211,7 +289,7 @@ test('the homepage wordmark stays the stored spelling in english', function () {
 });
 
 test('a hidden button slot is omitted from the homepage', function () {
-    HomeHero::current()->update([
+    HomeHero::current()->updateWithoutTranslating([
         'secondary_action' => HomeHeroAction::Hidden,
         'secondary_label' => 'Enter the House',
     ]);
@@ -229,8 +307,8 @@ test('a hidden button slot is omitted from the homepage', function () {
     );
 });
 
-test('english home hero buttons fall back through lang files when DeepL rows are missing', function () {
-    HomeHero::current()->update([
+test('english home hero buttons fall back through lang files when translation rows are missing', function () {
+    HomeHero::current()->updateWithoutTranslating([
         'primary_label' => 'Discover Heritage Nº 001 →',
         'secondary_label' => 'Enter the House',
         'tertiary_label' => 'Heritage Letter',
@@ -254,25 +332,32 @@ test('english home hero buttons fall back through lang files when DeepL rows are
  */
 function homeHeroPayload(array $overrides = []): array
 {
-    $hero = HomeHero::current();
+    $hero = HomeHero::current()->load('translations');
+
+    $contents = [
+        'nl' => [],
+        'en' => [],
+        'fr' => [],
+    ];
+
+    foreach (['nl', 'en', 'fr'] as $locale) {
+        foreach (HomeHero::LOCALIZED_COLUMNS as $column) {
+            $contents[$locale][$column] = $hero->translated($column, $locale);
+        }
+    }
 
     return [
-        'eyebrow' => $hero->eyebrow,
         'title' => $hero->title,
         'title_accent' => $hero->title_accent,
         'tagline' => $hero->tagline,
         'show_counter' => $hero->show_counter,
-        'counter_line_one' => $hero->counter_line_one,
-        'counter_line_two' => $hero->counter_line_two,
-        'primary_label' => $hero->primary_label,
         'primary_action' => $hero->primary_action->value,
         'primary_target' => $hero->primary_target,
-        'secondary_label' => $hero->secondary_label,
         'secondary_action' => $hero->secondary_action->value,
         'secondary_target' => $hero->secondary_target,
-        'tertiary_label' => $hero->tertiary_label,
         'tertiary_action' => $hero->tertiary_action->value,
         'tertiary_target' => $hero->tertiary_target,
+        'contents' => $contents,
         ...$overrides,
     ];
 }
