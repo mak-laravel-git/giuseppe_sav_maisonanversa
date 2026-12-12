@@ -46,7 +46,7 @@ class MaisonController extends Controller
         $upcoming = SessionFeed::joinable()->limit(3)->get();
 
         return $this->page('home', [
-            'product' => Product::founding()?->toPageShare(viewer: request()->user()),
+            'product' => Product::founding()?->toHomeShare($locale),
             'hero' => app(HomeHeroPresenter::class)->toStorefront(
                 HomeHero::current(),
                 $locale,

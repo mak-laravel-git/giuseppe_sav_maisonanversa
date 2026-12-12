@@ -21,6 +21,8 @@
 
     @if ($order->items->count() > 1)
         @include('emails.partials.order-items', ['order' => $order, 'locale' => $order->locale])
+    @else
+        @include('emails.partials.order-item-bundle', ['contents' => $order->items->first()?->bundleComposition() ?? []])
     @endif
 
     @if ($order->items->count() <= 1 && $order->edition_number !== null && (int) ($order->product?->edition_total ?? 0) > 0)

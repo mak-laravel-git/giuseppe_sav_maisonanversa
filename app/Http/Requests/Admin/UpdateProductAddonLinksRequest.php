@@ -2,11 +2,11 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Models\ProductAddonLink;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
-class TranslateHomeHeroRequest extends FormRequest
+class UpdateProductAddonLinksRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -19,12 +19,8 @@ class TranslateHomeHeroRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'target_locale' => [
-                'sometimes',
-                'nullable',
-                'string',
-                Rule::in(config('maison.locales')),
-            ],
+            'addons' => ['present', 'array', 'max:'.ProductAddonLink::MAX_PER_PRODUCT],
+            'addons.*.addon_product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
         ];
     }
 }

@@ -1,4 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AddToCartButton } from '@/components/maison/product/add-to-cart-button';
 import { ProductGallery } from '@/components/maison/product/product-gallery';
@@ -9,6 +10,7 @@ import type { OrderProductContext } from '@/components/maison/shell/shell-action
 import { useShellActions } from '@/components/maison/shell/shell-actions';
 import { MaisonButton } from '@/components/maison/ui/maison-button';
 import { Section, Wrap } from '@/components/maison/ui/section';
+import type { BagAddonSelection } from '@/hooks/use-add-to-bag';
 import { useCheckoutDisplay } from '@/hooks/use-checkout-display';
 import { useLocale } from '@/hooks/use-locale';
 import { usePurchasesPaused } from '@/hooks/use-purchases-paused';
@@ -50,6 +52,44 @@ export function ProductDetail({
     const lockedOnSale = !isSoldOut && !isComingSoon ? priceLock : null;
     const specs = productSectionItems(product.sections, 'specs');
     const guarantees = productSectionItems(product.sections, 'guarantees');
+    const bundleItems = product.bundle_items ?? [];
+    const availableAddons = (product.addons ?? []).filter(
+        (addon) => addon.in_stock && addon.price_lock === null,
+    );
+    const [selectedAddonIds, setSelectedAddonIds] = useState<number[]>([]);
+    const [addonVariants, setAddonVariants] = useState<
+        Record<number, number | null>
+    >({});
+
+    const selectedAddons: BagAddonSelection[] = useMemo(() => {
+        return availableAddons
+            .filter((addon) => selectedAddonIds.includes(addon.id))
+            .map((addon) => {
+                const variantId = addonVariants[addon.id] ?? null;
+                const variant = addon.variants.find(
+                    (item) => item.id === variantId,
+                );
+
+                return {
+                    productId: addon.id,
+                    name: addon.name,
+                    amount: variant?.amount ?? addon.amount,
+                    ...(variantId ? { variantId } : {}),
+                };
+            });
+    }, [availableAddons, selectedAddonIds, addonVariants]);
+
+    const addonsNeedOption = selectedAddons.some((addon) => {
+        const source = availableAddons.find(
+            (item) => item.id === addon.productId,
+        );
+
+        return (
+            source !== undefined &&
+            source.variants.length > 0 &&
+            addon.variantId === undefined
+        );
+    });
 
     return (
         <Section tone="cream" className="py-18">
@@ -100,6 +140,139 @@ export function ProductDetail({
                                 <ProductLongDescription
                                     blocks={product.long_description_blocks}
                                 />
+                            </div>
+                        ) : null}
+
+                        {bundleItems.length > 0 ? (
+                            <div className="mb-7 border-b border-gold/20 pb-7">
+                                <p className="mb-3 font-sans text-[9px] tracking-[0.2em] text-stone uppercase">
+                                    {t('This set includes')}
+                                </p>
+                                <ul className="space-y-2">
+                                    {bundleItems.map((item, index) => (
+                                        <li
+                                            key={`${item.name}-${index}`}
+                                            className="flex justify-between gap-4 font-sans text-[13px] text-choc3"
+                                        >
+                                            <span>{item.name}</span>
+                                            <span className="tabular-nums text-stone">
+                                                × {item.quantity}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+                        ) : null}
+
+                        {availableAddons.length > 0 && canReserve ? (
+                            <div className="mb-7 border-b border-gold/20 pb-7">
+                                <p className="mb-3 font-sans text-[9px] tracking-[0.2em] text-stone uppercase">
+                                    {t('Optional add-ons')}
+                                </p>
+                                <ul className="space-y-4">
+                                    {availableAddons.map((addon) => {
+                                        const checked =
+                                            selectedAddonIds.includes(addon.id);
+
+                                        return (
+                                            <li key={addon.id}>
+                                                <label className="flex cursor-pointer items-start gap-3">
+                                                    <input
+                                                        type="checkbox"
+                                                        className="mt-1"
+                                                        checked={checked}
+                                                        onChange={(event) => {
+                                                            setSelectedAddonIds(
+                                                                (current) =>
+                                                                    event.target
+                                                                        .checked
+                                                                        ? [
+                                                                              ...current,
+                                                                              addon.id,
+                                                                          ]
+                                                                        : current.filter(
+                                                                              (
+                                                                                  id,
+                                                                              ) =>
+                                                                                  id !==
+                                                                                  addon.id,
+                                                                          ),
+                                                            );
+                                                        }}
+                                                    />
+                                                    <span className="flex-1">
+                                                        <span className="block font-sans text-[13px] text-choc">
+                                                            {addon.name}
+                                                        </span>
+                                                        <span className="font-sans text-[12px] text-stone">
+                                                            {
+                                                                addon.display_amount
+                                                            }
+                                                        </span>
+                                                    </span>
+                                                </label>
+                                                {checked &&
+                                                addon.variants.length > 0 ? (
+                                                    <select
+                                                        className="mt-2 ml-7 w-[calc(100%-1.75rem)] border border-gold/30 bg-transparent px-3 py-2 font-sans text-[13px] text-choc"
+                                                        value={
+                                                            addonVariants[
+                                                                addon.id
+                                                            ] ?? ''
+                                                        }
+                                                        onChange={(event) =>
+                                                            setAddonVariants(
+                                                                (current) => ({
+                                                                    ...current,
+                                                                    [addon.id]:
+                                                                        event
+                                                                            .target
+                                                                            .value ===
+                                                                        ''
+                                                                            ? null
+                                                                            : Number(
+                                                                                  event
+                                                                                      .target
+                                                                                      .value,
+                                                                              ),
+                                                                }),
+                                                            )
+                                                        }
+                                                    >
+                                                        <option value="">
+                                                            {t(
+                                                                'Choose an option',
+                                                            )}
+                                                        </option>
+                                                        {addon.variants.map(
+                                                            (variant) => (
+                                                                <option
+                                                                    key={
+                                                                        variant.id
+                                                                    }
+                                                                    value={
+                                                                        variant.id
+                                                                    }
+                                                                    disabled={
+                                                                        !variant.in_stock
+                                                                    }
+                                                                >
+                                                                    {
+                                                                        variant.name
+                                                                    }{' '}
+                                                                    ·{' '}
+                                                                    {
+                                                                        variant.display_amount
+                                                                    }
+                                                                </option>
+                                                            ),
+                                                        )}
+                                                    </select>
+                                                ) : null}
+                                            </li>
+                                        );
+                                    })}
+                                </ul>
                             </div>
                         ) : null}
 
@@ -169,7 +342,17 @@ export function ProductDetail({
                                         )}
                                     </p>
                                 ) : (
-                                    <AddToCartButton checkout={checkout} />
+                                    <AddToCartButton
+                                        checkout={checkout}
+                                        addons={selectedAddons}
+                                        blockedReason={
+                                            addonsNeedOption
+                                                ? t(
+                                                      'Please choose an option for each selected add-on.',
+                                                  )
+                                                : null
+                                        }
+                                    />
                                 )}
                             </>
                         ) : lockedOnSale === 'login' ? (

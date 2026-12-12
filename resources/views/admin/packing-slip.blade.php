@@ -39,6 +39,8 @@
         .qty { width: 60pt; text-align: right; }
         th.qty { text-align: right; }
         .subtitle { display: block; font-size: 9pt; color: #5a5048; }
+        .contents { margin: 4pt 0 0; padding: 0 0 0 14pt; font-size: 9pt; color: #5a5048; }
+        .contents li { margin: 0; padding: 1pt 0; }
         .gift { border: 0.75pt solid #c4a35a; padding: 12pt 14pt; page-break-inside: avoid; }
         .gift p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
         @media print {
@@ -90,6 +92,14 @@
                         @endif
                         @if ($line['subtitle'] !== '')
                             <span class="subtitle">{{ $line['subtitle'] }}</span>
+                        @endif
+                        @if (! empty($line['bundle_contents']))
+                            <span class="subtitle">{{ __('This set includes') }}</span>
+                            <ul class="contents">
+                                @foreach ($line['bundle_contents'] as $child)
+                                    <li>{{ $child['name'] }} × {{ $child['quantity'] }}</li>
+                                @endforeach
+                            </ul>
                         @endif
                     </td>
                     <td class="qty">{{ $line['quantity'] }}</td>

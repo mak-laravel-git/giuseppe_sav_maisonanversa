@@ -82,3 +82,33 @@ test('a customer cannot open a packing slip', function () {
     $this->get(route('admin.orders.packing-slip', ['locale' => 'nl', 'order' => $order]))
         ->assertForbidden();
 });
+
+test('a set line on the packing slip lists its frozen children', function () {
+    $set = Product::factory()->bundle()->create(['name' => 'Travel Set']);
+    $order = Order::factory()->create([
+        'product_id' => $set->id,
+        'name' => 'Ada Buyer',
+        'shipping_line1' => 'Meir 1',
+        'shipping_city' => 'Antwerpen',
+        'shipping_postal_code' => '2000',
+        'shipping_country' => 'BE',
+    ]);
+
+    $order->items()->where('product_id', $set->id)->sole()->update([
+        'quantity' => 2,
+        'unit_amount' => '90.00',
+        'bundle_snapshot' => [
+            ['product_id' => 1, 'product_variant_id' => null, 'quantity' => 1, 'name' => 'Bag'],
+            ['product_id' => 2, 'product_variant_id' => null, 'quantity' => 2, 'name' => 'Strap'],
+        ],
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.orders.packing-slip', ['locale' => 'nl', 'order' => $order]))
+        ->assertOk()
+        ->assertSee('Travel Set')
+        ->assertSee(__('This set includes'))
+        ->assertSee('Bag × 2')
+        ->assertSee('Strap × 4')
+        ->assertDontSee('90.00');
+});

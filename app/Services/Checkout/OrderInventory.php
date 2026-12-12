@@ -6,6 +6,7 @@ use App\Enums\EditionPieceStatus;
 use App\Models\EditionPiece;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Services\Edition\BundleStock;
 use App\Services\Edition\EditionInventory;
 use App\Services\Edition\SimpleStock;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +21,7 @@ class OrderInventory
     public function __construct(
         private EditionInventory $inventory,
         private SimpleStock $simpleStock,
+        private BundleStock $bundleStock,
     ) {}
 
     public function release(Order $order): void
@@ -66,7 +68,7 @@ class OrderInventory
             return;
         }
 
-        $this->simpleStock->release($locked->product, $units, $locked->product_variant_id);
+        $this->giveBackStock($locked, $units);
         $locked->increment('released_quantity', $units);
     }
 
@@ -88,8 +90,25 @@ class OrderInventory
             return;
         }
 
-        $this->simpleStock->release($item->product, $outstanding, $item->product_variant_id);
+        $this->giveBackStock($item, $outstanding);
         $item->update(['released_quantity' => $item->quantity]);
+    }
+
+    /**
+     * Sets restore children from the frozen snapshot even if the product was later
+     * retyped; ordinary stock lines go through SimpleStock.
+     */
+    private function giveBackStock(OrderItem $item, int $units): void
+    {
+        $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+
+        if ($snapshot !== []) {
+            $this->bundleStock->releaseFromSnapshot($item->product, $snapshot, $units);
+
+            return;
+        }
+
+        $this->simpleStock->release($item->product, $units, $item->product_variant_id);
     }
 
     /**

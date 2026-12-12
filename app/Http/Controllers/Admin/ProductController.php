@@ -21,6 +21,8 @@ use App\Http\Requests\Admin\UpdateProductSectionTranslationsRequest;
 use App\Http\Requests\Admin\UpdateProductTranslationsRequest;
 use App\Models\EditionPiece;
 use App\Models\Product;
+use App\Models\ProductAddonLink;
+use App\Models\ProductBundleItem;
 use App\Models\ProductFaq;
 use App\Models\ProductSection;
 use App\Models\ProductSectionItem;
@@ -164,6 +166,9 @@ class ProductController extends Controller
             'sections.items.translations',
             'sections.translations',
             'faqs.translations',
+            'bundleItems.child',
+            'bundleItems.variant',
+            'addonLinks.addon',
         ]);
 
         return Inertia::render('admin/products/show', [
@@ -200,6 +205,19 @@ class ProductController extends Controller
             return $product;
         });
 
+        if ($product->isBundle()) {
+            Inertia::flash('toast', [
+                'type' => 'success',
+                'message' => __('Set created. Add the products it contains under Set contents.'),
+            ]);
+
+            return redirect()->route('admin.products.edit', [
+                'locale' => $locale,
+                'product' => $product->id,
+                'step' => 'pricing',
+            ]);
+        }
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Product created.')]);
 
         return redirect()->route('admin.products.show', [
@@ -210,12 +228,13 @@ class ProductController extends Controller
 
     public function edit(string $locale, Product $product): Response
     {
-        $product->loadMissing('sections.items', 'faqs', 'variants');
+        $product->loadMissing('sections.items', 'faqs', 'variants', 'bundleItems.variant', 'addonLinks');
 
         return Inertia::render('admin/products/edit', [
             'product' => $this->formProduct($product, $locale),
             'sectionCatalogue' => ProductSectionKey::catalogue(),
             'ritualCandidates' => $this->ritualCandidates($product),
+            'simpleProductCandidates' => $this->simpleProductCandidates($product),
         ]);
     }
 
@@ -245,6 +264,30 @@ class ProductController extends Controller
             }
 
             $product->update($payload);
+
+            if (! $product->isBundle()) {
+                $product->bundleItems()->delete();
+            }
+
+            if (! $product->isSimple()) {
+                $product->variants()->delete();
+                // Leaving Simple: drop this product from every set and add-on link
+                // that pointed at it, so composition never keeps a non-Simple child.
+                $affectedBundleIds = $product->bundleMemberships()->pluck('bundle_product_id')->unique()->all();
+                $product->bundleMemberships()->delete();
+                $product->addonMemberships()->delete();
+
+                foreach ($affectedBundleIds as $bundleId) {
+                    $bundle = Product::query()->find($bundleId);
+                    if ($bundle !== null) {
+                        app(EditionInventory::class)->bust($bundle);
+                    }
+                }
+            }
+
+            if ($product->isLimitedEdition()) {
+                $product->addonLinks()->delete();
+            }
 
             if (array_key_exists('sections', $validated)) {
                 $this->syncSections($product, $validated['sections'] ?? [], $locale);
@@ -1168,7 +1211,50 @@ class ProductController extends Controller
                 ])
                 ->values()
                 ->all(),
+            'bundle_items' => $product->bundleItems
+                ->map(fn (ProductBundleItem $item): array => [
+                    'child_product_id' => (string) $item->child_product_id,
+                    'product_variant_id' => $item->product_variant_id !== null ? (string) $item->product_variant_id : '',
+                    'quantity' => (string) $item->quantity,
+                ])
+                ->values()
+                ->all(),
+            'addon_links' => $product->addonLinks
+                ->map(fn (ProductAddonLink $link): array => [
+                    'addon_product_id' => (string) $link->addon_product_id,
+                ])
+                ->values()
+                ->all(),
         ];
+    }
+
+    /**
+     * Simple products (with their options) that may become set children or add-ons.
+     *
+     * @return list<array{id: int, name: string, variants: list<array{id: int, name: string}>}>
+     */
+    private function simpleProductCandidates(?Product $except = null): array
+    {
+        return Product::query()
+            ->where('type', ProductType::Simple)
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except->id))
+            ->with('variants')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Product $candidate): array => [
+                'id' => $candidate->id,
+                'name' => $candidate->defaultLocaleName(),
+                'variants' => $candidate->variants
+                    ->map(fn (ProductVariant $variant): array => [
+                        'id' => $variant->id,
+                        'name' => $variant->name,
+                    ])
+                    ->values()
+                    ->all(),
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -1251,6 +1337,21 @@ class ProductController extends Controller
         foreach (self::TRANSLATION_COLUMNS as $column) {
             $data[$column] = $product->translated($column, $locale);
         }
+
+        $data['bundle_composition'] = $product->isBundle()
+            ? $product->bundleCompositionShare($locale)
+            : [];
+
+        $data['linked_addons'] = $product->isLimitedEdition()
+            ? []
+            : $product->addonLinks
+                ->map(fn (ProductAddonLink $link): ?array => $link->addon === null ? null : [
+                    'id' => $link->addon->id,
+                    'name' => $link->addon->translated('name', $locale) ?: $link->addon->defaultLocaleName(),
+                ])
+                ->filter()
+                ->values()
+                ->all();
 
         return $data;
     }

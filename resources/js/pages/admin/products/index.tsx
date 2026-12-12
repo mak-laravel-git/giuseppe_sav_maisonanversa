@@ -131,7 +131,7 @@ export default function ProductsIndex({
                 <AdminPageHeader
                     title={t('Product')}
                     description={t(
-                        'Manage limited editions and simple stock products.',
+                        'Manage limited editions, sets and simple stock products.',
                     )}
                     icon={Package}
                 >
@@ -171,6 +171,9 @@ export default function ProductsIndex({
                             </SelectItem>
                             <SelectItem value="limited_edition">
                                 {t('Limited edition')}
+                            </SelectItem>
+                            <SelectItem value="bundle">
+                                {t('Sets')}
                             </SelectItem>
                             <SelectItem value="simple">
                                 {t('Simple stock')}
@@ -287,7 +290,9 @@ export default function ProductsIndex({
                                         <TableCell>
                                             {product.type === 'limited_edition'
                                                 ? t('Limited edition')
-                                                : t('Simple stock')}
+                                                : product.type === 'bundle'
+                                                  ? t('Set')
+                                                  : t('Simple stock')}
                                         </TableCell>
                                         <TableCell>
                                             € {product.amount}

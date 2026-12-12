@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Product;
 use App\Support\Imagery;
 use Illuminate\Support\Facades\File;
 
@@ -102,14 +103,70 @@ test('the home product section keeps the three-column founding edition layout', 
 
     expect($source)
         ->toContain('ma-lg:grid-cols-[1fr_1.3fr_1fr]')
-        ->toContain('asset="heritage-001-front"')
+        ->toContain('ProductCover')
         ->toContain('aspect-3/4')
-        ->toContain('001 / 100')
+        ->toContain('001 / {totalLabel}')
         ->toContain('Pieces Only')
         ->not->toContain('hidden ma-lg:block');
 
     expect(Imagery::existingPaths())
         ->toContain('images/product/heritage-001-front.png');
+});
+
+test('the home page product block reads name intro features cover and status from the founding product', function () {
+    $product = Product::founding();
+    expect($product)->not->toBeNull();
+
+    $trust = $product->sections()->where('key', 'trust')->first();
+    expect($trust)->not->toBeNull();
+
+    $trust->items()->delete();
+    $trust->items()->create(['title' => 'Carbon frame', 'icon' => '◇', 'sort_order' => 0]);
+    $trust->items()->create(['title' => 'Slagvlak in titanium', 'icon' => '◇', 'sort_order' => 1]);
+
+    $product->forceFill([
+        'description' => 'Dashboard intro for the homepage block.',
+        'eyebrow' => 'Dashboard eyebrow',
+        'edition_total' => 100,
+        'gallery' => ['heritage-001-front'],
+    ])->saveQuietly();
+
+    $this->get('/nl')->assertOk()->assertInertia(fn ($page) => $page
+        ->component('maison/home')
+        ->where('product.name', $product->fresh()->translated('name', 'nl'))
+        ->where('product.eyebrow', 'Dashboard eyebrow')
+        ->where('product.intro', 'Dashboard intro for the homepage block.')
+        ->where('product.cover', 'heritage-001-front')
+        ->where('product.edition_total', 100)
+        ->where('product.features', ['Carbon frame', 'Slagvlak in titanium'])
+    );
+});
+
+test('the home page falls back to specs when trust badges are empty', function () {
+    $product = Product::founding();
+    expect($product)->not->toBeNull();
+
+    $trust = $product->sections()->where('key', 'trust')->first();
+    $specs = $product->sections()->where('key', 'specs')->first();
+    expect($trust)->not->toBeNull();
+    expect($specs)->not->toBeNull();
+
+    $trust->items()->delete();
+    $specs->items()->delete();
+    $specs->items()->create([
+        'title' => 'Frame',
+        'body' => 'Carbon',
+        'sort_order' => 0,
+    ]);
+    $specs->items()->create([
+        'title' => 'Face',
+        'body' => 'Titanium',
+        'sort_order' => 1,
+    ]);
+
+    $this->get('/nl')->assertOk()->assertInertia(fn ($page) => $page
+        ->where('product.features', ['Frame: Carbon', 'Face: Titanium'])
+    );
 });
 
 test('the content grid uses crawlable links rather than click handlers on divs', function () {

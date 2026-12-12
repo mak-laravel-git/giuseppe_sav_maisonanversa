@@ -28,6 +28,10 @@ class StoreCartItemRequest extends FormRequest
             'edition_piece_id' => ['sometimes', 'nullable', 'integer', Rule::exists('edition_pieces', 'id')],
             'product_variant_id' => ['sometimes', 'nullable', 'integer', Rule::exists('product_variants', 'id')],
             'quantity' => ['sometimes', 'integer', 'min:1', 'max:'.(int) config('maison.checkout.cart_max_quantity', 10)],
+            'addon_product_ids' => ['sometimes', 'array', 'max:10'],
+            'addon_product_ids.*' => ['integer', 'distinct', 'exists:products,id'],
+            'addon_variants' => ['sometimes', 'array'],
+            'addon_variants.*' => ['nullable', 'integer', 'exists:product_variants,id'],
         ];
     }
 }

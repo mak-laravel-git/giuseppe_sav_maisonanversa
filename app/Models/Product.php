@@ -8,6 +8,7 @@ use App\Enums\ProductStatus;
 use App\Enums\ProductType;
 use App\Models\Concerns\TranslatesWithDeepL;
 use App\Observers\ProductObserver;
+use App\Services\Edition\BundleStock;
 use App\Services\Stripe\StripeCatalog;
 use App\Support\Imagery;
 use App\Support\LongDescription;
@@ -19,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -147,6 +149,50 @@ class Product extends Model
     }
 
     /**
+     * Children of a Set (bundle), each with how many units one set takes.
+     *
+     * @return HasMany<ProductBundleItem, $this>
+     */
+    public function bundleItems(): HasMany
+    {
+        return $this->hasMany(ProductBundleItem::class, 'bundle_product_id')
+            ->orderBy('position')
+            ->orderBy('id');
+    }
+
+    /**
+     * Optional extras offered on this product's page.
+     *
+     * @return HasMany<ProductAddonLink, $this>
+     */
+    public function addonLinks(): HasMany
+    {
+        return $this->hasMany(ProductAddonLink::class)
+            ->orderBy('position')
+            ->orderBy('id');
+    }
+
+    /**
+     * Set rows where this product is a child (not the set itself).
+     *
+     * @return HasMany<ProductBundleItem, $this>
+     */
+    public function bundleMemberships(): HasMany
+    {
+        return $this->hasMany(ProductBundleItem::class, 'child_product_id');
+    }
+
+    /**
+     * Parent pages that offer this product as an optional add-on.
+     *
+     * @return HasMany<ProductAddonLink, $this>
+     */
+    public function addonMemberships(): HasMany
+    {
+        return $this->hasMany(ProductAddonLink::class, 'addon_product_id');
+    }
+
+    /**
      * @return HasMany<ProductNotifyRequest, $this>
      */
     public function notifyRequests(): HasMany
@@ -197,6 +243,11 @@ class Product extends Model
         return $this->type === ProductType::Simple;
     }
 
+    public function isBundle(): bool
+    {
+        return $this->type === ProductType::Bundle;
+    }
+
     /**
      * Whether the buyer has to choose an option. Only a stock product has options;
      * a limited edition is told apart by its number.
@@ -208,10 +259,14 @@ class Product extends Model
 
     /**
      * What is in stock: the options' stock added up when the product has options,
-     * else the product's own stock.
+     * complete sets when it is a Set, else the product's own stock.
      */
     public function stockOnHand(): int
     {
+        if ($this->isBundle()) {
+            return app(BundleStock::class)->availableSets($this);
+        }
+
         if ($this->hasVariants()) {
             return (int) $this->variants()->sum('stock_quantity');
         }
@@ -290,9 +345,16 @@ class Product extends Model
      */
     public function isPurchasableBy(?User $user): bool
     {
-        return $this->isOnSale()
-            && $this->isVisibleTo($user)
-            && $this->isPriceVisibleTo($user);
+        if (! $this->isOnSale() || ! $this->isVisibleTo($user) || ! $this->isPriceVisibleTo($user)) {
+            return false;
+        }
+
+        // An empty set has nothing to sell; stock itself is checked at the bag.
+        if ($this->isBundle() && $this->bundleItems()->doesntExist()) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Only a coming soon product the visitor can see takes "notify me" signups. */
@@ -514,7 +576,70 @@ class Product extends Model
             'currency' => $this->currency,
             'expected_delivery_label' => $this->translated('expected_delivery_label', $locale),
             'edition_total' => $this->edition_total,
+            'type' => $this->type->value,
+            'bundle_items' => $this->isBundle() ? $this->bundleCompositionShare($locale) : [],
+            'addons' => $this->addonShare($viewer),
         ];
+    }
+
+    /**
+     * What a Set contains, for the product page (read-only).
+     *
+     * @return list<array{name: string, quantity: int}>
+     */
+    public function bundleCompositionShare(?string $locale = null): array
+    {
+        $this->loadMissing(['bundleItems.child', 'bundleItems.variant']);
+
+        return $this->bundleItems
+            ->map(function (ProductBundleItem $item) use ($locale): array {
+                $name = $item->child?->translated('name', $locale) ?? __('Product');
+
+                if ($item->variant !== null) {
+                    $name .= ' · '.$item->variant->label($locale);
+                }
+
+                return [
+                    'name' => $name,
+                    'quantity' => (int) $item->quantity,
+                ];
+            })
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Optional extras the visitor may add from this product page.
+     *
+     * @return list<array{id: int, name: string, amount: string, display_amount: string, price_lock: string|null, variants: list<array{id: int, name: string, amount: string, display_amount: string, in_stock: bool}>, in_stock: bool}>
+     */
+    public function addonShare(?User $viewer = null): array
+    {
+        $this->loadMissing(['addonLinks.addon.variants']);
+
+        return $this->addonLinks
+            ->map(function (ProductAddonLink $link) use ($viewer): ?array {
+                $addon = $link->addon;
+
+                if ($addon === null || ! $addon->isSimple() || ! $addon->isPurchasableBy($viewer)) {
+                    return null;
+                }
+
+                $priceLock = $addon->priceLockFor($viewer);
+
+                return [
+                    'id' => $addon->id,
+                    'name' => $addon->translated('name'),
+                    'amount' => $priceLock === null ? (string) $addon->amount : '',
+                    'display_amount' => $priceLock === null ? Money::format((string) $addon->amount) : '',
+                    'price_lock' => $priceLock,
+                    'variants' => $priceLock === null ? $addon->variantShare() : [],
+                    'in_stock' => $addon->stockOnHand() > 0,
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**
@@ -563,6 +688,103 @@ class Product extends Model
         );
 
         return $section?->toPageShare($locale)['items'] ?? [];
+    }
+
+    /**
+     * Homepage product block: name, intro, cover, status, feature bullets and includes.
+     * Feature bullets prefer the Trust section (also the product trust strip); when
+     * that is empty they fall back to Specs (`title: body`), then Craft titles.
+     *
+     * @return array{
+     *     name: string,
+     *     eyebrow: string,
+     *     intro: string,
+     *     status: string,
+     *     edition_total: int|null,
+     *     cover: string|null,
+     *     features: list<string>,
+     *     includes: list<string>
+     * }
+     */
+    public function toHomeShare(?string $locale = null): array
+    {
+        $this->loadMissing('sections.items');
+
+        $gallery = $this->resolvedGallery();
+        $name = $this->translated('name', $locale);
+        $eyebrow = $this->translated('eyebrow', $locale);
+
+        return [
+            'name' => $name,
+            'eyebrow' => $eyebrow !== '' ? $eyebrow : $name,
+            'intro' => $this->translated('description', $locale),
+            'status' => ($this->status ?? ProductStatus::Active)->value,
+            'edition_total' => $this->edition_total,
+            'cover' => $gallery[0] ?? null,
+            'features' => $this->homeFeatureShare($locale),
+            'includes' => $this->homeItemTitles(ProductSectionKey::Includes, $locale),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function homeFeatureShare(?string $locale): array
+    {
+        $trust = $this->homeItemTitles(ProductSectionKey::Trust, $locale);
+
+        if ($trust !== []) {
+            return $trust;
+        }
+
+        $specs = $this->visibleSectionItems(ProductSectionKey::Specs, $locale)
+            ->map(function (array $item): string {
+                $title = trim((string) ($item['title'] ?? ''));
+                $body = trim((string) ($item['body'] ?? ''));
+
+                if ($title !== '' && $body !== '') {
+                    return "{$title}: {$body}";
+                }
+
+                return $title !== '' ? $title : $body;
+            })
+            ->filter(fn (string $value): bool => $value !== '')
+            ->values()
+            ->all();
+
+        if ($specs !== []) {
+            return $specs;
+        }
+
+        return $this->homeItemTitles(ProductSectionKey::Craft, $locale);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function homeItemTitles(ProductSectionKey $key, ?string $locale): array
+    {
+        return $this->visibleSectionItems($key, $locale)
+            ->map(fn (array $item): string => trim((string) ($item['title'] ?? '')))
+            ->filter(fn (string $value): bool => $value !== '')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function visibleSectionItems(ProductSectionKey $key, ?string $locale)
+    {
+        $section = $this->sections->first(
+            fn (ProductSection $section): bool => $section->key === $key && $section->is_visible,
+        );
+
+        if ($section === null) {
+            return collect();
+        }
+
+        return collect($section->toPageShare($locale)['items'] ?? []);
     }
 
     /**

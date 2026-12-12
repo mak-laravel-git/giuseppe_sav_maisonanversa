@@ -5,9 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Enums\HomeHeroAction;
 use App\Enums\HomeHeroMediaSlot;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Admin\TranslateHomeHeroRequest;
 use App\Http\Requests\Admin\UpdateHomeHeroRequest;
-use App\Http\Requests\Admin\UpdateHomeHeroTranslationsRequest;
 use App\Models\HomeHero;
 use App\Support\HomeHeroPresenter;
 use App\Support\Imagery;
@@ -26,19 +24,22 @@ class HomeHeroController extends Controller
 
         return Inertia::render('admin/home-hero/edit', [
             'hero' => $this->formPayload($hero, $presenter),
+            'contents' => $this->contentsBundle($hero, $presenter),
             'actions' => $this->actionOptions(),
             'pages' => $this->pageOptions(),
             'fallbackImageUrl' => Imagery::assetUrl('hero-mansion'),
             'locales' => array_values(config('maison.locales')),
-            'translations' => $this->translationBundle($hero),
-            'translationStatus' => $this->translationStatus($hero),
         ]);
     }
 
     public function update(UpdateHomeHeroRequest $request, string $locale): RedirectResponse
     {
         $hero = HomeHero::current();
-        $data = $request->safe()->except(['image', 'remove_image']);
+        $validated = $request->validated();
+        $contents = $validated['contents'];
+        $sourceLocale = (string) config('maison.default_locale');
+
+        $data = $request->safe()->except(['image', 'remove_image', 'contents']);
 
         foreach (HomeHero::SLOTS as $slot) {
             $action = HomeHeroAction::from((string) $data["{$slot}_action"]);
@@ -46,6 +47,10 @@ class HomeHeroController extends Controller
             if (! $action->needsTarget()) {
                 $data["{$slot}_target"] = null;
             }
+        }
+
+        foreach (HomeHero::LOCALIZED_COLUMNS as $column) {
+            $data[$column] = (string) ($contents[$sourceLocale][$column] ?? '');
         }
 
         if ($request->hasFile('image')) {
@@ -56,31 +61,7 @@ class HomeHeroController extends Controller
             $data['image_path'] = null;
         }
 
-        $hero->update($data);
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Home hero saved.')]);
-
-        return back();
-    }
-
-    public function updateTranslations(
-        UpdateHomeHeroTranslationsRequest $request,
-        string $locale,
-    ): RedirectResponse {
-        $hero = HomeHero::current();
-        $data = $request->validated();
-        $sourceLocale = (string) config('maison.default_locale');
-
-        HomeHero::withoutEvents(function () use ($hero, $data, $sourceLocale): void {
-            $source = [];
-
-            foreach (HomeHero::TRANSLATION_COLUMNS as $column) {
-                $source[$column] = $data[$sourceLocale][$column];
-            }
-
-            $hero->update($source);
-        });
-
+        $hero->updateWithoutTranslating($data);
         $hero->refresh();
 
         foreach ($this->translationLocales() as $targetLocale) {
@@ -88,46 +69,22 @@ class HomeHeroController extends Controller
                 continue;
             }
 
-            foreach (HomeHero::TRANSLATION_COLUMNS as $column) {
+            foreach (HomeHero::LOCALIZED_COLUMNS as $column) {
                 $hero->translations()->updateOrCreate(
                     [
                         'locale' => $targetLocale,
                         'column' => $column,
                     ],
                     [
-                        'value' => $data[$targetLocale][$column],
+                        'value' => (string) ($contents[$targetLocale][$column] ?? ''),
                         'source_hash' => $hero->translationSourceHash($column),
+                        'is_manual' => true,
                     ],
                 );
             }
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Translations saved.')]);
-
-        return back();
-    }
-
-    public function translate(TranslateHomeHeroRequest $request, string $locale): RedirectResponse
-    {
-        $hero = HomeHero::current();
-        $targetLocale = $request->validated('target_locale');
-
-        if (filled($targetLocale)) {
-            $hero->translations()
-                ->where('locale', $targetLocale)
-                ->whereIn('column', HomeHero::TRANSLATION_COLUMNS)
-                ->delete();
-
-            $hero->dispatchDeepLTranslation([$targetLocale]);
-        } else {
-            $hero->translations()
-                ->whereIn('column', HomeHero::TRANSLATION_COLUMNS)
-                ->delete();
-
-            $hero->dispatchDeepLTranslation();
-        }
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Translations are being updated.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Home hero saved.')]);
 
         return back();
     }
@@ -142,27 +99,62 @@ class HomeHeroController extends Controller
             'media_type' => $hero->media_type->value,
             'media' => $this->mediaUrls($hero, $presenter),
             'show_counter' => $hero->show_counter,
+            'title' => (string) $hero->title,
+            'title_accent' => (string) $hero->title_accent,
+            'tagline' => (string) $hero->tagline,
         ];
-
-        foreach ([
-            'eyebrow',
-            'title',
-            'title_accent',
-            'tagline',
-            'counter_line_one',
-            'counter_line_two',
-        ] as $column) {
-            $payload[$column] = (string) $hero->getAttribute($column);
-        }
 
         foreach (HomeHero::SLOTS as $slot) {
             $action = $hero->{$slot.'_action'};
-            $payload["{$slot}_label"] = (string) $hero->getAttribute("{$slot}_label");
             $payload["{$slot}_action"] = $action instanceof HomeHeroAction ? $action->value : (string) $action;
             $payload["{$slot}_target"] = (string) ($hero->{$slot.'_target'} ?? '');
         }
 
         return $payload;
+    }
+
+    /**
+     * Per-locale form values. NL uses the model columns. EN/FR use their
+     * translation rows when present; otherwise a dictionary suggestion so the
+     * three tabs are not identical Dutch.
+     *
+     * @return array<string, array<string, string>>
+     */
+    private function contentsBundle(HomeHero $hero, HomeHeroPresenter $presenter): array
+    {
+        $bundle = [];
+        $sourceLocale = (string) config('maison.default_locale');
+
+        $hero->loadMissing('translations');
+
+        foreach ($this->translationLocales() as $targetLocale) {
+            $bundle[$targetLocale] = [];
+
+            foreach (HomeHero::LOCALIZED_COLUMNS as $column) {
+                $source = (string) ($hero->getAttribute($column) ?? '');
+
+                if ($targetLocale === $sourceLocale) {
+                    $bundle[$targetLocale][$column] = $source;
+
+                    continue;
+                }
+
+                $row = $hero->translations->first(
+                    fn ($translation): bool => $translation->locale === $targetLocale
+                        && $translation->column === $column,
+                );
+
+                if (filled($row?->value)) {
+                    $bundle[$targetLocale][$column] = (string) $row->value;
+
+                    continue;
+                }
+
+                $bundle[$targetLocale][$column] = $presenter->localizeCopy($source, $targetLocale);
+            }
+        }
+
+        return $bundle;
     }
 
     /**
@@ -216,47 +208,6 @@ class HomeHeroController extends Controller
     private function translationLocales(): array
     {
         return array_values(config('maison.locales'));
-    }
-
-    /**
-     * @return array<string, array<string, string>>
-     */
-    private function translationBundle(HomeHero $hero): array
-    {
-        $bundle = [];
-
-        foreach ($this->translationLocales() as $targetLocale) {
-            $bundle[$targetLocale] = [];
-
-            foreach (HomeHero::TRANSLATION_COLUMNS as $column) {
-                $bundle[$targetLocale][$column] = $hero->translated($column, $targetLocale);
-            }
-        }
-
-        return $bundle;
-    }
-
-    /**
-     * @return array<string, array<string, bool>>
-     */
-    private function translationStatus(HomeHero $hero): array
-    {
-        $sourceLocale = (string) config('maison.default_locale');
-        $status = [];
-
-        foreach ($this->translationLocales() as $targetLocale) {
-            $status[$targetLocale] = [];
-
-            foreach (HomeHero::TRANSLATION_COLUMNS as $column) {
-                $status[$targetLocale][$column] = $targetLocale === $sourceLocale
-                    || $hero->translations->contains(
-                        fn ($translation): bool => $translation->locale === $targetLocale
-                            && $translation->column === $column,
-                    );
-            }
-        }
-
-        return $status;
     }
 
     private function storeImage(UploadedFile $file): string

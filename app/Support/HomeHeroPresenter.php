@@ -94,16 +94,63 @@ class HomeHeroPresenter
     }
 
     /**
-     * When DeepL rows are missing, CMS still stores Dutch source text. Map known
-     * phrases through lang/{locale}.json so EN/FR storefronts do not leak NL.
+     * Map CMS copy into $locale. Manual EN/FR translation rows win via
+     * translated() before this runs. When a row is missing, Dutch source is
+     * still on the model — resolve it through the English-keyed lang files
+     * (nl.json values → English keys → target locale) so storefronts do not
+     * leak Dutch.
      */
-    private function localizeCopy(string $value, string $locale): string
+    public function localizeCopy(string $value, string $locale): string
     {
         if ($value === '') {
             return $value;
         }
 
-        return __($value, [], $locale);
+        // Seeded / English-keyed CMS text resolves through lang/{locale}.json.
+        $direct = __($value, [], $locale);
+
+        if ($direct !== $value) {
+            return $direct;
+        }
+
+        if ($locale === (string) config('maison.default_locale')) {
+            return $value;
+        }
+
+        // Production rows may store Dutch while dictionaries stay English-keyed.
+        $englishKey = $this->englishKeyForDutch($value);
+
+        if ($englishKey === null) {
+            return $value;
+        }
+
+        return $locale === 'en' ? $englishKey : __($englishKey, [], $locale);
+    }
+
+    /**
+     * Lang JSON is keyed by English. Home hero source columns are Dutch, so
+     * reverse-map a Dutch phrase to its English key via lang/nl.json.
+     */
+    private function englishKeyForDutch(string $dutch): ?string
+    {
+        static $map = null;
+
+        if ($map === null) {
+            $lines = json_decode((string) file_get_contents(lang_path('nl.json')), true);
+            $map = [];
+
+            if (is_array($lines)) {
+                foreach ($lines as $english => $nl) {
+                    if (! is_string($english) || ! is_string($nl) || $nl === '') {
+                        continue;
+                    }
+
+                    $map[trim($nl)] = $english;
+                }
+            }
+        }
+
+        return $map[trim($dutch)] ?? null;
     }
 
     public function imageUrl(HomeHero $hero): ?string

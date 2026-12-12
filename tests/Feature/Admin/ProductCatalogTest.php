@@ -108,6 +108,55 @@ test('staff can filter the product catalog by search type status and founding ci
         );
 });
 
+test('staff can filter the product catalog by set type', function () {
+    Product::factory()->create([
+        'name' => 'Cloth',
+        'slug' => 'cloth-simple',
+        'type' => ProductType::Simple,
+    ]);
+    Product::factory()->bundle()->create([
+        'name' => 'Travel Set',
+        'slug' => 'travel-set',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.products.index', [
+            'type' => ProductType::Bundle->value,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('products.data', 1)
+            ->where('products.data.0.type', ProductType::Bundle->value)
+            ->where('products.data.0.slug', 'travel-set')
+            ->where('filters.type', ProductType::Bundle->value)
+        );
+});
+
+test('creating a set opens edit on Set contents', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.store'), [
+            'name' => 'Court Set',
+            'slug' => 'court-set',
+            'type' => ProductType::Bundle->value,
+            'amount' => '120.00',
+            'is_published' => false,
+            'grants_founding_circle' => false,
+        ])
+        ->assertRedirect(route('admin.products.edit', [
+            'locale' => 'nl',
+            'product' => Product::query()->where('slug', 'court-set')->value('id'),
+            'step' => 'pricing',
+        ]))
+        ->assertInertiaFlash('toast.type', 'success')
+        ->assertInertiaFlash(
+            'toast.message',
+            __('Set created. Add the products it contains under Set contents.'),
+        );
+
+    expect(Product::query()->where('slug', 'court-set')->sole()->type)
+        ->toBe(ProductType::Bundle);
+});
+
 test('staff can change catalog page size within the whitelist', function () {
     Product::factory()->count(20)->create();
 
