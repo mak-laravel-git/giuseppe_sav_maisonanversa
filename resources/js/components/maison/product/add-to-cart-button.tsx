@@ -1,10 +1,13 @@
 import { usePage } from '@inertiajs/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EditionPickerModal } from '@/components/maison/modals/edition-picker-modal';
 import type { OrderProductContext } from '@/components/maison/shell/shell-actions';
 import { MaisonButton } from '@/components/maison/ui/maison-button';
-import { useAddToBag } from '@/hooks/use-add-to-bag';
+import {
+    type BagAddonSelection,
+    useAddToBag,
+} from '@/hooks/use-add-to-bag';
 
 /**
  * Puts the product in the bag, for a member or a visitor without an account
@@ -14,12 +17,16 @@ import { useAddToBag } from '@/hooks/use-add-to-bag';
  * button at all.
  *
  * `checkout` is the product being viewed; without it the shared (founding)
- * product is meant.
+ * product is meant. Optional `addons` are extras already chosen on the page.
  */
 export function AddToCartButton({
     checkout,
+    addons = [],
+    blockedReason = null,
 }: {
     checkout?: OrderProductContext;
+    addons?: BagAddonSelection[];
+    blockedReason?: string | null;
 }) {
     const { t } = useTranslation();
     const { auth, checkout: sharedCheckout } = usePage().props;
@@ -27,10 +34,17 @@ export function AddToCartButton({
     const [picking, setPicking] = useState(false);
     const [variantId, setVariantId] = useState<number | null>(null);
     const [choiceError, setChoiceError] = useState(false);
+    const [blockedVisible, setBlockedVisible] = useState(false);
+
+    useEffect(() => {
+        if (!blockedReason) {
+            setBlockedVisible(false);
+        }
+    }, [blockedReason]);
 
     const product = checkout ?? sharedCheckout;
     const productId = product?.productId ?? null;
-    const isLimited = product?.productType !== 'simple';
+    const isLimited = product?.productType === 'limited_edition';
     const variants = product?.variants ?? [];
     const chosenVariant = variants.find((variant) => variant.id === variantId);
 
@@ -43,6 +57,12 @@ export function AddToCartButton({
     }
 
     function start(): void {
+        if (blockedReason) {
+            setBlockedVisible(true);
+
+            return;
+        }
+
         if (variants.length > 0 && chosenVariant === undefined) {
             setChoiceError(true);
 
@@ -71,6 +91,7 @@ export function AddToCartButton({
             },
             editionPieceId,
             chosenVariant?.id,
+            addons,
         );
     }
 
@@ -137,6 +158,14 @@ export function AddToCartButton({
                         addProduct(edition.editionPieceId);
                     }}
                 />
+            ) : null}
+            {blockedVisible && blockedReason ? (
+                <p
+                    role="alert"
+                    className="mb-3 text-center font-sans text-[10px] tracking-[0.12em] text-choc3"
+                >
+                    {blockedReason}
+                </p>
             ) : null}
             {error ? (
                 <p

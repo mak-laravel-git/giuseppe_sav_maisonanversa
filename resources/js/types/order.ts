@@ -12,6 +12,12 @@ export type OrderItemReturn = {
     back_in_stock: boolean;
 };
 
+/** Frozen children of a Set line (total units for the ordered quantity). */
+export type OrderBundleContent = {
+    name: string;
+    quantity: number;
+};
+
 /** One line of an order: what was bought and what has become of it. */
 export type OrderItemLine = {
     id: number;
@@ -26,6 +32,8 @@ export type OrderItemLine = {
     /** The VAT inside this line; null on orders placed before VAT was recorded. */
     vat_amount: string | null;
     vat_rate: string | null;
+    /** Set composition from the order-line snapshot; empty for non-sets. */
+    bundle_contents?: OrderBundleContent[];
     returnable_quantity: number;
     returns: OrderItemReturn[];
 };

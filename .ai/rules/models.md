@@ -27,6 +27,9 @@ meta_title, meta_description, meta_keywords, and og_image are optional. Never co
 ## Product SEO is never auto-filled
 Product SEO columns stay empty when unset. Do not copy name, description, or gallery into them. MaisonSeo applies fallbacks at render time only.
 
+## Product types: limited edition, simple, and set
+`ProductType` is `limited_edition`, `simple`, or `bundle`. Sets use `bundleItems()` / `ProductBundleItem`; optional storefront extras use `addonLinks()` / `ProductAddonLink`. Only Simple products may be set children or add-ons. Changing type away from Bundle deletes that product's bundle items; away from Simple deletes variants and also removes this product from every other set (`bundleMemberships`) and add-on link (`addonMemberships`); Limited Edition clears this product's own addon links. `BundleStock` treats a non-Simple or option-less-needed child as unsellable (available 0 / reserve fails) so a stale composition cannot no-op through `SimpleStock`. An empty set is not `isPurchasableBy`. Sold set lines keep `order_items.bundle_snapshot`; UI and packing use `OrderItem::bundleComposition()`, not live membership.
+
 ## Inquiries are not DeepL-translated
 Contact booking, consult, and feedback share the Inquiry model. Do not add TranslatesWithDeepL. Store a stable Dutch subject from InquiryType, not the translated heading. Cap is 2 submissions per type per 24 hours, matching IP or device cookie or user_id.
 

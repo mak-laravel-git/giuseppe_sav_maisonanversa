@@ -26,6 +26,7 @@ class OrderPackingSlipController extends Controller
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
                     : null,
                 'quantity' => (int) $item->quantity,
+                'bundle_contents' => $item->bundleComposition(),
             ])
             ->values()
             ->all();

@@ -47,7 +47,7 @@ class CartPresenter
         $user = $owner->asUser();
         $lapsed = $this->holds->dropLapsed($owner);
 
-        $cartItems = $owner->cartItems()->with(['product', 'editionPiece', 'variant'])->get();
+        $cartItems = $owner->cartItems()->with(['product.bundleItems', 'editionPiece', 'variant'])->get();
         $priceNotices = $this->priceChanges($cartItems, $user);
 
         $lines = $cartItems->map(fn (CartItem $item): array => $this->line($item, $owner))->values();
@@ -196,6 +196,13 @@ class CartPresenter
     {
         $eyebrow = trim((string) ($product->translated('hero_eyebrow') ?: $product->translated('eyebrow')));
         $parts = array_filter([$eyebrow, $edition['number'] ?? null, $variant?->label()], fn (?string $part): bool => filled($part));
+
+        if ($product->isBundle()) {
+            $count = $product->bundleItems->count();
+            $parts[] = $count > 0
+                ? trans_choice(':count product in set|:count products in set', $count, ['count' => $count])
+                : __('Set');
+        }
 
         return implode(' · ', $parts);
     }

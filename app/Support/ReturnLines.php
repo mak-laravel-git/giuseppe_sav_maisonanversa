@@ -24,6 +24,7 @@ class ReturnLines
                 'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
                 'amount' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),
                 'edition_number' => $item->editionPiece?->edition_number,
+                'bundle_contents' => $item->orderItem?->bundleComposition() ?? [],
             ])
             ->values()
             ->all();

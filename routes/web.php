@@ -27,6 +27,8 @@ use App\Http\Controllers\Admin\OpeningOfferController;
 use App\Http\Controllers\Admin\OpsController;
 use App\Http\Controllers\Admin\OrderPackingSlipController;
 use App\Http\Controllers\Admin\PermissionController;
+use App\Http\Controllers\Admin\ProductAddonLinkController;
+use App\Http\Controllers\Admin\ProductBundleItemController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ProductNotifyRequestController;
 use App\Http\Controllers\Admin\ProductVariantController;
@@ -606,6 +608,10 @@ Route::prefix('{locale}')
                 Route::put('products/{product}', 'update')->name('products.update')
                     ->middleware(['permission:'.PermissionEnum::HERITAGE_VIEW->value, HandlePrecognitiveRequests::class]);
                 Route::put('products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('products/{product}/bundle-items', [ProductBundleItemController::class, 'update'])->name('products.bundle-items.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('products/{product}/addons', [ProductAddonLinkController::class, 'update'])->name('products.addons.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::post('products/{product}/media', 'updateMedia')->name('products.media.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);

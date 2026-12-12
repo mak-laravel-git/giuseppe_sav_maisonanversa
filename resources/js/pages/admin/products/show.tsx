@@ -33,7 +33,7 @@ interface ProductDetails {
     id: number;
     name: string;
     slug: string;
-    type: 'limited_edition' | 'simple';
+    type: 'limited_edition' | 'simple' | 'bundle';
     amount: string;
     currency: string;
     edition_total: number | null;
@@ -58,6 +58,8 @@ interface ProductDetails {
     gallery_images: ExistingFile[];
     sections: ProductSectionFormData[];
     faqs: ProductFaqFormData[];
+    bundle_composition?: { name: string; quantity: number }[];
+    linked_addons?: { id: number; name: string }[];
 }
 
 type LocaleCopy = {
@@ -188,7 +190,15 @@ export default function ShowProduct({
     const { locale: currentLocale } = useLocale();
     const locale = wayfinderLocale();
     const isLimited = product.type === 'limited_edition';
+    const isBundle = product.type === 'bundle';
+    const typeLabel = isLimited
+        ? t('Limited edition')
+        : isBundle
+          ? t('Set')
+          : t('Simple stock');
     const editionTotal = product.edition_total ?? 0;
+    const bundleComposition = product.bundle_composition ?? [];
+    const linkedAddons = product.linked_addons ?? [];
     const padWidth = Math.max(3, String(Math.max(editionTotal, 1)).length);
     const archived = useMemo(
         () => new Set(product.archive_edition_numbers),
@@ -319,11 +329,7 @@ export default function ShowProduct({
                         )}
                     >
                         <div className="mb-5 flex flex-wrap gap-2">
-                            <Badge variant="secondary">
-                                {isLimited
-                                    ? t('Limited edition')
-                                    : t('Simple stock')}
-                            </Badge>
+                            <Badge variant="secondary">{typeLabel}</Badge>
                             <Badge variant="secondary">
                                 {product.is_published
                                     ? t('Published')
@@ -408,16 +414,24 @@ export default function ShowProduct({
 
                     <AdminPanel
                         title={
-                            isLimited ? t('Edition & stock') : t('Stock')
+                            isLimited
+                                ? t('Edition & stock')
+                                : isBundle
+                                  ? t('Set contents')
+                                  : t('Stock')
                         }
                         description={
                             isLimited
                                 ? t(
                                       'Edition size, number format and archived numbers.',
                                   )
-                                : t(
-                                      'Simple stock for this catalog product.',
-                                  )
+                                : isBundle
+                                  ? t(
+                                        'Products included in this set. Buying the set reduces each child’s stock.',
+                                    )
+                                  : t(
+                                        'Simple stock for this catalog product.',
+                                    )
                         }
                     >
                         {isLimited ? (
@@ -527,6 +541,28 @@ export default function ShowProduct({
                                     </div>
                                 ) : null}
                             </div>
+                        ) : isBundle ? (
+                            bundleComposition.length > 0 ? (
+                                <ul className="grid gap-3">
+                                    {bundleComposition.map((item, index) => (
+                                        <li
+                                            key={`${item.name}-${index}`}
+                                            className="flex justify-between gap-4 border-b border-border/60 pb-3 text-sm last:border-0 last:pb-0"
+                                        >
+                                            <span className="min-w-0 font-medium">
+                                                {item.name}
+                                            </span>
+                                            <span className="shrink-0 tabular-nums text-muted-foreground">
+                                                × {item.quantity}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    {t('No products in this set yet.')}
+                                </p>
+                            )
                         ) : (
                             <Field
                                 label={t('Stock')}
@@ -538,6 +574,32 @@ export default function ShowProduct({
                             />
                         )}
                     </AdminPanel>
+
+                    {!isLimited ? (
+                        <AdminPanel
+                            title={t('Add-ons')}
+                            description={t(
+                                'Optional extras offered on this product page.',
+                            )}
+                        >
+                            {linkedAddons.length > 0 ? (
+                                <ul className="grid gap-3">
+                                    {linkedAddons.map((addon) => (
+                                        <li
+                                            key={addon.id}
+                                            className="border-b border-border/60 pb-3 text-sm font-medium last:border-0 last:pb-0"
+                                        >
+                                            {addon.name}
+                                        </li>
+                                    ))}
+                                </ul>
+                            ) : (
+                                <p className="text-sm text-muted-foreground">
+                                    {t('No add-ons yet.')}
+                                </p>
+                            )}
+                        </AdminPanel>
+                    ) : null}
 
                     {(product.primary_image ||
                         product.og_image ||

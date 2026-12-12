@@ -7,6 +7,7 @@ export type ReturnLine = {
     unit_price: string;
     amount: string;
     edition_number: string | null;
+    bundle_contents?: { name: string; quantity: number }[];
 };
 
 /**
@@ -52,6 +53,26 @@ export function ReturnLinesList({
                         >
                             {t('Qty')} {line.quantity} · {line.unit_price}
                         </p>
+                        {(line.bundle_contents?.length ?? 0) > 0 ? (
+                            <ul
+                                className={cn(
+                                    'mt-2 space-y-0.5 text-xs',
+                                    tone === 'member' && 'text-sand',
+                                    tone === 'light' && 'text-choc3',
+                                    tone === 'admin' &&
+                                        'text-muted-foreground',
+                                )}
+                            >
+                                <li className="uppercase tracking-[0.12em]">
+                                    {t('This set includes')}
+                                </li>
+                                {line.bundle_contents?.map((child, index) => (
+                                    <li key={`${child.name}-${index}`}>
+                                        {child.name} × {child.quantity}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
                     </div>
                     <p className="font-medium">{line.amount}</p>
                 </li>

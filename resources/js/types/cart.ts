@@ -26,7 +26,7 @@ export type CartLine = {
         slug: string;
         name: string;
         cover_asset: string | null;
-        type: 'limited_edition' | 'simple';
+        type: 'limited_edition' | 'simple' | 'bundle';
     };
 };
 
@@ -39,7 +39,7 @@ export type RitualSuggestion = {
     kind: 'available' | 'coming_soon';
     /** The product has options, so it is chosen on its own page. */
     needs_choice: boolean;
-    type: 'limited_edition' | 'simple';
+    type: 'limited_edition' | 'simple' | 'bundle';
     display_amount: string;
     checkout: CheckoutShared;
 };

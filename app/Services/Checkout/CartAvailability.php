@@ -27,7 +27,9 @@ class CartAvailability
             return 1;
         }
 
-        $inStock = $variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity;
+        $inStock = $product->isBundle()
+            ? $product->stockOnHand()
+            : ($variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity);
 
         return max(0, min($inStock, (int) config('maison.checkout.cart_max_quantity', 10)));
     }
@@ -52,6 +54,25 @@ class CartAvailability
             return $this->limitedEditionIsOut($product, $owner)
                 ? __(':product is sold out.', ['product' => $product->translated('name')])
                 : null;
+        }
+
+        if ($product->isBundle()) {
+            if ($product->bundleItems()->doesntExist()) {
+                return __(':product is sold out.', ['product' => $product->translated('name')]);
+            }
+
+            $inStock = $product->stockOnHand();
+            $name = $product->translated('name');
+
+            if ($inStock < 1) {
+                return __(':product is sold out.', ['product' => $name]);
+            }
+
+            if ($inStock < $quantity) {
+                return __('Only :count of :product left.', ['count' => $inStock, 'product' => $name]);
+            }
+
+            return null;
         }
 
         $inStock = $variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity;

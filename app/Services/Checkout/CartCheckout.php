@@ -15,6 +15,7 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Edition\BundleStock;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\SimpleStock;
 use App\Support\Money;
@@ -34,6 +35,7 @@ class CartCheckout
     public function __construct(
         private EditionAllocator $allocator,
         private SimpleStock $stock,
+        private BundleStock $bundleStock,
         private ProductCheckout $checkout,
         private OrderFulfillment $fulfillment,
         private CartAvailability $availability,
@@ -239,6 +241,7 @@ class CartCheckout
             'quantity' => $lines[$primaryIndex]['quantity'],
             'unit_amount' => $lines[$primaryIndex]['unit_amount'],
             ...$this->variantColumns($lines[$primaryIndex]['variant']),
+            ...$this->bundleColumns($lines[$primaryIndex]['product']),
         ]);
 
         $items = [$primaryIndex => $first];
@@ -254,10 +257,33 @@ class CartCheckout
                 'unit_amount' => $line['unit_amount'],
                 'released_quantity' => 0,
                 ...$this->variantColumns($line['variant']),
+                ...$this->bundleColumns($line['product']),
             ]);
         }
 
         return $items;
+    }
+
+    /**
+     * Frozen children of a Set, so cancel and refund still know what stock to give back.
+     *
+     * @return array{bundle_snapshot: list<array{product_id: int, product_variant_id: int|null, quantity: int, name: string}>|null}
+     */
+    private function bundleColumns(Product $product): array
+    {
+        if (! $product->isBundle()) {
+            return ['bundle_snapshot' => null];
+        }
+
+        $snapshot = $this->bundleStock->snapshot($product);
+
+        if ($snapshot === []) {
+            throw ValidationException::withMessages([
+                "lines.{$product->id}" => __(':product is sold out.', ['product' => $product->translated('name')]),
+            ]);
+        }
+
+        return ['bundle_snapshot' => $snapshot];
     }
 
     /**
@@ -287,6 +313,12 @@ class CartCheckout
         $product = $line['product'];
 
         try {
+            if ($product->isBundle()) {
+                $this->bundleStock->reserve($product, $line['quantity']);
+
+                return;
+            }
+
             if (! $product->isLimitedEdition()) {
                 $this->stock->reserve($product, $line['quantity'], $line['variant']);
 

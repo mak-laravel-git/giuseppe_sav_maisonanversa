@@ -46,6 +46,7 @@ class OrderPresenter
                 'edition_number' => $item->edition_number !== null
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
                     : null,
+                'bundle_contents' => $item->bundleComposition(),
             ])->values()->all(),
             'date' => $order->created_at?->toDateString() ?? '',
             'amount' => $amount,
@@ -160,6 +161,7 @@ class OrderPresenter
                     'edition_number' => $number,
                     'vat_amount' => $item->vat_amount === null ? null : Money::format((string) $item->vat_amount).__(' €'),
                     'vat_rate' => $item->vat_rate === null ? null : (string) $item->vat_rate,
+                    'bundle_contents' => $item->bundleComposition(),
                     'returnable_quantity' => $returnable[$item->id] ?? 0,
                     'returns' => $history,
                 ];

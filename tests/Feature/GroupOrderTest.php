@@ -57,6 +57,34 @@ test('a single product order keeps its original wording', function () {
     expect((new OrderConfirmation($order))->render())->not->toContain('border-bottom:1px solid #E8DFD4');
 });
 
+test('a set order email lists the frozen children', function () {
+    $set = Product::factory()->bundle()->create(['name' => 'Travel Set']);
+    $order = Order::factory()->paid()->create([
+        'product_id' => $set->id,
+        'amount' => '90.00',
+        'locale' => 'nl',
+    ]);
+    $order->items()->sole()->update([
+        'quantity' => 2,
+        'unit_amount' => '90.00',
+        'bundle_snapshot' => [
+            ['product_id' => 1, 'product_variant_id' => null, 'quantity' => 1, 'name' => 'Bag'],
+            ['product_id' => 2, 'product_variant_id' => null, 'quantity' => 2, 'name' => 'Strap'],
+        ],
+    ]);
+
+    $html = (new OrderConfirmation($order->fresh(['items.product', 'product'])))->render();
+
+    expect($html)->toContain('Travel Set')
+        ->toContain(__('This set includes'))
+        ->toContain('Bag × 2')
+        ->toContain('Strap × 4')
+        ->and((new AdminNewOrderNotification($order->fresh(['items.product', 'product'])))->render())
+        ->toContain('Bag × 2')
+        ->and((new ShippingNotification($order->fresh(['items.product'])))->render())
+        ->toContain('Strap × 4');
+});
+
 test('the order sync puts the buyer on the list of every product in the order', function () {
     Http::preventStrayRequests();
     Http::fake(['https://api.brevo.com/v3/contacts' => Http::response(['id' => 48])]);

@@ -34,7 +34,7 @@ export type CheckoutShared = {
     priceLock?: PriceLock | null;
     productName: string;
     deliveryLabel: string | null;
-    productType?: 'limited_edition' | 'simple';
+    productType?: 'limited_edition' | 'simple' | 'bundle';
     /** The options the buyer chooses from; empty for a product without options. */
     variants?: CheckoutVariant[];
     editionPieceId?: number | null;
