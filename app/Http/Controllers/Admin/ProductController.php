@@ -24,6 +24,7 @@ use App\Models\Product;
 use App\Models\ProductFaq;
 use App\Models\ProductSection;
 use App\Models\ProductSectionItem;
+use App\Models\ProductVariant;
 use App\Models\Translation;
 use App\Services\Edition\EditionInventory;
 use App\Support\Imagery;
@@ -152,6 +153,7 @@ class ProductController extends Controller
     {
         return Inertia::render('admin/products/create', [
             'sectionCatalogue' => ProductSectionKey::catalogue(),
+            'ritualCandidates' => $this->ritualCandidates(),
         ]);
     }
 
@@ -208,11 +210,12 @@ class ProductController extends Controller
 
     public function edit(string $locale, Product $product): Response
     {
-        $product->loadMissing('sections.items', 'faqs');
+        $product->loadMissing('sections.items', 'faqs', 'variants');
 
         return Inertia::render('admin/products/edit', [
             'product' => $this->formProduct($product, $locale),
             'sectionCatalogue' => ProductSectionKey::catalogue(),
+            'ritualCandidates' => $this->ritualCandidates($product),
         ]);
     }
 
@@ -222,6 +225,7 @@ class ProductController extends Controller
 
         DB::transaction(function () use ($validated, $request, $product, $locale): void {
             $payload = $this->payload($validated);
+            $payload['ritual_product_ids'] = array_values(array_diff($payload['ritual_product_ids'], [$product->id]));
 
             // The form shows the copy in the selected language, so only the text
             // that really changed is saved, and it becomes written in that language.
@@ -953,6 +957,7 @@ class ProductController extends Controller
             'amount' => $validated['amount'],
             'currency' => 'eur',
             'price_visibility' => PriceVisibility::from($validated['price_visibility']),
+            'ritual_product_ids' => array_values(array_unique(array_map(intval(...), $validated['ritual_product_ids'] ?? []))),
             'edition_total' => $type === ProductType::LimitedEdition ? $validated['edition_total'] : null,
             'edition_number_prefix' => $type === ProductType::LimitedEdition
                 ? ($validated['edition_number_prefix'] ?? null)
@@ -1088,6 +1093,25 @@ class ProductController extends Controller
     }
 
     /**
+     * The products a bag can suggest next to this one ("complete the ritual"):
+     * every other published product, with its name in the default language.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    private function ritualCandidates(?Product $except = null): array
+    {
+        return Product::query()
+            ->where('is_published', true)
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except->id))
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Product $product): array => ['id' => $product->id, 'name' => $product->defaultLocaleName()])
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function formProduct(Product $product, ?string $locale = null): array
@@ -1106,6 +1130,7 @@ class ProductController extends Controller
             'amount' => (string) $product->amount,
             'currency' => $product->currency,
             'price_visibility' => ($product->price_visibility ?? PriceVisibility::Public)->value,
+            'ritual_product_ids' => array_map(strval(...), $product->ritual_product_ids ?? []),
             'edition_total' => $product->edition_total,
             'edition_number_prefix' => $product->edition_number_prefix ?? '',
             'edition_number_postfix' => $product->edition_number_postfix ?? '',
@@ -1132,6 +1157,17 @@ class ProductController extends Controller
             ))),
             'sections' => $this->formSections($product, $locale),
             'faqs' => $this->formFaqs($product, $locale),
+            'variants' => $product->variants
+                ->map(fn (ProductVariant $variant): array => [
+                    'id' => $variant->id,
+                    'name' => $variant->name,
+                    'name_en' => $variant->name_en ?? '',
+                    'name_fr' => $variant->name_fr ?? '',
+                    'stock_quantity' => (string) $variant->stock_quantity,
+                    'amount' => $variant->amount !== null ? (string) $variant->amount : '',
+                ])
+                ->values()
+                ->all(),
         ];
     }
 

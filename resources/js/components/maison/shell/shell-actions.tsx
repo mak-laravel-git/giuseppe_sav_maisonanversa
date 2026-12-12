@@ -28,6 +28,8 @@ export type ShellActions = {
     ) => void;
     openCertificate: () => void;
     openAuth: (view?: AuthView) => void;
+    /** Opens the shopping bag panel. */
+    openBag: () => void;
 };
 
 const ShellActionsContext = createContext<ShellActions | null>(null);

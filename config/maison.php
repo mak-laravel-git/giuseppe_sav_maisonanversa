@@ -144,10 +144,23 @@ return [
         'currency' => 'eur',
         'hold_minutes' => 15,
         /*
+         * Minutes after which an order that was never paid is cancelled and its
+         * stock and numbers go back on sale. Stripe's Checkout session lasts 31
+         * minutes, so this must stay above that.
+         */
+        'unpaid_order_minutes' => (int) env('MAISON_UNPAID_ORDER_MINUTES', 35),
+        /*
          * Most units of one stock product a member can put in a cart. Limited
          * editions are always one: every piece has its own number.
          */
         'cart_max_quantity' => 10,
+        /*
+         * Guest bags one visitor (by IP) may open an hour, and most lines one guest
+         * bag may hold. They keep bots from filling the table or holding a whole
+         * edition; a member's bag has no such cap.
+         */
+        'guest_bags_per_hour' => 10,
+        'guest_bag_max_lines' => 25,
         /*
          * ISO 3166-1 alpha-2 codes we ship to. Must stay inside the EU — the
          * approved Terms (Nov 2026) say delivery is within the European Union only.

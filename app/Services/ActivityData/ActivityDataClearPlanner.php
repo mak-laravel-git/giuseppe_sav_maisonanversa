@@ -64,7 +64,7 @@ class ActivityDataClearPlanner
         'founding_circle_register', 'founding_circle_claims', 'clubs', 'data_imports', 'data_import_rows',
         'data_exports', 'journal_articles', 'faqs', 'dressing_items', 'legal_pages', 'home_heroes',
         'story_pages', 'seo_metas', 'site_settings', 'commerce_settings', 'posts', 'attachments',
-        'notification_recipients', 'contact_page_contents', 'cart_items',
+        'notification_recipients', 'contact_page_contents', 'cart_items', 'cart_gifts',
     ];
 
     /** Tables that lose only some of their rows. */

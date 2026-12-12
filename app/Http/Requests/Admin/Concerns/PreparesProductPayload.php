@@ -43,6 +43,10 @@ trait PreparesProductPayload
             'expected_delivery_label' => $this->nullableTrimmed('expected_delivery_label'),
             'remove_og_image' => $this->boolean('remove_og_image'),
             'archive_edition_numbers' => $this->parsedArchiveNumbers(),
+            'ritual_product_ids' => array_values(array_filter(
+                array_map(intval(...), array_filter((array) $this->input('ritual_product_ids', []), fn (mixed $id): bool => is_numeric($id))),
+                fn (int $id): bool => $id > 0,
+            )),
             'sort_order' => (int) $this->input('sort_order', 0),
             'status' => filled($this->input('status'))
                 ? (string) $this->input('status')
@@ -73,6 +77,8 @@ trait PreparesProductPayload
             'sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
             'amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
             'price_visibility' => ['required', Rule::enum(PriceVisibility::class)],
+            'ritual_product_ids' => ['nullable', 'array', 'max:2'],
+            'ritual_product_ids.*' => ['integer', 'distinct', Rule::exists('products', 'id')],
             'edition_total' => [
                 'nullable',
                 'required_if:type,'.ProductType::LimitedEdition->value,

@@ -1116,3 +1116,36 @@ test('saving the dutch tab updates the dutch source of product sections and item
         ->and($item->fresh()->title)->toBe('Nieuwe verzending')
         ->and($item->fresh()->body)->toBe('Wereldwijd');
 });
+
+test('staff pick up to two products the bag suggests next to a product', function () {
+    $product = Product::factory()->create(['name' => 'Racket', 'slug' => 'racket', 'amount' => '100.00', 'stock_quantity' => 3]);
+    [$first, $second, $third] = Product::factory()->count(3)->create();
+
+    $payload = fn (array $ritual): array => [
+        'name' => 'Racket',
+        'slug' => 'racket',
+        'type' => ProductType::Simple->value,
+        'amount' => '100.00',
+        'stock_quantity' => 3,
+        'is_published' => true,
+        'grants_founding_circle' => false,
+        'gallery_keep' => [],
+        'ritual_product_ids' => $ritual,
+    ];
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.update', ['product' => $product->id]), $payload([$first->id, $second->id]))
+        ->assertSessionHasNoErrors();
+
+    expect($product->fresh()->ritual_product_ids)->toBe([$first->id, $second->id]);
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.update', ['product' => $product->id]), $payload([$first->id, $second->id, $third->id]))
+        ->assertSessionHasErrors('ritual_product_ids');
+
+    $this->actingAs($this->admin)
+        ->put(route('admin.products.update', ['product' => $product->id]), $payload([$product->id, $first->id]))
+        ->assertSessionHasNoErrors();
+
+    expect($product->fresh()->ritual_product_ids)->toBe([$first->id]);
+});

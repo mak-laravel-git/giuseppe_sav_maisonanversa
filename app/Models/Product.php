@@ -81,6 +81,7 @@ class Product extends Model
         'brevo_list_id',
         'status',
         'sort_order',
+        'ritual_product_ids',
         'source_locales',
     ];
 
@@ -91,6 +92,7 @@ class Product extends Model
     {
         return [
             'source_locales' => 'array',
+            'ritual_product_ids' => 'array',
             'type' => ProductType::class,
             'status' => ProductStatus::class,
             'amount' => 'decimal:2',
@@ -129,6 +131,19 @@ class Product extends Model
     public function cartItems(): HasMany
     {
         return $this->hasMany(CartItem::class);
+    }
+
+    /**
+     * The free options (size, colour, ...) of a stock product, in the order the
+     * admin set.
+     *
+     * @return HasMany<ProductVariant, $this>
+     */
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class)
+            ->orderBy('position')
+            ->orderBy('id');
     }
 
     /**
@@ -180,6 +195,51 @@ class Product extends Model
     public function isSimple(): bool
     {
         return $this->type === ProductType::Simple;
+    }
+
+    /**
+     * Whether the buyer has to choose an option. Only a stock product has options;
+     * a limited edition is told apart by its number.
+     */
+    public function hasVariants(): bool
+    {
+        return $this->isSimple() && $this->variants()->exists();
+    }
+
+    /**
+     * What is in stock: the options' stock added up when the product has options,
+     * else the product's own stock.
+     */
+    public function stockOnHand(): int
+    {
+        if ($this->hasVariants()) {
+            return (int) $this->variants()->sum('stock_quantity');
+        }
+
+        return max(0, (int) $this->stock_quantity);
+    }
+
+    /**
+     * The options for the storefront, with the price each one costs.
+     *
+     * @return list<array{id: int, name: string, amount: string, display_amount: string, in_stock: bool}>
+     */
+    public function variantShare(): array
+    {
+        if (! $this->isSimple()) {
+            return [];
+        }
+
+        return $this->variants
+            ->map(fn (ProductVariant $variant): array => [
+                'id' => $variant->id,
+                'name' => $variant->label(),
+                'amount' => $variant->unitAmount(),
+                'display_amount' => Money::format($variant->unitAmount()),
+                'in_stock' => $variant->stock_quantity > 0,
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -633,6 +693,7 @@ class Product extends Model
                 'productName' => '',
                 'deliveryLabel' => $deliveryLabel,
                 'productType' => $product?->type?->value ?? ProductType::LimitedEdition->value,
+                'variants' => [],
             ];
         }
 
@@ -648,6 +709,7 @@ class Product extends Model
             'productName' => $product->translated('name'),
             'deliveryLabel' => $deliveryLabel,
             'productType' => $product->type->value,
+            'variants' => $priceLock === null ? $product->variantShare() : [],
         ];
     }
 }

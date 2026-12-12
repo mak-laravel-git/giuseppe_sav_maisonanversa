@@ -66,7 +66,7 @@ class OrderInventory
             return;
         }
 
-        $this->simpleStock->release($locked->product, $units);
+        $this->simpleStock->release($locked->product, $units, $locked->product_variant_id);
         $locked->increment('released_quantity', $units);
     }
 
@@ -88,8 +88,21 @@ class OrderInventory
             return;
         }
 
-        $this->simpleStock->release($item->product, $outstanding);
+        $this->simpleStock->release($item->product, $outstanding, $item->product_variant_id);
         $item->update(['released_quantity' => $item->quantity]);
+    }
+
+    /**
+     * The order's own number hangs on its first item of the order's product; a later
+     * item of the same product has a number of its own and never borrows it.
+     */
+    private function isOwnItem(Order $order, OrderItem $item): bool
+    {
+        if ((int) $item->product_id !== (int) $order->product_id) {
+            return false;
+        }
+
+        return (int) $order->items()->where('product_id', $order->product_id)->orderBy('id')->value('id') === (int) $item->id;
     }
 
     /**
@@ -98,8 +111,7 @@ class OrderInventory
      */
     private function releasePiece(Order $order, OrderItem $item): void
     {
-        $pieceId = $item->edition_piece_id
-            ?? ((int) $item->product_id === (int) $order->product_id ? $order->edition_piece_id : null);
+        $pieceId = $item->edition_piece_id ?? ($this->isOwnItem($order, $item) ? $order->edition_piece_id : null);
 
         if ($pieceId === null) {
             return;
@@ -124,6 +136,7 @@ class OrderInventory
             'status' => EditionPieceStatus::Available,
             'order_id' => null,
             'reserved_by_user_id' => null,
+            'reserved_by_guest_cart_id' => null,
             'reserved_until' => null,
             'allocated_at' => null,
         ])->save();

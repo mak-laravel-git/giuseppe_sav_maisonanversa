@@ -26,6 +26,7 @@ class CommerceSetting extends Model
         'default_expected_delivery_label',
         'prices_include_tax',
         'purchases_enabled',
+        'cart_hold_minutes',
         'registration_enabled',
     ];
 
@@ -40,6 +41,7 @@ class CommerceSetting extends Model
             'shipping_eu_included' => 'boolean',
             'prices_include_tax' => 'boolean',
             'purchases_enabled' => 'boolean',
+            'cart_hold_minutes' => 'integer',
             'registration_enabled' => 'boolean',
         ];
     }
@@ -59,6 +61,7 @@ class CommerceSetting extends Model
             'default_expected_delivery_label' => 'Q1 2027 — SUBJECT TO PRODUCTION',
             'prices_include_tax' => true,
             'purchases_enabled' => true,
+            'cart_hold_minutes' => 15,
             'registration_enabled' => true,
         ]);
     }

@@ -15,11 +15,11 @@ class ReturnLines
      */
     public static function for(OrderReturn $return): array
     {
-        $return->loadMissing('items.product', 'items.editionPiece');
+        $return->loadMissing('items.product', 'items.editionPiece', 'items.orderItem.product');
 
         return $return->items
             ->map(fn (ReturnItem $item): array => [
-                'name' => $item->product?->translated('name') ?? __('Product'),
+                'name' => $item->orderItem?->displayName() ?? $item->product?->translated('name') ?? __('Product'),
                 'quantity' => $item->quantity,
                 'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
                 'amount' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),

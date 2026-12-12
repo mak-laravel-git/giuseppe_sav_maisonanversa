@@ -41,7 +41,7 @@ class OrderPresenter
             'reference' => $order->reference(),
             'label' => $label,
             'items' => $order->items->map(fn (OrderItem $item): array => [
-                'name' => $item->product?->translated('name') ?? __('Product'),
+                'name' => $item->displayName(),
                 'qty' => (int) $item->quantity,
                 'edition_number' => $item->edition_number !== null
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
@@ -98,6 +98,10 @@ class OrderPresenter
                 'postal_code' => $shipping['postal_code'] !== '' ? $shipping['postal_code'] : __('—'),
                 'country' => $shipping['country'] !== '' ? $shipping['country'] : __('—'),
             ],
+            'gift' => [
+                'is_gift' => (bool) $order->gift_wrap,
+                'message' => filled($order->gift_message) ? (string) $order->gift_message : null,
+            ],
             'payment' => $payment === null ? null : [
                 'id' => (string) $payment->id,
                 'status' => $this->paymentStatusLabel($payment->status),
@@ -148,12 +152,14 @@ class OrderPresenter
 
                 return [
                     'id' => $item->id,
-                    'name' => $item->product?->translated('name') ?? __('Product'),
+                    'name' => $item->displayName(),
                     'qty' => $item->quantity,
                     'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
                     'unit_amount' => (string) $item->unit_amount,
                     'price' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),
                     'edition_number' => $number,
+                    'vat_amount' => $item->vat_amount === null ? null : Money::format((string) $item->vat_amount).__(' €'),
+                    'vat_rate' => $item->vat_rate === null ? null : (string) $item->vat_rate,
                     'returnable_quantity' => $returnable[$item->id] ?? 0,
                     'returns' => $history,
                 ];

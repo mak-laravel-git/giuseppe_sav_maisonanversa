@@ -1,5 +1,5 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowLeft, ReceiptText } from 'lucide-react';
+import { ArrowLeft, Printer, ReceiptText } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { AdminDatePicker } from '@/components/admin/admin-date-picker';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
@@ -51,6 +51,7 @@ interface Order {
         postal_code: string;
         country: string;
     };
+    gift?: { is_gift: boolean; message: string | null };
     payment?: {
         id: string;
         status: string;
@@ -126,6 +127,21 @@ export default function ShowOrder({ order }: { order: Order }) {
                     description={order.summary}
                     icon={ReceiptText}
                 >
+                    <Button variant="outline" asChild>
+                        <a
+                            href={
+                                orders.packingSlip({
+                                    locale: wayfinderLocale(),
+                                    order: Number(order.id),
+                                }).url
+                            }
+                            target="_blank"
+                            rel="noopener"
+                        >
+                            <Printer className="h-4 w-4" />{' '}
+                            {t('Packing slip')}
+                        </a>
+                    </Button>
                     <Button variant="outline" asChild>
                         <Link href={orders.index(wayfinderLocale())}>
                             <ArrowLeft className="h-4 w-4" />{' '}
@@ -462,6 +478,22 @@ export default function ShowOrder({ order }: { order: Order }) {
                                     {order.shipping.city}
                                     <br />
                                     {order.shipping.country}
+                                </p>
+                            </div>
+                        )}
+                        {order.gift?.is_gift && (
+                            <div className="rounded-xl border bg-card p-6 shadow-sm">
+                                <h2 className="mb-1 text-sm font-semibold">
+                                    {t('This is a gift')}
+                                </h2>
+                                <p className="mb-3 text-xs text-muted-foreground">
+                                    {t(
+                                        'Handwritten card and a packing slip without prices.',
+                                    )}
+                                </p>
+                                <p className="text-sm whitespace-pre-wrap">
+                                    {order.gift.message ??
+                                        t('No message was written.')}
                                 </p>
                             </div>
                         )}

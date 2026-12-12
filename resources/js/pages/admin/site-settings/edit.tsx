@@ -23,6 +23,7 @@ interface SiteSettingsForm {
     email_press: string;
     instagram_url: string;
     return_address: string;
+    vat_rate: string;
 }
 
 export default function SiteSettingsEdit({
@@ -38,6 +39,7 @@ export default function SiteSettingsEdit({
         email_press: settings.email_press,
         instagram_url: settings.instagram_url,
         return_address: settings.return_address ?? '',
+        vat_rate: settings.vat_rate,
     });
 
     const submit = (event: FormEvent) => {
@@ -180,6 +182,35 @@ export default function SiteSettingsEdit({
                                         message={form.errors.instagram_url}
                                     />
                                 </div>
+                            </div>
+                        </AdminPanel>
+
+                        <AdminPanel
+                            title={t('VAT')}
+                            description={t(
+                                'Shop prices include VAT. This rate is used to show the VAT inside each order line at checkout and on orders.',
+                            )}
+                        >
+                            <div className="grid max-w-xs gap-2">
+                                <Label htmlFor="vat_rate">
+                                    {t('VAT rate (%)')}
+                                </Label>
+                                <Input
+                                    id="vat_rate"
+                                    type="number"
+                                    inputMode="decimal"
+                                    min={0}
+                                    max={50}
+                                    step="0.01"
+                                    value={form.data.vat_rate}
+                                    onChange={(event) =>
+                                        form.setData(
+                                            'vat_rate',
+                                            event.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError message={form.errors.vat_rate} />
                             </div>
                         </AdminPanel>
 

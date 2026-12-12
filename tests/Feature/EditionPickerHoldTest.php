@@ -5,6 +5,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\EditionUnavailableException;
 use App\Models\EditionPiece;
+use App\Models\GuestCart;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
@@ -268,14 +269,21 @@ test('checkout of the last held piece is not treated as sold out', function () {
     ]))->assertRedirect('https://checkout.stripe.com/c/pay/last-held');
 });
 
-test('guests cannot hold an edition piece', function () {
+test('a visitor without an account holds a number in their own guest bag', function () {
     $product = Product::founding();
     $piece = foundingPiece(20);
 
     $this->postJson(localized('maison.products.editions.hold', [
         'product' => $product->slug,
         'editionPiece' => $piece->id,
-    ]))->assertUnauthorized();
+    ]))->assertOk();
+
+    $guestBag = GuestCart::query()->sole();
+
+    expect($piece->fresh())
+        ->status->toBe(EditionPieceStatus::Reserved)
+        ->reserved_by_user_id->toBeNull()
+        ->reserved_by_guest_cart_id->toBe($guestBag->id);
 });
 
 test('admin users cannot hold an edition piece', function () {

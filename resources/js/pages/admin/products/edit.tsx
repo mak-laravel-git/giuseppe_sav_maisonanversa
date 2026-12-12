@@ -15,6 +15,8 @@ import {
     ProductSeoFields,
 } from '@/components/admin/product-form-fields';
 import type { ProductFormData } from '@/components/admin/product-form-fields';
+import { ProductVariantsEditor } from '@/components/admin/product-variants-editor';
+import type { VariantRow } from '@/components/admin/product-variants-editor';
 import type { ExistingFile } from '@/components/file-upload';
 import { Button } from '@/components/ui/button';
 import { wayfinderLocale } from '@/lib/wayfinder-defaults';
@@ -37,6 +39,7 @@ interface CatalogProduct {
     sort_order: number;
     amount: string;
     price_visibility: ProductFormData['price_visibility'];
+    ritual_product_ids?: string[];
     edition_total: string | number | null;
     edition_number_prefix?: string | null;
     edition_number_postfix?: string | null;
@@ -59,6 +62,7 @@ interface CatalogProduct {
     gallery_images: ExistingFile[];
     sections: ProductSectionFormData[];
     faqs: ProductFaqFormData[];
+    variants: VariantRow[];
 }
 
 /** Product columns the details endpoint owns; media and content are separate. */
@@ -70,6 +74,7 @@ const DETAIL_FIELDS = [
     'sort_order',
     'amount',
     'price_visibility',
+    'ritual_product_ids',
     'edition_total',
     'edition_number_prefix',
     'edition_number_postfix',
@@ -118,6 +123,7 @@ export default function EditProduct({
         sort_order: String(product.sort_order ?? 0),
         amount: product.amount,
         price_visibility: product.price_visibility,
+        ritual_product_ids: product.ritual_product_ids ?? [],
         edition_total: String(product.edition_total ?? ''),
         edition_number_prefix: product.edition_number_prefix ?? '',
         edition_number_postfix: product.edition_number_postfix ?? '',
@@ -268,6 +274,13 @@ export default function EditProduct({
                         <ProductPricingFields {...shared} />
                         {saveButton('Save changes')}
                     </form>
+                ) : null}
+
+                {step.id === 'pricing' && product.type === 'simple' ? (
+                    <ProductVariantsEditor
+                        productId={product.id}
+                        variants={product.variants ?? []}
+                    />
                 ) : null}
 
                 {step.id === 'media' ? (

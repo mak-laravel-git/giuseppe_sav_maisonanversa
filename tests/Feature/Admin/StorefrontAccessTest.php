@@ -58,3 +58,25 @@ test('staff without heritage view cannot open storefront access', function () {
         ->get(route('admin.storefront-access.edit', ['locale' => 'nl']))
         ->assertForbidden();
 });
+
+test('admin sets how long an edition number is held in the bag', function () {
+    expect(CommerceSetting::current()->cart_hold_minutes)->toBe(15);
+
+    $this->actingAs($this->admin)
+        ->patch(route('admin.storefront-access.update', ['locale' => 'nl']), [
+            'purchases_enabled' => true,
+            'registration_enabled' => true,
+            'cart_hold_minutes' => 25,
+        ])
+        ->assertRedirect();
+
+    expect(CommerceSetting::current()->cart_hold_minutes)->toBe(25);
+
+    $this->actingAs($this->admin)
+        ->patch(route('admin.storefront-access.update', ['locale' => 'nl']), [
+            'purchases_enabled' => true,
+            'registration_enabled' => true,
+            'cart_hold_minutes' => 0,
+        ])
+        ->assertSessionHasErrors('cart_hold_minutes');
+});

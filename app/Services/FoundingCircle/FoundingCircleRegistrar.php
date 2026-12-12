@@ -360,6 +360,7 @@ class FoundingCircleRegistrar
             'status' => EditionPieceStatus::Available,
             'order_id' => null,
             'reserved_by_user_id' => null,
+            'reserved_by_guest_cart_id' => null,
             'reserved_until' => null,
             'allocated_at' => null,
         ])->save();
@@ -380,6 +381,7 @@ class FoundingCircleRegistrar
                 'allocated_at' => now(),
                 'reserved_until' => null,
                 'reserved_by_user_id' => null,
+                'reserved_by_guest_cart_id' => null,
             ])->save();
         }
     }

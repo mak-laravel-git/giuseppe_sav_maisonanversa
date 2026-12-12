@@ -50,6 +50,7 @@ import { usePermission } from '@/hooks/use-permissions';
 import { dashboard } from '@/routes/admin';
 import adminAdmins from '@/routes/admin/admins';
 import adminAppointments from '@/routes/admin/appointments';
+import adminBagTexts from '@/routes/admin/bag-texts';
 import adminChat from '@/routes/admin/chat';
 import adminCircle from '@/routes/admin/circle';
 import adminClubs from '@/routes/admin/clubs';
@@ -284,6 +285,12 @@ function buildNavGroups(
                     title: t('Contact page'),
                     href: adminContactPage.edit(locale),
                     icon: ContactRound,
+                    permissions: [PERMISSIONS.HERITAGE.VIEW],
+                },
+                {
+                    title: t('Bag texts'),
+                    href: adminBagTexts.edit(locale),
+                    icon: ShoppingBag,
                     permissions: [PERMISSIONS.HERITAGE.VIEW],
                 },
                 {

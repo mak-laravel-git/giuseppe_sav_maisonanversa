@@ -11,7 +11,7 @@ class StoreCartItemRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->isCustomer() ?? false;
+        return $this->user() === null || $this->user()->isCustomer();
     }
 
     /**
@@ -26,6 +26,7 @@ class StoreCartItemRequest extends FormRequest
                 Rule::exists((new Product)->getTable(), 'id')->where('is_published', true),
             ],
             'edition_piece_id' => ['sometimes', 'nullable', 'integer', Rule::exists('edition_pieces', 'id')],
+            'product_variant_id' => ['sometimes', 'nullable', 'integer', Rule::exists('product_variants', 'id')],
             'quantity' => ['sometimes', 'integer', 'min:1', 'max:'.(int) config('maison.checkout.cart_max_quantity', 10)],
         ];
     }

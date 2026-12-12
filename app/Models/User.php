@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\BagOwner;
 use App\Enums\GuardEnum;
 use App\Enums\RoleEnum;
 use App\Enums\UserGender;
@@ -22,7 +23,7 @@ use Spatie\Permission\Traits\HasRoles;
 
 #[Fillable(['name', 'first_name', 'last_name', 'email', 'username', 'gender', 'type', 'password', 'avatar', 'locale', 'session_emails', 'show_first_name_on_cards', 'marketing_consent_at'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
-class User extends Authenticatable implements MustVerifyEmail
+class User extends Authenticatable implements BagOwner, MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
     use Billable, HasFactory, HasRoles, Notifiable, TwoFactorAuthenticatable;
@@ -118,6 +119,34 @@ class User extends Authenticatable implements MustVerifyEmail
     public function cartItems(): HasMany
     {
         return $this->hasMany(CartItem::class)->orderBy('id');
+    }
+
+    public function bagOwnerColumn(): string
+    {
+        return 'user_id';
+    }
+
+    public function holdColumn(): string
+    {
+        return 'reserved_by_user_id';
+    }
+
+    public function bagOwnerKey(): int
+    {
+        return (int) $this->getKey();
+    }
+
+    public function asUser(): ?self
+    {
+        return $this;
+    }
+
+    /**
+     * @return HasOne<CartGift, $this>
+     */
+    public function cartGift(): HasOne
+    {
+        return $this->hasOne(CartGift::class);
     }
 
     /**

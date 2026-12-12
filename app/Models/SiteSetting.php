@@ -16,6 +16,7 @@ class SiteSetting extends Model
         'email_press',
         'instagram_url',
         'return_address',
+        'vat_rate',
     ];
 
     public static function current(): self
@@ -32,7 +33,18 @@ class SiteSetting extends Model
             'email_hello' => 'hello@maisonanversa.com',
             'email_press' => 'press@maisonanversa.com',
             'instagram_url' => 'https://www.instagram.com/',
+            'vat_rate' => 21,
         ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'vat_rate' => 'decimal:2',
+        ];
     }
 
     /**

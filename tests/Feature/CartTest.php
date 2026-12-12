@@ -7,14 +7,20 @@ use App\Jobs\Orders\SendOrderPaidAdminMail;
 use App\Jobs\Orders\SendOrderPaidBuyerMail;
 use App\Jobs\SyncOrderToBrevo;
 use App\Models\CartItem;
+use App\Models\CommerceSetting;
 use App\Models\EditionPiece;
+use App\Models\FoundingCircleRegisterEntry;
+use App\Models\GuestCart;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\Checkout\OrderFulfillment;
 use App\Services\Checkout\ProductCheckout;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\LimitedEditionLedger;
+use App\Support\Vat;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Arr;
@@ -84,15 +90,19 @@ test('a member puts a stock product in the cart and nothing is held for it', fun
     expect(CartItem::query()->sole()->quantity)->toBe(3);
 });
 
-test('a limited edition is one line and keeps no number until checkout', function () {
+test('a limited edition needs a chosen number to go in the bag and is always one line', function () {
     actingAsCheckoutUser();
     $product = secondLimitedProduct();
 
-    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'quantity' => 3]);
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'quantity' => 3])
+        ->assertSessionHasErrors('cart');
+    expect(CartItem::query()->count())->toBe(0);
+
+    $piece = pieceOf($product, 2);
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'quantity' => 3, 'edition_piece_id' => $piece->id]);
     $this->post(localized('maison.cart.store'), ['product_id' => $product->id]);
 
-    expect(CartItem::query()->sole()->quantity)->toBe(1)
-        ->and(EditionPiece::query()->where('product_id', $product->id)->where('status', '!=', EditionPieceStatus::Available)->count())->toBe(0);
+    expect(CartItem::query()->sole()->quantity)->toBe(1);
 });
 
 test('a product that cannot be bought does not go in the cart', function (array $attributes) {
@@ -110,7 +120,7 @@ test('a product that cannot be bought does not go in the cart', function (array 
     'sold out' => [['stock_quantity' => 0]],
 ]);
 
-test('only a signed-in member has a cart', function () {
+test('a visitor without an account has a guest bag and staff have no bag', function () {
     $product = cartProduct();
 
     $this->post(localized('maison.cart.store'), ['product_id' => $product->id])->assertRedirect();
@@ -120,7 +130,8 @@ test('only a signed-in member has a cart', function () {
         ->post(localized('maison.cart.store'), ['product_id' => $product->id])
         ->assertForbidden();
 
-    expect(CartItem::query()->count())->toBe(0);
+    expect(CartItem::query()->count())->toBe(1)
+        ->and(CartItem::query()->sole())->user_id->toBeNull()->guest_cart_id->toBe(GuestCart::query()->sole()->id);
 });
 
 test('a member changes and removes their own lines and nobody else\'s', function () {
@@ -439,15 +450,17 @@ test('a line that can no longer be bought is flagged and blocks checkout', funct
             ->where('cart.can_checkout', false));
 });
 
-test('the cart page is for signed-in members only', function () {
-    $this->get(localized('maison.cart.index'))->assertRedirect();
+test('the cart page shows a visitor an empty bag and is closed to staff', function () {
+    $this->get(localized('maison.cart.index'))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->has('cart.lines', 0)->where('cart.can_checkout', false));
 
     $this->actingAs(User::factory()->admin()->create())
         ->get(localized('maison.cart.index'))
         ->assertForbidden();
 });
 
-test('the header carries the number of lines in the cart, and nothing for staff or guests', function () {
+test('the header carries the number of lines in the bag, none for a visitor and nothing for staff', function () {
     $user = actingAsCheckoutUser();
     putInCart($user, cartProduct());
     putInCart($user, cartProduct());
@@ -457,7 +470,7 @@ test('the header carries the number of lines in the cart, and nothing for staff 
 
     auth()->logout();
     $this->get(localized('maison.products'))
-        ->assertInertia(fn ($page) => $page->where('cartCount', null));
+        ->assertInertia(fn ($page) => $page->where('cartCount', 0));
 
     $this->actingAs(User::factory()->admin()->create())
         ->get(localized('maison.products'))
@@ -473,7 +486,8 @@ test('a limited edition goes in the cart with the number the member picked', fun
         ->assertSessionHasNoErrors();
 
     expect($user->cartItems()->sole()->edition_piece_id)->toBe($piece->id)
-        ->and($piece->fresh()->status)->toBe(EditionPieceStatus::Available);
+        ->and($piece->fresh()->status)->toBe(EditionPieceStatus::Reserved)
+        ->and($piece->fresh()->reserved_by_user_id)->toBe($user->id);
 
     $this->get(localized('maison.cart.index'))
         ->assertInertia(fn ($page) => $page
@@ -525,7 +539,7 @@ test('checkout takes the number saved on the cart line', function () {
         ->and($piece->fresh())->status->toBe(EditionPieceStatus::Reserved);
 });
 
-test('a saved number that someone else took must be chosen again', function () {
+test('a number that someone else took leaves the bag and says so', function () {
     $user = actingAsCheckoutUser();
     $limited = secondLimitedProduct();
     $piece = pieceOf($limited, 3);
@@ -534,9 +548,441 @@ test('a saved number that someone else took must be chosen again', function () {
 
     $this->get(localized('maison.cart.index'))
         ->assertInertia(fn ($page) => $page
-            ->where('cart.lines.0.edition', null)
-            ->where('cart.lines.0.edition_lost', true));
+            ->has('cart.lines', 0)
+            ->has('cart.notices', 1));
 
-    $this->post(localized('maison.cart.checkout'), cartDetails())
-        ->assertSessionHasErrors("edition_pieces.{$limited->id}");
+    expect($user->cartItems()->count())->toBe(0);
+});
+
+test('a number is held for the dashboard hold time from the moment it is in the bag', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 6);
+    CommerceSetting::current()->update(['cart_hold_minutes' => 7]);
+
+    $this->freezeSecond();
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id])
+        ->assertSessionHasNoErrors();
+
+    expect($piece->fresh()->reserved_until->equalTo(now()->addMinutes(7)))->toBeTrue();
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cart.lines.0.hold_expires_at', now()->addMinutes(7)->toIso8601String())
+            ->where('cart.lines.0.edition.number', 'Nº '.$limited->formatEditionDigits(6)));
+});
+
+test('the hold time is fifteen minutes unless the dashboard says otherwise', function () {
+    actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 1);
+
+    $this->freezeSecond();
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+
+    expect($piece->fresh()->reserved_until->equalTo(now()->addMinutes(15)))->toBeTrue();
+});
+
+test('a held number shows as reserved to other visitors and is not theirs to take', function () {
+    actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 2);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+
+    $this->actingAs(User::factory()->create())
+        ->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id])
+        ->assertSessionHasErrors('cart');
+});
+
+test('a number whose hold ran out is let go and its line leaves the bag', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 4);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+
+    $this->travel(16)->minutes();
+
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cartCount', 0)
+            ->has('bag.lines', 0)
+            ->has('bag.notices', 1));
+
+    expect($piece->fresh()->status)->toBe(EditionPieceStatus::Available)
+        ->and($piece->fresh()->reserved_by_user_id)->toBeNull()
+        ->and($user->cartItems()->count())->toBe(0);
+});
+
+test('taking a number out of the bag gives it back to the register', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 5);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+
+    $this->delete(localized('maison.cart.destroy', ['cartItem' => $user->cartItems()->sole()->id]))
+        ->assertSessionHasNoErrors();
+
+    expect($piece->fresh()->status)->toBe(EditionPieceStatus::Available)
+        ->and($piece->fresh()->reserved_until)->toBeNull();
+});
+
+test('every page carries the bag for the panel; a visitor gets an empty one and staff none', function () {
+    $user = actingAsCheckoutUser();
+    putInCart($user, cartProduct(['stock_quantity' => 4]), 2);
+
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cartCount', 1)
+            ->where('bag.lines.0.quantity', 2)
+            ->where('bag.shipping_included', true)
+            ->where('bag.gift.is_gift', false));
+
+    auth()->logout();
+    $this->get(localized('maison.products'))->assertInertia(fn ($page) => $page->has('bag.lines', 0));
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page->where('bag', null));
+});
+
+test('nothing goes in the bag while purchases are switched off', function () {
+    actingAsCheckoutUser();
+    $product = cartProduct();
+    CommerceSetting::current()->update(['purchases_enabled' => false]);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id])->assertSessionHasErrors('cart');
+
+    expect(CartItem::query()->count())->toBe(0);
+});
+
+test('the bag keeps a gift choice and card message, and the order carries them', function () {
+    $user = actingAsCheckoutUser();
+    putInCart($user, cartProduct());
+    fakeCartStripe();
+
+    $this->put(localized('maison.cart.gift'), ['is_gift' => true, 'message' => 'Voor jou, met liefde.'])
+        ->assertSessionHasNoErrors();
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cart.gift.is_gift', true)
+            ->where('cart.gift.message', 'Voor jou, met liefde.')
+            ->where('cart.gift.max_length', 250));
+
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertRedirect();
+
+    $order = Order::query()->sole();
+
+    expect($order->gift_wrap)->toBeTrue()
+        ->and($order->gift_message)->toBe('Voor jou, met liefde.');
+});
+
+test('a gift card message is at most 250 characters and goes when the gift is unticked', function () {
+    $user = actingAsCheckoutUser();
+
+    $this->put(localized('maison.cart.gift'), ['is_gift' => true, 'message' => str_repeat('a', 251)])
+        ->assertSessionHasErrors('message');
+
+    $this->put(localized('maison.cart.gift'), ['is_gift' => true, 'message' => str_repeat('a', 250)])
+        ->assertSessionHasNoErrors();
+    $this->put(localized('maison.cart.gift'), ['is_gift' => false, 'message' => 'left over'])
+        ->assertSessionHasNoErrors();
+
+    expect($user->cartGift()->sole())->is_gift->toBeFalse()->message->toBeNull();
+});
+
+test('an order without a gift choice carries no gift', function () {
+    $user = actingAsCheckoutUser();
+    putInCart($user, cartProduct());
+    fakeCartStripe();
+
+    $this->post(localized('maison.cart.checkout'), cartDetails(['gift_wrap' => true, 'gift_message' => 'sneaky']))
+        ->assertRedirect();
+
+    expect(Order::query()->sole())->gift_wrap->toBeFalse()->gift_message->toBeNull();
+});
+
+test('the bag suggests up to two products to complete the ritual', function () {
+    $user = actingAsCheckoutUser();
+    $onSale = cartProduct(['name' => 'Heritage Bag']);
+    $comingSoon = cartProduct(['name' => 'Leather Set', 'status' => 'coming_soon']);
+    $hiddenPrice = cartProduct(['name' => 'Secret', 'price_visibility' => PriceVisibility::Hidden]);
+    $soldOut = cartProduct(['name' => 'Gone', 'stock_quantity' => 0]);
+    $third = cartProduct(['name' => 'Third']);
+    $main = cartProduct([
+        'name' => 'Racket',
+        'ritual_product_ids' => [$hiddenPrice->id, $soldOut->id, $onSale->id, $comingSoon->id, $third->id],
+    ]);
+    putInCart($user, $main);
+
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page
+            ->has('bag.ritual', 2)
+            ->where('bag.ritual.0.id', $onSale->id)
+            ->where('bag.ritual.0.kind', 'available')
+            ->where('bag.ritual.1.id', $comingSoon->id)
+            ->where('bag.ritual.1.kind', 'coming_soon'));
+});
+
+test('a product already in the bag is not suggested again', function () {
+    $user = actingAsCheckoutUser();
+    $suggested = cartProduct();
+    putInCart($user, cartProduct(['ritual_product_ids' => [$suggested->id]]));
+    putInCart($user, $suggested);
+
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page->has('bag.ritual', 0));
+});
+
+test('a price that changed since the product went in the bag is reported once', function () {
+    actingAsCheckoutUser();
+    $product = cartProduct(['amount' => '40.00']);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id]);
+    $product->update(['amount' => '45.00']);
+
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page
+            ->has('bag.notices', 1)
+            ->where('bag.lines.0.unit_amount', '45.00'));
+
+    $this->get(localized('maison.products'))
+        ->assertInertia(fn ($page) => $page->has('bag.notices', 0));
+});
+
+test('going to pay holds a number for the payment window even when the bag hold is shorter', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $piece = pieceOf($limited, 2);
+    CommerceSetting::current()->update(['cart_hold_minutes' => 2]);
+    fakeCartStripe();
+
+    $this->freezeSecond();
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+    expect($piece->fresh()->reserved_until->equalTo(now()->addMinutes(2)))->toBeTrue();
+
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertRedirect();
+
+    expect($piece->fresh()->reserved_until->equalTo(now()->addMinutes(15)))->toBeTrue();
+});
+
+test('the checkout page shows the VAT inside the total at the rate set in the site settings', function () {
+    actingAsCheckoutUser();
+    SiteSetting::current()->update(['vat_rate' => '21.00']);
+    $product = cartProduct(['amount' => '121.00']);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'quantity' => 2]);
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page
+            ->where('cart.total', '242.00')
+            ->where('cart.vat.rate', '21.00')
+            ->where('cart.vat.amount', '42.00'));
+
+    SiteSetting::current()->update(['vat_rate' => '6.00']);
+
+    $this->get(localized('maison.cart.index'))
+        ->assertInertia(fn ($page) => $page->where('cart.vat.amount', '13.70'));
+});
+
+test('an order line remembers the VAT of the day and a later rate does not change it', function () {
+    SiteSetting::current()->update(['vat_rate' => '21.00']);
+    $line = OrderItem::factory()->create(['unit_amount' => '121.00', 'quantity' => 3]);
+
+    expect($line->fresh())->vat_rate->toBe('21.00')->vat_amount->toBe('63.00');
+
+    SiteSetting::current()->update(['vat_rate' => '6.00']);
+    $line->update(['released_quantity' => 1]);
+
+    expect($line->fresh())->vat_rate->toBe('21.00')->vat_amount->toBe('63.00');
+
+    $line->update(['quantity' => 1]);
+
+    expect($line->fresh()->vat_amount)->toBe('21.00');
+});
+
+test('VAT inside a price is rounded half up to the cent and never negative', function () {
+    expect(Vat::includedInCents(12100, '21.00'))->toBe(2100)
+        ->and(Vat::includedInCents(999, '21.00'))->toBe(173)
+        ->and(Vat::includedInCents(1000, '0.00'))->toBe(0)
+        ->and(Vat::includedInCents(-500, '21.00'))->toBe(0)
+        ->and(Vat::forLine('4.99', 3, '6.00'))->toBe('0.85');
+});
+
+test('a member holds several numbers of the same edition, each on its own line', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $two = pieceOf($limited, 2);
+    $four = pieceOf($limited, 4);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $two->id])->assertSessionHasNoErrors();
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $four->id])->assertSessionHasNoErrors();
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $two->id])->assertSessionHasNoErrors();
+
+    expect(CartItem::query()->where('user_id', $user->id)->count())->toBe(2)
+        ->and($two->fresh())->status->toBe(EditionPieceStatus::Reserved)->reserved_by_user_id->toBe($user->id)
+        ->and($four->fresh())->status->toBe(EditionPieceStatus::Reserved)->reserved_by_user_id->toBe($user->id);
+
+    $this->delete(localized('maison.cart.destroy', ['cartItem' => CartItem::query()->where('edition_piece_id', $two->id)->value('id')]));
+
+    expect($two->fresh()->status)->toBe(EditionPieceStatus::Available)
+        ->and($four->fresh()->status)->toBe(EditionPieceStatus::Reserved);
+});
+
+test('a limited edition needs a number every time it is put in the bag', function () {
+    actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id])->assertSessionHasErrors('cart');
+
+    expect(CartItem::query()->count())->toBe(0);
+});
+
+test('changing the number of a line lets the old number go and keeps the others', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $two = pieceOf($limited, 2);
+    $four = pieceOf($limited, 4);
+    $five = pieceOf($limited, 5);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $two->id]);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $four->id]);
+    $line = CartItem::query()->where('edition_piece_id', $two->id)->sole();
+
+    $this->patch(localized('maison.cart.update', ['cartItem' => $line->id]), ['edition_piece_id' => $five->id])->assertSessionHasNoErrors();
+
+    expect($line->fresh()->edition_piece_id)->toBe($five->id)
+        ->and($two->fresh()->status)->toBe(EditionPieceStatus::Available)
+        ->and($four->fresh()->status)->toBe(EditionPieceStatus::Reserved)
+        ->and($five->fresh())->status->toBe(EditionPieceStatus::Reserved)->reserved_by_user_id->toBe($user->id);
+
+    $this->patch(localized('maison.cart.update', ['cartItem' => $line->id]), ['edition_piece_id' => $four->id])->assertSessionHasErrors('edition_piece_id');
+
+    expect($line->fresh()->edition_piece_id)->toBe($five->id)
+        ->and($five->fresh()->status)->toBe(EditionPieceStatus::Reserved);
+});
+
+test('several numbers of one edition are held, paid and numbered one item each', function () {
+    Bus::fake([SendOrderPaidBuyerMail::class, SendOrderPaidAdminMail::class, SyncOrderToBrevo::class]);
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $limited->forceFill(['stripe_price_id' => 'price_limited'])->save();
+    $two = pieceOf($limited, 2);
+    $four = pieceOf($limited, 4);
+    $five = pieceOf($limited, 5);
+    $accessory = cartProduct(['stock_quantity' => 5]);
+
+    foreach ([$two, $four, $five] as $piece) {
+        $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]);
+    }
+    putInCart($user, $accessory);
+    fakeCartStripe();
+
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    $order = Order::query()->sole();
+
+    expect($order->items)->toHaveCount(4)
+        ->and($order->items->where('product_id', $limited->id)->pluck('edition_piece_id')->sort()->values()->all())
+        ->toBe(collect([$two, $four, $five])->pluck('id')->sort()->values()->all())
+        ->and($two->fresh())->status->toBe(EditionPieceStatus::Reserved)->order_id->toBe($order->id)
+        ->and($four->fresh())->status->toBe(EditionPieceStatus::Reserved)->order_id->toBe($order->id)
+        ->and($five->fresh())->status->toBe(EditionPieceStatus::Reserved)->order_id->toBe($order->id);
+
+    payOrder($order);
+
+    $paid = $order->fresh()->items()->where('product_id', $limited->id)->get();
+
+    expect($paid->pluck('edition_number')->sort()->values()->all())->toBe([2, 4, 5])
+        ->and($two->fresh()->status)->toBe(EditionPieceStatus::Allocated)
+        ->and($four->fresh()->status)->toBe(EditionPieceStatus::Allocated)
+        ->and($five->fresh()->status)->toBe(EditionPieceStatus::Allocated)
+        ->and(CartItem::query()->where('user_id', $user->id)->count())->toBe(0);
+});
+
+test('paying for some numbers leaves another number of the edition in the bag', function () {
+    Bus::fake([SendOrderPaidBuyerMail::class, SendOrderPaidAdminMail::class, SyncOrderToBrevo::class]);
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $two = pieceOf($limited, 2);
+    $four = pieceOf($limited, 4);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $two->id]);
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    $order = Order::query()->sole();
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $four->id]);
+
+    payOrder($order);
+
+    expect(CartItem::query()->where('user_id', $user->id)->pluck('edition_piece_id')->all())->toBe([$four->id])
+        ->and($four->fresh()->status)->toBe(EditionPieceStatus::Reserved);
+});
+
+test('giving up the payment frees every number of an edition bought several times', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $two = pieceOf($limited, 2);
+    $four = pieceOf($limited, 4);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $two->id]);
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $four->id]);
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+
+    app(OrderFulfillment::class)->markCanceledBySessionId('cs_test_cart');
+
+    expect($two->fresh())->status->toBe(EditionPieceStatus::Available)->order_id->toBeNull()
+        ->and($four->fresh())->status->toBe(EditionPieceStatus::Available)->order_id->toBeNull();
+});
+
+test('the founding place goes to the lowest of several founding numbers and the rest are ordinary pieces', function () {
+    Bus::fake([SendOrderPaidBuyerMail::class, SendOrderPaidAdminMail::class, SyncOrderToBrevo::class]);
+    $user = actingAsCheckoutUser();
+    $founding = Product::founding();
+
+    foreach ([12, 7, 30] as $number) {
+        $this->post(localized('maison.cart.store'), ['product_id' => $founding->id, 'edition_piece_id' => pieceOf($founding, $number)->id]);
+    }
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    $order = Order::query()->sole();
+
+    payOrder($order);
+
+    expect($order->fresh()->edition_number)->toBe(7)
+        ->and($order->items()->pluck('edition_number')->sort()->values()->all())->toBe([7, 12, 30])
+        ->and(FoundingCircleRegisterEntry::query()->where('user_id', $user->id)->count())->toBe(1)
+        ->and(FoundingCircleRegisterEntry::query()->where('user_id', $user->id)->value('edition_number'))->toBe(7);
+});
+
+test('stripe charges several numbers of one edition as one price with a quantity', function () {
+    $user = User::factory()->create();
+    $limited = secondLimitedProduct();
+    $limited->forceFill(['stripe_price_id' => 'price_limited'])->save();
+    $other = cartProduct(['stripe_price_id' => 'price_other', 'stock_quantity' => 5]);
+    $order = Order::factory()->create(['user_id' => $user->id, 'product_id' => $limited->id]);
+    $order->items()->create(['product_id' => $limited->id, 'quantity' => 1, 'unit_amount' => $limited->amount]);
+    $order->items()->create(['product_id' => $other->id, 'quantity' => 1, 'unit_amount' => $other->amount]);
+
+    $lines = app(ProductCheckout::class)->lineItems($order->fresh(), $limited);
+
+    expect($lines)->toBe(['price_limited' => 2, 'price_other' => 1]);
+});
+
+test('looking at another number in the picker never lets go of a number in the bag', function () {
+    $user = actingAsCheckoutUser();
+    $limited = secondLimitedProduct();
+    $inBag = pieceOf($limited, 2);
+    $browsed = pieceOf($limited, 3);
+    $nextBrowsed = pieceOf($limited, 4);
+    $allocator = app(EditionAllocator::class);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $inBag->id]);
+    $allocator->holdForUser($user, $limited, $browsed->id);
+    $allocator->holdForUser($user, $limited, $nextBrowsed->id);
+
+    expect($inBag->fresh()->status)->toBe(EditionPieceStatus::Reserved)
+        ->and($browsed->fresh()->status)->toBe(EditionPieceStatus::Available)
+        ->and($nextBrowsed->fresh()->status)->toBe(EditionPieceStatus::Reserved);
 });

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\BagOwner;
 use App\Enums\EditionPieceStatus;
 use App\Enums\FoundingCircleClaimStatus;
 use Database\Factories\EditionPieceFactory;
@@ -25,6 +26,7 @@ class EditionPiece extends Model
         'status',
         'order_id',
         'reserved_by_user_id',
+        'reserved_by_guest_cart_id',
         'reserved_until',
         'allocated_at',
         'verification_token',
@@ -76,11 +78,23 @@ class EditionPiece extends Model
         return $this->belongsTo(User::class, 'reserved_by_user_id');
     }
 
-    public function isHeldBy(?User $user): bool
+    /**
+     * @return BelongsTo<GuestCart, $this>
+     */
+    public function reservedByGuestCart(): BelongsTo
     {
-        return $user !== null
+        return $this->belongsTo(GuestCart::class, 'reserved_by_guest_cart_id');
+    }
+
+    /**
+     * Whether the number is held for this member or guest bag and for nobody else.
+     */
+    public function isHeldBy(?BagOwner $owner): bool
+    {
+        return $owner !== null
             && $this->status === EditionPieceStatus::Reserved
-            && (int) $this->reserved_by_user_id === (int) $user->id;
+            && $this->getAttribute($owner->holdColumn()) !== null
+            && (int) $this->getAttribute($owner->holdColumn()) === $owner->bagOwnerKey();
     }
 
     /**

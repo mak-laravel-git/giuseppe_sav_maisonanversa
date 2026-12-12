@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Maison;
 
 use App\Models\CartItem;
+use App\Services\Checkout\BagResolver;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
@@ -14,13 +15,18 @@ use Illuminate\Validation\Validator;
  */
 class CartCheckoutRequest extends CheckoutRequest
 {
+    public function authorize(): bool
+    {
+        return $this->user() === null || $this->user()->isCustomer();
+    }
+
     /**
      * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-            ...Arr::except(parent::rules(), ['product_id', 'edition_piece_id']),
+            ...Arr::except(parent::rules(), ['product_id', 'edition_piece_id', 'gift_wrap', 'gift_message']),
             'edition_pieces' => ['nullable', 'array'],
             'edition_pieces.*' => ['nullable', 'integer'],
         ];
@@ -37,6 +43,10 @@ class CartCheckoutRequest extends CheckoutRequest
      */
     public function cartItems(): Collection
     {
-        return $this->user()->cartItems()->with('product')->get();
+        $owner = app(BagResolver::class)->for($this);
+
+        abort_if($owner === null, 404);
+
+        return $owner->cartItems()->with(['product', 'variant'])->get();
     }
 }

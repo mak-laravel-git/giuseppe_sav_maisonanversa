@@ -2,6 +2,7 @@
 
 use App\Enums\PermissionEnum;
 use App\Enums\RoleEnum;
+use App\Http\Controllers\Admin\BagContentController;
 use App\Http\Controllers\Admin\ClubController as AdminClubController;
 use App\Http\Controllers\Admin\ClubExportController;
 use App\Http\Controllers\Admin\ClubImportController;
@@ -24,9 +25,11 @@ use App\Http\Controllers\Admin\NotificationRecipientController;
 use App\Http\Controllers\Admin\NotificationTestController;
 use App\Http\Controllers\Admin\OpeningOfferController;
 use App\Http\Controllers\Admin\OpsController;
+use App\Http\Controllers\Admin\OrderPackingSlipController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ProductNotifyRequestController;
+use App\Http\Controllers\Admin\ProductVariantController;
 use App\Http\Controllers\Admin\RealtimeController;
 use App\Http\Controllers\Admin\ReturnController;
 use App\Http\Controllers\Admin\RoleController;
@@ -50,6 +53,7 @@ use App\Http\Controllers\FileUploadDemoController;
 use App\Http\Controllers\Maison\CartController;
 use App\Http\Controllers\Maison\CheckoutController;
 use App\Http\Controllers\Maison\FoundingCircleRegisterController;
+use App\Http\Controllers\Maison\GuestAccountClaimController;
 use App\Http\Controllers\Maison\GuestOrderReturnController;
 use App\Http\Controllers\Maison\GuestReturnLinkRequestController;
 use App\Http\Controllers\Maison\InquiryController;
@@ -186,7 +190,7 @@ Route::prefix('{locale}')
         Route::get('products/{product:slug}/editions', [ProductEditionController::class, 'index'])
             ->name('products.editions');
         Route::post('products/{product:slug}/editions/{editionPiece}/hold', [ProductEditionController::class, 'hold'])
-            ->middleware(['auth', 'customer', 'throttle:10,1'])
+            ->middleware('throttle:10,1')
             ->name('products.editions.hold');
         Route::post('products/{product:slug}/notify', [ProductNotifyController::class, 'store'])
             ->middleware('throttle:5,1')
@@ -237,12 +241,23 @@ Route::prefix('{locale}')
             Route::get('checkout/cancel', 'cancel')->name('checkout.cancel');
         });
 
+        // The link in a guest order's email: open an account or add the order to one.
+        Route::controller(GuestAccountClaimController::class)
+            ->prefix('claim/{token}')
+            ->name('claim.')
+            ->group(function () {
+                Route::get('/', 'show')->middleware('throttle:30,1')->name('show');
+                Route::post('/', 'store')->middleware('throttle:10,1')->name('store');
+                Route::put('/', 'update')->middleware(['auth', 'throttle:10,1'])->name('update');
+            });
+
+        // Members and visitors without an account both have a bag; staff do not.
         Route::controller(CartController::class)
-            ->middleware(['auth', 'customer'])
             ->group(function () {
                 Route::get('cart', 'index')->name('cart.index');
                 Route::post('cart', 'store')->middleware('throttle:30,1')->name('cart.store');
                 Route::post('cart/checkout', 'checkout')->middleware('throttle:10,1')->name('cart.checkout');
+                Route::put('cart/gift', 'gift')->name('cart.gift');
                 Route::patch('cart/{cartItem}', 'update')->name('cart.update');
                 Route::delete('cart/{cartItem}', 'destroy')->name('cart.destroy');
             });
@@ -446,6 +461,8 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
                 Route::get('orders/{order}', 'orderShow')->name('orders.show')
                     ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
+                Route::get('orders/{order}/packing-slip', OrderPackingSlipController::class)->name('orders.packing-slip')
+                    ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
                 Route::patch('orders/{order}', 'updateOrderStatus')->name('orders.update')
                     ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
                 Route::patch('orders/{order}/delivered-on', 'updateDeliveredOn')->name('orders.delivered-on')
@@ -588,6 +605,8 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::put('products/{product}', 'update')->name('products.update')
                     ->middleware(['permission:'.PermissionEnum::HERITAGE_VIEW->value, HandlePrecognitiveRequests::class]);
+                Route::put('products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::post('products/{product}/media', 'updateMedia')->name('products.media.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::post('products/{product}/sections', 'updateSections')->name('products.sections.update')
@@ -730,6 +749,13 @@ Route::prefix('{locale}')
                 Route::get('contact-page', 'edit')->name('contact-page.edit')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::put('contact-page', 'update')->name('contact-page.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+            });
+
+            Route::controller(BagContentController::class)->group(function () {
+                Route::get('bag-texts', 'edit')->name('bag-texts.edit')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('bag-texts', 'update')->name('bag-texts.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 
