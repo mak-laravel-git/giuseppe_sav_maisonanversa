@@ -242,13 +242,37 @@ class OrderFulfillment
         $updated = DB::transaction(function () use ($order, $return): Order {
             /** @var Order $locked */
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
-            $locked->loadMissing('product', 'latestPayment');
+            $locked->loadMissing('product', 'latestPayment', 'items');
 
             $includesRacket = $return->includesFoundingRacket();
 
+            $childGroups = [];
+
             foreach ($return->items()->with('orderItem')->get() as $returnItem) {
-                if ($returnItem->orderItem !== null) {
-                    $this->orderInventory->releaseUnits($locked, $returnItem->orderItem, $returnItem->quantity);
+                if ($returnItem->orderItem === null) {
+                    continue;
+                }
+
+                if ($returnItem->isBundleChild()) {
+                    $childGroups[$returnItem->order_item_id][] = [
+                        'product_id' => (int) $returnItem->bundle_child_product_id,
+                        'variant_id' => $returnItem->bundle_child_variant_id !== null
+                            ? (int) $returnItem->bundle_child_variant_id
+                            : null,
+                        'quantity' => (int) $returnItem->quantity,
+                    ];
+
+                    continue;
+                }
+
+                $this->orderInventory->releaseUnits($locked, $returnItem->orderItem, $returnItem->quantity);
+            }
+
+            foreach ($childGroups as $orderItemId => $children) {
+                $orderItem = $locked->items->firstWhere('id', (int) $orderItemId);
+
+                if ($orderItem !== null) {
+                    $this->orderInventory->releaseBundleChildren($locked, $orderItem, $children);
                 }
             }
 

@@ -46,6 +46,8 @@ class ReturnRequestReceivedMail extends Mailable
                 ...$this->maisonBrandData($this->orderReturn->order?->locale),
                 'returnUrl' => $returnUrl,
                 'returnAddress' => ReturnAddress::resolve(),
+                'shipWithinDays' => (int) config('maison.returns.ship_within_days'),
+                'refundDueDays' => (int) config('maison.returns.refund_due_days'),
             ],
         );
     }

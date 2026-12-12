@@ -5,6 +5,7 @@ namespace App\Enums;
 enum ReturnStatus: string
 {
     case Requested = 'requested';
+    case Approved = 'approved';
     case InTransit = 'in_transit';
     case Received = 'received';
     case Refunded = 'refunded';
@@ -19,6 +20,7 @@ enum ReturnStatus: string
     {
         return match ($this) {
             self::Requested => 'Requested',
+            self::Approved => 'Approved',
             self::InTransit => 'In transit',
             self::Received => 'Received',
             self::Refunded => 'Refunded',
@@ -32,6 +34,7 @@ enum ReturnStatus: string
     {
         return in_array($this, [
             self::Requested,
+            self::Approved,
             self::InTransit,
             self::Received,
         ], true);
@@ -56,6 +59,7 @@ enum ReturnStatus: string
     {
         return [
             self::Requested,
+            self::Approved,
             self::InTransit,
             self::Received,
             self::Refunded,

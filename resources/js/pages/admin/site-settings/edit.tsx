@@ -23,6 +23,7 @@ interface SiteSettingsForm {
     email_press: string;
     instagram_url: string;
     return_address: string;
+    withdrawal_days: number | string | null;
     vat_rate: string;
 }
 
@@ -39,6 +40,7 @@ export default function SiteSettingsEdit({
         email_press: settings.email_press,
         instagram_url: settings.instagram_url,
         return_address: settings.return_address ?? '',
+        withdrawal_days: settings.withdrawal_days ?? '',
         vat_rate: settings.vat_rate,
     });
 
@@ -215,29 +217,59 @@ export default function SiteSettingsEdit({
                         </AdminPanel>
 
                         <AdminPanel
-                            title={t('Return address')}
+                            title={t('Returns')}
                             description={t(
-                                'Address where customers ship returns. Leave empty to use the config default.',
+                                'Withdrawal window and the address where customers ship returns.',
                             )}
                         >
-                            <div className="grid gap-2">
-                                <Label htmlFor="return_address">
-                                    {t('Return address')}
-                                </Label>
-                                <Textarea
-                                    id="return_address"
-                                    rows={4}
-                                    value={form.data.return_address}
-                                    onChange={(event) =>
-                                        form.setData(
-                                            'return_address',
-                                            event.target.value,
-                                        )
-                                    }
-                                />
-                                <InputError
-                                    message={form.errors.return_address}
-                                />
+                            <div className="grid gap-5">
+                                <div className="grid max-w-xs gap-2">
+                                    <Label htmlFor="withdrawal_days">
+                                        {t('Return window (days)')}
+                                    </Label>
+                                    <Input
+                                        id="withdrawal_days"
+                                        type="number"
+                                        inputMode="numeric"
+                                        min={1}
+                                        max={365}
+                                        placeholder="14"
+                                        value={form.data.withdrawal_days}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'withdrawal_days',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                    <p className="font-sans text-xs text-muted-foreground">
+                                        {t(
+                                            'Days after delivery to request a return. Leave empty to use the default (14).',
+                                        )}
+                                    </p>
+                                    <InputError
+                                        message={form.errors.withdrawal_days}
+                                    />
+                                </div>
+                                <div className="grid gap-2">
+                                    <Label htmlFor="return_address">
+                                        {t('Return address')}
+                                    </Label>
+                                    <Textarea
+                                        id="return_address"
+                                        rows={4}
+                                        value={form.data.return_address}
+                                        onChange={(event) =>
+                                            form.setData(
+                                                'return_address',
+                                                event.target.value,
+                                            )
+                                        }
+                                    />
+                                    <InputError
+                                        message={form.errors.return_address}
+                                    />
+                                </div>
                             </div>
                         </AdminPanel>
                     </AdminResourceShell>

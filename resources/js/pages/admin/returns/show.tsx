@@ -37,10 +37,12 @@ type ReturnDetail = {
     payment_method?: string | null;
     resolved_at?: string | null;
     lines: ReturnLine[];
+    can_approve: boolean;
     can_receive: boolean;
     can_refund: boolean;
     can_decline: boolean;
     can_cancel: boolean;
+    needs_refund_amount?: boolean;
     photos: { id: number; url: string }[];
     events: {
         id: number;
@@ -62,6 +64,8 @@ export default function AdminReturnShow({
     const expectedAmount = orderReturn.expected_refund_amount ?? '';
     const [partialAmount, setPartialAmount] = useState(expectedAmount || '');
     const [partialReason, setPartialReason] = useState('');
+    const [approveAmount, setApproveAmount] = useState(expectedAmount || '');
+    const [completeAmount, setCompleteAmount] = useState(expectedAmount || '');
     const [editingTracking, setEditingTracking] = useState(
         !orderReturn.tracking_number,
     );
@@ -85,7 +89,8 @@ export default function AdminReturnShow({
                 <AdminResourceShell
                     aside={
                         <div className="space-y-4">
-                            {(orderReturn.can_receive ||
+                            {(orderReturn.can_approve ||
+                                orderReturn.can_receive ||
                                 orderReturn.can_refund ||
                                 orderReturn.can_decline ||
                                 orderReturn.can_cancel) && (
@@ -96,6 +101,52 @@ export default function AdminReturnShow({
                                     )}
                                 >
                                     <div className="flex flex-col gap-3">
+                                        {orderReturn.can_approve ? (
+                                            <Form
+                                                action={`/${locale}/admin/returns/${orderReturn.id}/approve`}
+                                                method="post"
+                                                className="space-y-3"
+                                            >
+                                                {(orderReturn.needs_refund_amount ||
+                                                    !expectedAmount) && (
+                                                    <div className="space-y-1.5">
+                                                        <Label htmlFor="expected_refund_amount">
+                                                            {t(
+                                                                'Expected refund amount',
+                                                            )}
+                                                        </Label>
+                                                        <Input
+                                                            id="expected_refund_amount"
+                                                            name="expected_refund_amount"
+                                                            type="number"
+                                                            step="0.01"
+                                                            min="0.01"
+                                                            required={Boolean(
+                                                                orderReturn.needs_refund_amount,
+                                                            )}
+                                                            value={
+                                                                approveAmount
+                                                            }
+                                                            onChange={(
+                                                                event,
+                                                            ) =>
+                                                                setApproveAmount(
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                        />
+                                                    </div>
+                                                )}
+                                                <Button
+                                                    type="submit"
+                                                    className="w-full"
+                                                >
+                                                    {t('Approve return')}
+                                                </Button>
+                                            </Form>
+                                        ) : null}
+
                                         {orderReturn.can_receive ? (
                                             <Form
                                                 action={`/${locale}/admin/returns/${orderReturn.id}/receive`}
@@ -111,30 +162,65 @@ export default function AdminReturnShow({
                                         ) : null}
 
                                         {orderReturn.can_refund ? (
-                                            <ConfirmDeleteDialog
-                                                title={t('Confirm refund')}
-                                                description={t(
-                                                    'Refund {{amount}} to the customer?',
-                                                    {
-                                                        amount: expectedAmount
-                                                            ? `€${expectedAmount}`
-                                                            : '—',
-                                                    },
-                                                )}
-                                                confirmLabel={t('Full refund')}
-                                                onConfirm={() =>
-                                                    router.post(
-                                                        `/${locale}/admin/returns/${orderReturn.id}/refund`,
-                                                    )
-                                                }
-                                            >
-                                                <Button
-                                                    type="button"
-                                                    className="w-full"
+                                            <div className="space-y-3">
+                                                <div className="space-y-1.5">
+                                                    <Label htmlFor="complete_refund_amount">
+                                                        {t('Refund amount')}
+                                                    </Label>
+                                                    <Input
+                                                        id="complete_refund_amount"
+                                                        type="number"
+                                                        step="0.01"
+                                                        min="0.01"
+                                                        value={completeAmount}
+                                                        onChange={(event) =>
+                                                            setCompleteAmount(
+                                                                event.target
+                                                                    .value,
+                                                            )
+                                                        }
+                                                    />
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {t(
+                                                            'Restocks the returned items. You can change the amount here.',
+                                                        )}
+                                                    </p>
+                                                </div>
+                                                <ConfirmDeleteDialog
+                                                    title={t('Confirm refund')}
+                                                    description={t(
+                                                        'Refund {{amount}} to the customer and restock?',
+                                                        {
+                                                            amount: completeAmount
+                                                                ? `€${completeAmount}`
+                                                                : '—',
+                                                        },
+                                                    )}
+                                                    confirmLabel={t(
+                                                        'Complete refund',
+                                                    )}
+                                                    onConfirm={() => {
+                                                        if (!completeAmount) {
+                                                            return;
+                                                        }
+
+                                                        router.post(
+                                                            `/${locale}/admin/returns/${orderReturn.id}/refund`,
+                                                            {
+                                                                refund_amount:
+                                                                    completeAmount,
+                                                            },
+                                                        );
+                                                    }}
                                                 >
-                                                    {t('Full refund')}
-                                                </Button>
-                                            </ConfirmDeleteDialog>
+                                                    <Button
+                                                        type="button"
+                                                        className="w-full"
+                                                    >
+                                                        {t('Complete refund')}
+                                                    </Button>
+                                                </ConfirmDeleteDialog>
+                                            </div>
                                         ) : null}
 
                                         {orderReturn.can_cancel ? (
@@ -156,7 +242,12 @@ export default function AdminReturnShow({
                             )}
 
                             {orderReturn.can_refund ? (
-                                <AdminPanel title={t('Partial refund')}>
+                                <AdminPanel
+                                    title={t('Goodwill refund (no restock)')}
+                                    description={t(
+                                        'Pays a lower amount without putting stock back. Use Complete refund to restock.',
+                                    )}
+                                >
                                     <div className="space-y-3">
                                         <div className="space-y-1.5">
                                             <Label htmlFor="refund_amount">

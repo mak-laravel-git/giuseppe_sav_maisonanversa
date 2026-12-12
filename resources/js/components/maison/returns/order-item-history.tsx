@@ -122,6 +122,9 @@ export function OrderItemHistory({
                                     <span>
                                         {line.status ? t(line.status) : ''}
                                     </span>
+                                    {line.bundle_child_name ? (
+                                        <span>{line.bundle_child_name}</span>
+                                    ) : null}
                                     <span>
                                         {line.quantity}× · {line.amount}
                                     </span>

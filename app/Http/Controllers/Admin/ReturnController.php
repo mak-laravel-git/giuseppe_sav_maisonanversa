@@ -60,6 +60,23 @@ class ReturnController extends Controller
         ]);
     }
 
+    public function approve(Request $request, string $locale, OrderReturn $orderReturn, ReturnService $returns): RedirectResponse
+    {
+        $data = $request->validate([
+            'expected_refund_amount' => ['nullable', 'numeric', 'min:0.01'],
+        ]);
+
+        $returns->approve(
+            $orderReturn,
+            $request->user(),
+            isset($data['expected_refund_amount']) ? (string) $data['expected_refund_amount'] : null,
+        );
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Return approved.')]);
+
+        return back();
+    }
+
     public function markReceived(Request $request, string $locale, OrderReturn $orderReturn, ReturnService $returns): RedirectResponse
     {
         $returns->markReceived($orderReturn, $request->user());
@@ -70,7 +87,19 @@ class ReturnController extends Controller
 
     public function refundFull(Request $request, string $locale, OrderReturn $orderReturn, ReturnService $returns): RedirectResponse
     {
-        $returns->refundFull($orderReturn, $request->user());
+        $orderReturn->loadMissing('order');
+        $maxAmount = (string) ($orderReturn->order?->amount ?? '0');
+
+        $data = $request->validate([
+            'refund_amount' => ['nullable', 'numeric', 'min:0.01', 'max:'.$maxAmount],
+        ]);
+
+        $returns->refundFull(
+            $orderReturn,
+            $request->user(),
+            isset($data['refund_amount']) ? (string) $data['refund_amount'] : null,
+        );
+
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Full refund completed.')]);
 
         return back();
@@ -224,10 +253,13 @@ class ReturnController extends Controller
             ])->values(),
             'payment_method' => __('Stripe'),
             'resolved_at' => $return->resolved_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
-            'can_receive' => in_array($return->status, [ReturnStatus::Requested, ReturnStatus::InTransit], true),
+            'can_approve' => $return->status === ReturnStatus::Requested,
+            'can_receive' => $return->status === ReturnStatus::InTransit,
             'can_refund' => in_array($return->status, [ReturnStatus::InTransit, ReturnStatus::Received], true),
             'can_decline' => $return->status->isOpen(),
             'can_cancel' => $return->status === ReturnStatus::Requested,
+            'needs_refund_amount' => $return->expected_refund_amount === null
+                && $return->items->contains(fn ($item): bool => $item->bundle_child_product_id !== null),
         ];
     }
 }
