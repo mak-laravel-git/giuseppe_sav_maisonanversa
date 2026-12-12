@@ -1,5 +1,7 @@
 <?php
 
+use App\Console\Commands\Checkout\PurgeExpiredGuestBags;
+use App\Console\Commands\Checkout\ReleaseUnpaidOrders;
 use App\Console\Commands\Community\PruneSessionChatMessagesCommand;
 use App\Console\Commands\Community\SendMatchCards;
 use App\Console\Commands\Community\SendOpenSpotsAlerts;
@@ -23,6 +25,16 @@ Artisan::command('inspire', function () {
 
 Schedule::command(ReleaseExpiredHolds::class)
     ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command(ReleaseUnpaidOrders::class)
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();
+
+Schedule::command(PurgeExpiredGuestBags::class)
+    ->hourly()
     ->withoutOverlapping()
     ->onOneServer();
 

@@ -56,6 +56,7 @@ test('admin can update site settings', function () {
             'email_press' => 'press@maison.test',
             'instagram_url' => 'https://www.instagram.com/maisonanversa',
             'return_address' => "Maison Anversa\nReturns desk\nAntwerp",
+            'vat_rate' => '21',
         ])
         ->assertRedirect();
 
@@ -127,4 +128,24 @@ test('site settings return address appears on the public returns page', function
         ->assertInertia(fn (Assert $page) => $page
             ->component('maison/returns')
             ->where('returnAddress', $address));
+});
+
+test('admin sets the VAT rate and it must be a sensible percentage', function () {
+    $payload = [
+        'phone' => null,
+        'whatsapp' => '32999888777',
+        'email_hello' => 'contact@maison.test',
+        'email_press' => 'press@maison.test',
+        'instagram_url' => 'https://www.instagram.com/maisonanversa',
+        'return_address' => null,
+    ];
+    $route = route('admin.site-settings.update', ['locale' => 'nl']);
+
+    $this->actingAs($this->admin)->patch($route, [...$payload, 'vat_rate' => '9.5'])->assertSessionHasNoErrors();
+    expect(SiteSetting::current()->vat_rate)->toBe('9.50');
+
+    foreach (['-1', '51', '21.123', 'abc', ''] as $bad) {
+        $this->actingAs($this->admin)->patch($route, [...$payload, 'vat_rate' => $bad])->assertSessionHasErrors('vat_rate');
+    }
+    expect(SiteSetting::current()->vat_rate)->toBe('9.50');
 });

@@ -20,6 +20,7 @@ class StorefrontAccessController extends Controller
             'settings' => [
                 'purchases_enabled' => $settings->purchases_enabled,
                 'registration_enabled' => $settings->registration_enabled,
+                'cart_hold_minutes' => (int) $settings->cart_hold_minutes,
             ],
             'envPurchasesEnabled' => (bool) config('maison.checkout.enabled'),
             'envRegistrationEnabled' => (bool) config('maison.registration.enabled'),

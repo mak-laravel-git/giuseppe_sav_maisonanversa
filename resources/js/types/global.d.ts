@@ -1,4 +1,5 @@
 import type { Auth } from '@/types/auth';
+import type { BagTexts, CartPageData } from '@/types/cart';
 import type { Locale } from '@/types/locale';
 import type { SharedNotifications } from '@/types/notification';
 import type { SeoDocument } from '@/types/seo';
@@ -10,6 +11,15 @@ export type RegistrationShared = {
 
 /** Why the viewer may not see a price; the amount is empty when set. */
 export type PriceLock = 'login' | 'founding_circle' | 'on_request';
+
+/** One option (size, colour, ...) of a stock product. */
+export type CheckoutVariant = {
+    id: number;
+    name: string;
+    amount: string;
+    display_amount: string;
+    in_stock: boolean;
+};
 
 export type CheckoutShared = {
     /** False while purchases are paused (env and/or Admin). */
@@ -25,6 +35,8 @@ export type CheckoutShared = {
     productName: string;
     deliveryLabel: string | null;
     productType?: 'limited_edition' | 'simple';
+    /** The options the buyer chooses from; empty for a product without options. */
+    variants?: CheckoutVariant[];
     editionPieceId?: number | null;
     editionNumber?: number | null;
     editionLabel?: string | null;
@@ -67,8 +79,12 @@ declare module '@inertiajs/core' {
             availableLocales: Locale[];
             availableImages: string[];
             checkout: CheckoutShared;
-            /** Lines in the cart; null for guests and staff, who have no cart. */
+            /** Lines in the bag (0 for a visitor with none); null for staff, who have no bag. */
             cartCount: number | null;
+            /** The bag's contents for the slide-in panel; empty for a visitor with none, null for staff. */
+            bag: CartPageData | null;
+            /** The bag wording in the visitor's language (editable in the dashboard). */
+            bagTexts: BagTexts;
             registration: RegistrationShared;
             foundingRegister: {
                 taken_count: number;

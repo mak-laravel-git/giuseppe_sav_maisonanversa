@@ -20,6 +20,7 @@ class UpdateStorefrontAccessRequest extends FormRequest
         return [
             'purchases_enabled' => ['required', 'boolean'],
             'registration_enabled' => ['required', 'boolean'],
+            'cart_hold_minutes' => ['sometimes', 'integer', 'min:1', 'max:120'],
         ];
     }
 }

@@ -2,23 +2,28 @@
 
 namespace App\Services\Checkout;
 
+use App\Contracts\BagOwner;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\EditionSoldOutException;
 use App\Exceptions\EditionUnavailableException;
 use App\Models\CartItem;
+use App\Models\EditionPiece;
+use App\Models\GuestCart;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
-use App\Models\User;
+use App\Models\ProductVariant;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\SimpleStock;
+use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Turns a member's cart into one order and one Stripe payment.
+ * Turns a member's or guest's bag into one order and one Stripe payment.
  *
  * Nothing is held until this runs. Every line is checked again, then stock and
  * edition numbers are taken for all of them or for none. The cart itself is only
@@ -42,18 +47,20 @@ class CartCheckout
      *
      * @throws ValidationException
      */
-    public function start(User $user, Collection $cartItems, array $details, string $locale, array $editionPieces): string
+    public function start(BagOwner $owner, Collection $cartItems, array $details, string $locale, array $editionPieces): string
     {
         $this->allocator->releaseExpiredHolds();
-        $this->fulfillment->cancelAbandonedCheckoutsFor($user, $cartItems->map(fn (CartItem $item) => $item->product));
+        $this->fulfillment->cancelAbandonedCheckoutsFor($owner, $cartItems->map(fn (CartItem $item) => $item->product));
 
-        $lines = $this->checkedLines($user, $cartItems, $editionPieces);
+        $lines = $this->checkedLines($owner, $cartItems, $editionPieces);
 
-        return DB::transaction(function () use ($user, $lines, $details, $locale): string {
-            $primary = $this->primaryLine($lines);
+        return DB::transaction(function () use ($owner, $lines, $details, $locale): string {
+            $primaryIndex = $this->primaryIndex($lines);
+            $primary = $lines[$primaryIndex];
 
             $order = Order::query()->create([
-                'user_id' => $user->id,
+                'user_id' => $owner->asUser()?->id,
+                'guest_cart_id' => $owner instanceof GuestCart ? $owner->id : null,
                 'product_id' => $primary['product']->id,
                 'status' => OrderStatus::Incomplete,
                 'name' => $details['name'],
@@ -72,10 +79,10 @@ class CartCheckout
                 'amount' => $this->total($lines),
             ]);
 
-            $this->createItems($order, $primary, $lines);
+            $items = $this->createItems($order, $primaryIndex, $lines);
 
-            foreach ($lines as $line) {
-                $this->take($order, $line);
+            foreach ($lines as $index => $line) {
+                $this->take($order, $line, $items[$index], $index === $primaryIndex);
             }
 
             $payment = Payment::query()->create([
@@ -86,7 +93,7 @@ class CartCheckout
                 'provider' => 'stripe',
             ]);
 
-            $session = $this->checkout->create($order->refresh(), $locale, $user, $payment);
+            $session = $this->checkout->create($order->refresh(), $locale, $owner->asUser(), $payment);
 
             $payment->update(['stripe_checkout_session_id' => $session['session_id']]);
             $order->update(['stripe_checkout_session_id' => $session['session_id']]);
@@ -101,11 +108,11 @@ class CartCheckout
      *
      * @param  Collection<int, CartItem>  $cartItems
      * @param  array<int|string, mixed>  $editionPieces
-     * @return list<array{product: Product, quantity: int, piece_id: int|null}>
+     * @return list<array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}>
      *
      * @throws ValidationException
      */
-    private function checkedLines(User $user, Collection $cartItems, array $editionPieces): array
+    private function checkedLines(BagOwner $owner, Collection $cartItems, array $editionPieces): array
     {
         $products = Product::query()
             ->whereKey($cartItems->pluck('product_id'))
@@ -122,7 +129,7 @@ class CartCheckout
                 continue;
             }
 
-            $problem = $this->availability->problem($product, $cartItem->quantity, $user);
+            $problem = $this->availability->problem($product, $cartItem->quantity, $owner, $cartItem->variant);
 
             if ($problem !== null) {
                 $errors["lines.{$product->id}"] = $problem;
@@ -131,10 +138,10 @@ class CartCheckout
             }
 
             $pieceId = $product->isLimitedEdition()
-                ? (int) ($editionPieces[$product->id] ?? $cartItem->edition_piece_id ?? 0)
+                ? (int) ($cartItem->edition_piece_id ?? $editionPieces[$product->id] ?? 0)
                 : null;
 
-            if ($pieceId !== null && ! $this->availability->pieceIsChoosable($user, $product, $pieceId)) {
+            if ($pieceId !== null && ! $this->availability->pieceIsChoosable($owner, $product, $pieceId)) {
                 $errors["edition_pieces.{$product->id}"] = $pieceId === 0
                     ? __('Please choose an available edition number.')
                     : __('This edition number is no longer available. Please choose another.');
@@ -142,7 +149,13 @@ class CartCheckout
                 continue;
             }
 
-            $lines[] = ['product' => $product, 'quantity' => $cartItem->quantity, 'piece_id' => $pieceId];
+            $lines[] = [
+                'product' => $product,
+                'quantity' => $cartItem->quantity,
+                'piece_id' => $pieceId,
+                'variant' => $cartItem->variant,
+                'unit_amount' => $cartItem->unitAmount(),
+            ];
         }
 
         if ($errors !== []) {
@@ -157,29 +170,54 @@ class CartCheckout
     }
 
     /**
-     * The order's own product is the founding racket when the cart has it (its
-     * register place hangs on the order), else the first limited edition, else the
-     * first line. The other limited editions keep their numbers on their items.
+     * The line the order itself hangs on. When the cart has the founding racket it
+     * is the founding number with the lowest value, because the Founding Circle
+     * grants a single place and it goes to the lowest number; the other numbers
+     * are ordinary pieces. Otherwise it is the first limited edition, else the
+     * first line. Every other limited line keeps its number on its own item.
      *
-     * @param  list<array{product: Product, quantity: int, piece_id: int|null}>  $lines
-     * @return array{product: Product, quantity: int, piece_id: int|null}
+     * @param  list<array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}>  $lines
      */
-    private function primaryLine(array $lines): array
+    private function primaryIndex(array $lines): int
     {
-        $collection = collect($lines);
+        $founding = array_keys(array_filter(
+            $lines,
+            fn (array $line): bool => $line['product']->slug === Product::FOUNDING_SLUG,
+        ));
 
-        return $collection->first(fn (array $line): bool => $line['product']->slug === Product::FOUNDING_SLUG)
-            ?? $collection->first(fn (array $line): bool => $line['product']->isLimitedEdition())
-            ?? $lines[0];
+        if ($founding !== []) {
+            return $this->lowestNumberIndex($lines, $founding);
+        }
+
+        $limited = array_keys(array_filter($lines, fn (array $line): bool => $line['product']->isLimitedEdition()));
+
+        return $limited[0] ?? array_key_first($lines);
     }
 
     /**
-     * @param  list<array{product: Product, quantity: int, piece_id: int|null}>  $lines
+     * @param  list<array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}>  $lines
+     * @param  list<int>  $indexes  Lines of one edition.
+     */
+    private function lowestNumberIndex(array $lines, array $indexes): int
+    {
+        $pieces = EditionPiece::query()
+            ->whereKey(array_map(fn (int $index): ?int => $lines[$index]['piece_id'], $indexes))
+            ->get()
+            ->keyBy('id');
+
+        usort($indexes, fn (int $a, int $b): int => ($pieces->get($lines[$a]['piece_id'])?->sequenceNumber() ?? PHP_INT_MAX)
+            <=> ($pieces->get($lines[$b]['piece_id'])?->sequenceNumber() ?? PHP_INT_MAX));
+
+        return $indexes[0];
+    }
+
+    /**
+     * @param  list<array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}>  $lines
      */
     private function total(array $lines): string
     {
         $cents = array_sum(array_map(
-            fn (array $line): int => $line['product']->amountInCents() * $line['quantity'],
+            fn (array $line): int => Money::toCents($line['unit_amount']) * $line['quantity'],
             $lines,
         ));
 
@@ -188,59 +226,79 @@ class CartCheckout
 
     /**
      * Order::created already made the first item at the order total; it is set
-     * right here and the rest are added.
+     * right here to the order's own line and the rest are added, one item per line
+     * (so one per number of a limited edition).
      *
-     * @param  array{product: Product, quantity: int, piece_id: int|null}  $primary
-     * @param  list<array{product: Product, quantity: int, piece_id: int|null}>  $lines
+     * @param  list<array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}>  $lines
+     * @return array<int, OrderItem> The item of each line, by the line's index.
      */
-    private function createItems(Order $order, array $primary, array $lines): void
+    private function createItems(Order $order, int $primaryIndex, array $lines): array
     {
         $first = $order->items()->firstOrFail();
         $first->update([
-            'quantity' => $primary['quantity'],
-            'unit_amount' => $primary['product']->amount,
+            'quantity' => $lines[$primaryIndex]['quantity'],
+            'unit_amount' => $lines[$primaryIndex]['unit_amount'],
+            ...$this->variantColumns($lines[$primaryIndex]['variant']),
         ]);
 
-        foreach ($lines as $line) {
-            if ($line['product']->id === $primary['product']->id) {
+        $items = [$primaryIndex => $first];
+
+        foreach ($lines as $index => $line) {
+            if ($index === $primaryIndex) {
                 continue;
             }
 
-            $order->items()->create([
+            $items[$index] = $order->items()->create([
                 'product_id' => $line['product']->id,
                 'quantity' => $line['quantity'],
-                'unit_amount' => $line['product']->amount,
+                'unit_amount' => $line['unit_amount'],
                 'released_quantity' => 0,
+                ...$this->variantColumns($line['variant']),
             ]);
         }
+
+        return $items;
+    }
+
+    /**
+     * The option bought, kept by id and by name so the order still reads right if
+     * the option is renamed or removed later.
+     *
+     * @return array{product_variant_id: int|null, variant_name: string|null}
+     */
+    private function variantColumns(?ProductVariant $variant): array
+    {
+        return [
+            'product_variant_id' => $variant?->id,
+            'variant_name' => $variant?->label(),
+        ];
     }
 
     /**
      * Takes the stock or the number for one line. A line that cannot be had stops
      * the whole checkout, which rolls everything else back.
      *
-     * @param  array{product: Product, quantity: int, piece_id: int|null}  $line
+     * @param  array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}  $line
      *
      * @throws ValidationException
      */
-    private function take(Order $order, array $line): void
+    private function take(Order $order, array $line, OrderItem $item, bool $isOrderOwn): void
     {
         $product = $line['product'];
 
         try {
             if (! $product->isLimitedEdition()) {
-                $this->stock->reserve($product, $line['quantity']);
+                $this->stock->reserve($product, $line['quantity'], $line['variant']);
 
                 return;
             }
 
-            if ((int) $product->id === (int) $order->product_id) {
+            if ($isOrderOwn) {
                 $this->allocator->hold($order, $line['piece_id']);
 
                 return;
             }
 
-            $item = $order->items()->where('product_id', $product->id)->firstOrFail();
             $this->allocator->holdItem($order, $item, (int) $line['piece_id']);
         } catch (EditionSoldOutException) {
             throw ValidationException::withMessages([

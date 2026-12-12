@@ -3,11 +3,13 @@
 namespace App\Services\Checkout;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Stripe\StripeCatalog;
 use App\Services\Stripe\StripeCustomerGuard;
+use App\Support\Money;
 use Illuminate\Validation\ValidationException;
 use Laravel\Cashier\Checkout;
 use RuntimeException;
@@ -87,11 +89,10 @@ class FoundingEditionCheckout
             ],
         ];
 
-        if ($this->hasSeveralUnits($order)) {
-            // Stripe allows 30 minutes at the least. Stock held for an abandoned cart
-            // order is given back when the session expires.
-            $sessionOptions['expires_at'] = now()->addMinutes(31)->timestamp;
-        }
+        // Stripe allows 30 minutes at the least. Stock and numbers held for an order
+        // that is not paid are given back when the session expires, and the
+        // scheduled release of unpaid orders covers a webhook that never arrives.
+        $sessionOptions['expires_at'] = now()->addMinutes(31)->timestamp;
 
         if ($user === null) {
             $sessionOptions['customer_email'] = $order->email;
@@ -115,13 +116,17 @@ class FoundingEditionCheckout
     /**
      * What Stripe charges for. An order of one unit is the product's own price; an
      * order with several items or units lists each product's price with its
-     * quantity, so the payment matches the order total.
+     * quantity, so the payment matches the order total. An option with a price of
+     * its own is sent as a price made for that line, because the product's Stripe
+     * price would charge the wrong amount.
      *
-     * @return array<string, int>
+     * @return array<int|string, int|array<string, mixed>>
      */
     public function lineItems(Order $order, Product $product): array
     {
-        if (! $this->hasSeveralUnits($order)) {
+        $order->loadMissing('items.product');
+
+        if (! $this->hasSeveralUnits($order) && ! $this->hasOwnPrice($order->items->first(), $product)) {
             return [$product->stripe_price_id => 1];
         }
 
@@ -132,16 +137,45 @@ class FoundingEditionCheckout
                 ? $product
                 : $this->catalog->sync($item->product);
 
+            if ($this->hasOwnPrice($item, $itemProduct)) {
+                $name = $itemProduct->defaultLocaleName();
+
+                $lines[] = [
+                    'price_data' => [
+                        'currency' => 'eur',
+                        'unit_amount' => Money::toCents((string) $item->unit_amount),
+                        'product_data' => [
+                            'name' => filled($item->variant_name) ? $name.' · '.$item->variant_name : $name,
+                        ],
+                    ],
+                    'quantity' => $item->quantity,
+                ];
+
+                continue;
+            }
+
             if (blank($itemProduct->stripe_price_id)) {
                 throw ValidationException::withMessages([
                     'checkout' => __('Unable to create a Stripe price for this product. Try again shortly.'),
                 ]);
             }
 
-            $lines[$itemProduct->stripe_price_id] = $item->quantity;
+            // Several numbers of one edition share a price and add up.
+            $lines[$itemProduct->stripe_price_id] = ($lines[$itemProduct->stripe_price_id] ?? 0) + $item->quantity;
         }
 
         return $lines;
+    }
+
+    /**
+     * Whether the line costs something else than the product's own price, which is
+     * what an option with its own price does.
+     */
+    private function hasOwnPrice(?OrderItem $item, Product $product): bool
+    {
+        return $item !== null
+            && $item->product_variant_id !== null
+            && Money::toCents((string) $item->unit_amount) !== $product->amountInCents();
     }
 
     private function hasSeveralUnits(Order $order): bool

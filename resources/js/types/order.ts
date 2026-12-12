@@ -23,6 +23,9 @@ export type OrderItemLine = {
     /** Plain decimal ("249.00"), for sums on the page. */
     unit_amount: string;
     edition_number: string | null;
+    /** The VAT inside this line; null on orders placed before VAT was recorded. */
+    vat_amount: string | null;
+    vat_rate: string | null;
     returnable_quantity: number;
     returns: OrderItemReturn[];
 };

@@ -2,15 +2,16 @@
 
 namespace App\Services\Checkout;
 
+use App\Contracts\BagOwner;
 use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ReturnStatus;
 use App\Jobs\Orders\SendOrderPaidAdminMail;
 use App\Jobs\Orders\SendOrderPaidBuyerMail;
+use App\Jobs\SendGuestAccountInvitation;
 use App\Jobs\SyncOrderToBrevo;
 use App\Mail\SoldOutNotice;
-use App\Models\CartItem;
 use App\Models\NewsletterSubscriber;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -133,6 +134,10 @@ class OrderFulfillment
             SendOrderPaidBuyerMail::dispatch($fulfilled);
             SendOrderPaidAdminMail::dispatch($fulfilled);
             SyncOrderToBrevo::dispatch($fulfilled);
+
+            if ($fulfilled->user_id === null) {
+                SendGuestAccountInvitation::dispatch($fulfilled);
+            }
 
             if ($fulfilled->user_id !== null) {
                 notify_user(
@@ -508,10 +513,10 @@ class OrderFulfillment
      *
      * @param  Collection<int, Product>  $products
      */
-    public function cancelAbandonedCheckoutsFor(User $user, Collection $products): void
+    public function cancelAbandonedCheckoutsFor(BagOwner $owner, Collection $products): void
     {
         Order::query()
-            ->where('user_id', $user->id)
+            ->where($owner->bagOwnerColumn(), $owner->bagOwnerKey())
             ->where('status', OrderStatus::Incomplete)
             ->whereHas('items', fn ($items) => $items->whereIn('product_id', $products->pluck('id')))
             ->orderBy('id')
@@ -521,6 +526,37 @@ class OrderFulfillment
                     $this->cancelIncomplete($order, 'Checkout canceled. The reservation has been released.');
                 }
             });
+    }
+
+    /**
+     * Cancels the orders that were started but not paid within the allowed time and
+     * gives their stock and numbers back. An order whose Stripe session can still
+     * be paid, or was paid just now, is left alone.
+     *
+     * @return int Orders cancelled.
+     */
+    public function releaseUnpaidOrders(): int
+    {
+        $cancelled = 0;
+        $limit = now()->subMinutes((int) config('maison.checkout.unpaid_order_minutes', 35));
+
+        Order::query()
+            ->where('status', OrderStatus::Incomplete)
+            ->where('created_at', '<', $limit)
+            ->orderBy('id')
+            ->each(function (Order $order) use (&$cancelled): void {
+                if (! $this->checkoutSessions->expireAndConfirm($order->stripe_checkout_session_id)) {
+                    return;
+                }
+
+                $closed = $this->cancelIncomplete($order, 'Checkout canceled. The reservation has been released.');
+
+                if ($closed->status === OrderStatus::Canceled) {
+                    $cancelled++;
+                }
+            });
+
+        return $cancelled;
     }
 
     /**
@@ -563,13 +599,29 @@ class OrderFulfillment
      */
     private function emptyBoughtFromCart(Order $order): void
     {
-        if ($order->user_id === null) {
+        $owner = $order->bagOwner();
+
+        if ($owner === null) {
             return;
         }
 
-        CartItem::query()
-            ->where('user_id', $order->user_id)
-            ->whereIn('product_id', $order->items()->pluck('product_id'))
+        $items = $order->items()->get(['product_id', 'product_variant_id', 'edition_piece_id']);
+        $pieceIds = $items->pluck('edition_piece_id')->filter()->all();
+
+        // A numbered line goes by its number, so another number of the same edition
+        // that is still in the bag stays there; a stock line goes by its product and
+        // its option, so another option of the same product stays too.
+        $owner->cartItems()
+            ->where(function ($lines) use ($items, $pieceIds): void {
+                $lines->whereIn('edition_piece_id', $pieceIds);
+
+                foreach ($items as $item) {
+                    $lines->orWhere(fn ($stock) => $stock
+                        ->whereNull('edition_piece_id')
+                        ->where('product_id', $item->product_id)
+                        ->where('product_variant_id', $item->product_variant_id));
+                }
+            })
             ->delete();
     }
 

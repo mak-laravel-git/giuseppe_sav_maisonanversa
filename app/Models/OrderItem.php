@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Vat;
 use Database\Factories\OrderItemFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,11 +24,15 @@ class OrderItem extends Model
     protected $fillable = [
         'order_id',
         'product_id',
+        'product_variant_id',
+        'variant_name',
         'edition_piece_id',
         'edition_number',
         'quantity',
         'unit_amount',
         'released_quantity',
+        'vat_rate',
+        'vat_amount',
     ];
 
     /**
@@ -40,7 +45,28 @@ class OrderItem extends Model
             'quantity' => 'integer',
             'unit_amount' => 'decimal:2',
             'released_quantity' => 'integer',
+            'vat_rate' => 'decimal:2',
+            'vat_amount' => 'decimal:2',
         ];
+    }
+
+    /**
+     * Remembers the VAT rate in force when the line was written and the VAT inside
+     * it, and keeps that VAT in step while the price or quantity are still being
+     * set. Later changes to the site's rate never touch a saved line.
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (OrderItem $item): void {
+            if ($item->vat_rate === null) {
+                $item->vat_rate = Vat::currentRate();
+                $item->vat_amount = null;
+            }
+
+            if ($item->vat_amount === null || $item->isDirty(['unit_amount', 'quantity'])) {
+                $item->vat_amount = Vat::forLine((string) $item->unit_amount, (int) $item->quantity, (string) $item->vat_rate);
+            }
+        });
     }
 
     /**
@@ -57,6 +83,28 @@ class OrderItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * The option that was bought. The name is also kept on the line itself, so the
+     * order still reads right when the option is later renamed or removed.
+     *
+     * @return BelongsTo<ProductVariant, $this>
+     */
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    /**
+     * The product's name with the option that was bought, as every order, return
+     * and packing list shows the line.
+     */
+    public function displayName(): string
+    {
+        $name = $this->product?->translated('name') ?? __('Product');
+
+        return filled($this->variant_name) ? $name.' · '.$this->variant_name : $name;
     }
 
     /**

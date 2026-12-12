@@ -7,6 +7,7 @@ import {
     destroy as cartDestroy,
     update as cartUpdate,
 } from '@/actions/App/Http/Controllers/Maison/CartController';
+import { HoldCountdown } from '@/components/maison/bag/hold-countdown';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { EditionPickerModal } from '@/components/maison/modals/edition-picker-modal';
 import {
@@ -20,7 +21,7 @@ import { MaisonButton } from '@/components/maison/ui/maison-button';
 import { PageHero } from '@/components/maison/ui/page-hero';
 import { Section, Wrap } from '@/components/maison/ui/section';
 import { useLocale } from '@/hooks/use-locale';
-import { maisonUrl } from '@/lib/maison-navigation';
+import { foundingProductUrl, maisonUrl } from '@/lib/maison-navigation';
 import { priceLockLabel } from '@/lib/price-lock';
 import { cn } from '@/lib/utils';
 import { returns as returnsPage } from '@/routes/maison';
@@ -34,20 +35,21 @@ import type { CartLine, CartPageData } from '@/types/cart';
 export default function Cart({ cart }: { cart: CartPageData }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
+    const { bagTexts } = usePage().props;
 
     return (
         <>
             <MaisonSeoHead />
 
             <PageHero
-                eyebrow={t('Your order')}
+                eyebrow={t('Checkout')}
                 title={
                     <>
-                        {t('Your')} <em>{t('cart')}</em>
+                        {t('Your')} <em>{t('bag')}</em>
                     </>
                 }
                 subtitle={t(
-                    'Everything in your cart is paid once and shipped together.',
+                    'Everything in your bag is paid once and shipped together.',
                 )}
             />
 
@@ -56,14 +58,14 @@ export default function Cart({ cart }: { cart: CartPageData }) {
                     {cart.lines.length === 0 ? (
                         <div className="mx-auto max-w-xl text-center">
                             <p className="mb-6 font-serif text-xl text-choc">
-                                {t('Your cart is empty.')}
+                                {bagTexts.empty_message}
                             </p>
                             <MaisonButton
                                 as={MaisonLink}
-                                href={maisonUrl('products', locale)}
+                                href={foundingProductUrl(locale)}
                                 variant="choc"
                             >
-                                {t('Browse the products')}
+                                {bagTexts.empty_link_label}
                             </MaisonButton>
                         </div>
                     ) : (
@@ -78,6 +80,7 @@ export default function Cart({ cart }: { cart: CartPageData }) {
 function CartContents({ cart }: { cart: CartPageData }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
+    const { bagTexts } = usePage().props;
     const { auth, checkout, errors } = usePage<{
         auth?: { user?: { name?: string; email?: string } | null };
         checkout?: { shippingCountries?: Record<string, string> };
@@ -104,8 +107,6 @@ function CartContents({ cart }: { cart: CartPageData }) {
         shipping_city: '',
         shipping_postal_code: '',
         shipping_country: 'BE',
-        gift_wrap: false,
-        gift_message: '',
         accept_terms: false,
     });
 
@@ -162,9 +163,6 @@ function CartContents({ cart }: { cart: CartPageData }) {
             ...data,
             phone: data.phone.trim() || null,
             shipping_line2: data.shipping_line2.trim() || null,
-            gift_message: data.gift_wrap
-                ? data.gift_message.trim() || null
-                : null,
             shipping_country: data.shipping_country.trim().toUpperCase(),
         }));
 
@@ -207,7 +205,8 @@ function CartContents({ cart }: { cart: CartPageData }) {
                     {cart.display_total}
                 </p>
                 <p className="text-right font-sans text-[10px] text-choc3">
-                    {t('incl. 21% VAT')}
+                    {t('Incl. VAT')} {cart.vat.display_amount} (
+                    {Number(cart.vat.rate)}%)
                 </p>
             </div>
 
@@ -218,6 +217,13 @@ function CartContents({ cart }: { cart: CartPageData }) {
                 <p className="font-sans text-[10px] tracking-[0.22em] text-gold uppercase">
                     {t('Delivery details')}
                 </p>
+                {!auth?.user ? (
+                    <p className={modalNoteClassName}>
+                        {t(
+                            'You are checking out as a guest. After paying you receive an email with a link to open an account with this email address.',
+                        )}
+                    </p>
+                ) : null}
 
                 <input
                     type="text"
@@ -329,32 +335,17 @@ function CartContents({ cart }: { cart: CartPageData }) {
                 </select>
                 <FieldError message={form.errors.shipping_country} />
 
-                <label className="flex cursor-pointer items-start gap-3">
-                    <input
-                        type="checkbox"
-                        checked={form.data.gift_wrap}
-                        onChange={(event) =>
-                            form.setData('gift_wrap', event.target.checked)
-                        }
-                        className="mt-1"
-                    />
-                    <span className="text-[13px] leading-[1.5] text-choc3">
-                        {t('Add gift wrapping')}
-                    </span>
-                </label>
-                {form.data.gift_wrap ? (
-                    <textarea
-                        value={form.data.gift_message}
-                        onChange={(event) =>
-                            form.setData('gift_message', event.target.value)
-                        }
-                        placeholder={t('Gift message (optional)')}
-                        aria-label={t('Gift message (optional)')}
-                        className={cn(
-                            modalInputClassName,
-                            'min-h-[72px] w-full max-w-full resize-y font-sans text-[13px] break-words',
-                        )}
-                    />
+                {cart.gift.is_gift ? (
+                    <div className="border border-gold/25 bg-gold/5 p-3">
+                        <p className="font-sans text-[10px] tracking-[0.16em] text-gold uppercase">
+                            {bagTexts.gift_label}
+                        </p>
+                        {cart.gift.message ? (
+                            <p className="mt-1 text-[13px] whitespace-pre-wrap text-choc3">
+                                {cart.gift.message}
+                            </p>
+                        ) : null}
+                    </div>
                 ) : null}
 
                 <label className="flex cursor-pointer items-start gap-3">
@@ -517,6 +508,19 @@ function CartLineRow({
                             : priceLockLabel(t, line.price_lock)}
                     </p>
                 </div>
+
+                {line.subtitle ? (
+                    <p className="mt-0.5 font-sans text-[10px] tracking-[0.14em] text-stone uppercase">
+                        {line.subtitle}
+                    </p>
+                ) : null}
+
+                {line.edition && line.hold_expires_at ? (
+                    <HoldCountdown
+                        expiresAt={line.hold_expires_at}
+                        number={line.edition.number}
+                    />
+                ) : null}
 
                 {line.price_lock === null && !line.is_limited ? (
                     <p className="mt-1 font-sans text-[11px] text-choc3">

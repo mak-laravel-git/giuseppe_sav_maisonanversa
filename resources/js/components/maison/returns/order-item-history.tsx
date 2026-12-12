@@ -57,6 +57,8 @@ export function OrderItemHistory({
                                 )}
                             >
                                 {t('Qty')} {item.qty} · {item.unit_price}
+                                {item.vat_amount !== null &&
+                                    ` · ${t('Incl. VAT')} ${item.vat_amount}`}
                             </p>
                         </div>
                         <p

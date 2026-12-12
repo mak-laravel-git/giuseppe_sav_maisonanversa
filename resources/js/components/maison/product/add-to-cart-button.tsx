@@ -1,17 +1,17 @@
-import { router, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { store as cartStore } from '@/actions/App/Http/Controllers/Maison/CartController';
 import { EditionPickerModal } from '@/components/maison/modals/edition-picker-modal';
-import { useShellActions } from '@/components/maison/shell/shell-actions';
 import type { OrderProductContext } from '@/components/maison/shell/shell-actions';
 import { MaisonButton } from '@/components/maison/ui/maison-button';
-import { useLocale } from '@/hooks/use-locale';
+import { useAddToBag } from '@/hooks/use-add-to-bag';
 
 /**
- * Puts the product in the member's cart. A limited edition first asks which
- * number they want. A guest is asked to log in first; staff have no cart, so
- * they see nothing.
+ * Puts the product in the bag, for a member or a visitor without an account
+ * (who keeps a bag on their device). A limited edition first asks which number
+ * they want, and that number is held for them once it is in the bag. Staff have
+ * no bag, so they see nothing. While purchases are switched off there is no
+ * button at all.
  *
  * `checkout` is the product being viewed; without it the shared (founding)
  * product is meant.
@@ -22,24 +22,29 @@ export function AddToCartButton({
     checkout?: OrderProductContext;
 }) {
     const { t } = useTranslation();
-    const { locale } = useLocale();
-    const { openAuth } = useShellActions();
     const { auth, checkout: sharedCheckout } = usePage().props;
-    const [processing, setProcessing] = useState(false);
+    const { add, processing, error } = useAddToBag();
     const [picking, setPicking] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [variantId, setVariantId] = useState<number | null>(null);
+    const [choiceError, setChoiceError] = useState(false);
 
     const product = checkout ?? sharedCheckout;
     const productId = product?.productId ?? null;
     const isLimited = product?.productType !== 'simple';
+    const variants = product?.variants ?? [];
+    const chosenVariant = variants.find((variant) => variant.id === variantId);
 
-    if (productId === null || auth?.user?.is_admin) {
+    if (
+        productId === null ||
+        auth?.user?.is_admin ||
+        sharedCheckout?.enabled === false
+    ) {
         return null;
     }
 
     function start(): void {
-        if (!auth?.user) {
-            openAuth('login');
+        if (variants.length > 0 && chosenVariant === undefined) {
+            setChoiceError(true);
 
             return;
         }
@@ -50,38 +55,70 @@ export function AddToCartButton({
             return;
         }
 
-        add();
+        addProduct();
     }
 
-    function add(editionPieceId?: number): void {
-        setError(null);
-        setProcessing(true);
+    function addProduct(editionPieceId?: number): void {
+        if (productId === null || !product) {
+            return;
+        }
 
-        router.post(
-            cartStore.url(locale),
+        add(
             {
-                product_id: productId,
-                ...(editionPieceId ? { edition_piece_id: editionPieceId } : {}),
+                productId,
+                productName: product.productName,
+                amount: chosenVariant?.amount ?? product.amount,
             },
-            {
-                preserveScroll: true,
-                preserveState: true,
-                onError: (errors) => {
-                    const message = errors.cart || Object.values(errors)[0];
-
-                    setError(
-                        typeof message === 'string'
-                            ? message
-                            : t('This could not be added to your cart.'),
-                    );
-                },
-                onFinish: () => setProcessing(false),
-            },
+            editionPieceId,
+            chosenVariant?.id,
         );
     }
 
     return (
         <>
+            {variants.length > 0 ? (
+                <div className="mb-3">
+                    <label
+                        htmlFor="product-variant"
+                        className="mb-1 block font-sans text-[10px] tracking-[0.16em] text-stone uppercase"
+                    >
+                        {t('Choose an option')}
+                    </label>
+                    <select
+                        id="product-variant"
+                        value={variantId ?? ''}
+                        onChange={(event) => {
+                            setChoiceError(false);
+                            setVariantId(
+                                event.target.value === ''
+                                    ? null
+                                    : Number(event.target.value),
+                            );
+                        }}
+                        className="w-full border border-gold/30 bg-transparent px-3 py-2 font-sans text-[13px] text-choc"
+                    >
+                        <option value="">{t('Choose an option')}</option>
+                        {variants.map((variant) => (
+                            <option
+                                key={variant.id}
+                                value={variant.id}
+                                disabled={!variant.in_stock}
+                            >
+                                {variant.name} · {variant.display_amount}
+                                {variant.in_stock ? '' : ` (${t('Sold out')})`}
+                            </option>
+                        ))}
+                    </select>
+                    {choiceError ? (
+                        <p
+                            role="alert"
+                            className="mt-1 font-sans text-[10px] tracking-[0.12em] text-choc3"
+                        >
+                            {t('Please choose an option.')}
+                        </p>
+                    ) : null}
+                </div>
+            ) : null}
             <MaisonButton
                 variant="outlineChoc"
                 block
@@ -89,7 +126,7 @@ export function AddToCartButton({
                 onClick={start}
                 className="mb-3"
             >
-                {processing ? t('Working...') : t('Add to cart')}
+                {processing ? t('Working...') : t('Add to bag')}
             </MaisonButton>
             {picking && product ? (
                 <EditionPickerModal
@@ -97,7 +134,7 @@ export function AddToCartButton({
                     onClose={() => setPicking(false)}
                     onSelect={(edition) => {
                         setPicking(false);
-                        add(edition.editionPieceId);
+                        addProduct(edition.editionPieceId);
                     }}
                 />
             ) : null}

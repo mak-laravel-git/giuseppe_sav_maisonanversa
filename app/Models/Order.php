@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Contracts\BagOwner;
 use App\Enums\OrderStatus;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,6 +21,7 @@ class Order extends Model
      */
     protected $fillable = [
         'user_id',
+        'guest_cart_id',
         'product_id',
         'edition_piece_id',
         'status',
@@ -71,7 +73,11 @@ class Order extends Model
                 return;
             }
 
-            $order->items()->where('product_id', $order->product_id)->update([
+            // Only the first item: later items of the same product carry numbers of
+            // their own.
+            $first = $order->items()->where('product_id', $order->product_id)->first();
+
+            $first?->update([
                 'edition_piece_id' => $order->edition_piece_id,
                 'edition_number' => $order->edition_number,
             ]);
@@ -111,6 +117,23 @@ class Order extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    /**
+     * @return BelongsTo<GuestCart, $this>
+     */
+    public function guestCart(): BelongsTo
+    {
+        return $this->belongsTo(GuestCart::class);
+    }
+
+    /**
+     * Whose bag the order was paid from: the member's, or the guest bag of a buyer
+     * without an account.
+     */
+    public function bagOwner(): ?BagOwner
+    {
+        return $this->user ?? $this->guestCart;
     }
 
     /**

@@ -36,7 +36,7 @@ class EditionInventory
 
         $snapshot = Cache::remember($this->cacheKey($product), now()->addMinutes(5), function () use ($product): array {
             if ($product->type === ProductType::Simple) {
-                $available = max(0, (int) $product->stock_quantity);
+                $available = $product->stockOnHand();
 
                 return [
                     'total' => $available,

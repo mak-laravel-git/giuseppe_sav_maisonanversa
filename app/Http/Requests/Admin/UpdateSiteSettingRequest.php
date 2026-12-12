@@ -24,6 +24,7 @@ class UpdateSiteSettingRequest extends FormRequest
             'email_press' => ['required', 'email', 'max:255'],
             'instagram_url' => ['required', 'url', 'max:255'],
             'return_address' => ['nullable', 'string', 'max:2000'],
+            'vat_rate' => ['required', 'numeric', 'min:0', 'max:50', 'decimal:0,2'],
         ];
     }
 }

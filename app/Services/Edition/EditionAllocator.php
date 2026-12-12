@@ -2,18 +2,21 @@
 
 namespace App\Services\Edition;
 
+use App\Contracts\BagOwner;
 use App\Enums\EditionPieceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Exceptions\EditionSoldOutException;
 use App\Exceptions\EditionUnavailableException;
+use App\Models\CartItem;
+use App\Models\CommerceSetting;
 use App\Models\EditionPiece;
+use App\Models\GuestCart;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusEvent;
 use App\Models\Payment;
 use App\Models\Product;
-use App\Models\User;
 use App\Services\Checkout\OrderInventory;
 use App\Services\Stripe\CheckoutSessionExpirer;
 use Carbon\CarbonInterface;
@@ -27,9 +30,16 @@ class EditionAllocator
         private OrderInventory $orderInventory,
     ) {}
 
-    public function holdForUser(User $user, Product $product, int $editionPieceId): EditionPiece
+    /**
+     * Holds a number for the member. Browsing the picker holds one number at a
+     * time, so by default the member's other browsing holds of the edition are let
+     * go, but never a number that sits in their bag or on an order. Putting a
+     * number in the bag passes $keepOthers: a bag may hold as many numbers as the
+     * member wants.
+     */
+    public function holdForUser(BagOwner $user, Product $product, int $editionPieceId, bool $keepOthers = false): EditionPiece
     {
-        return DB::transaction(function () use ($user, $product, $editionPieceId): EditionPiece {
+        return DB::transaction(function () use ($user, $product, $editionPieceId, $keepOthers): EditionPiece {
             $piece = EditionPiece::query()
                 ->whereKey($editionPieceId)
                 ->where('product_id', $product->id)
@@ -46,11 +56,13 @@ class EditionAllocator
                 throw new EditionUnavailableException;
             }
 
-            $this->releaseOtherUserHolds($user, $product, $piece->id);
+            if (! $keepOthers) {
+                $this->releaseBrowsingHolds($user, $product, $piece->id);
+            }
 
             $piece->fill([
                 'status' => EditionPieceStatus::Reserved,
-                'reserved_by_user_id' => $user->id,
+                ...$this->holder($user),
                 'reserved_until' => $this->reservedUntil(),
             ])->save();
 
@@ -76,8 +88,8 @@ class EditionAllocator
                         $existing->fill([
                             'status' => EditionPieceStatus::Reserved,
                             'order_id' => $lockedOrder->id,
-                            'reserved_by_user_id' => $lockedOrder->user_id,
-                            'reserved_until' => $this->reservedUntil(),
+                            ...$this->holder($lockedOrder->bagOwner()),
+                            'reserved_until' => $this->paymentReservedUntil(),
                         ])->save();
 
                         $this->inventory->bust($lockedOrder->product);
@@ -96,8 +108,8 @@ class EditionAllocator
             $piece->fill([
                 'status' => EditionPieceStatus::Reserved,
                 'order_id' => $lockedOrder->id,
-                'reserved_by_user_id' => $lockedOrder->user_id,
-                'reserved_until' => $this->reservedUntil(),
+                ...$this->holder($lockedOrder->bagOwner()),
+                'reserved_until' => $this->paymentReservedUntil(),
             ])->save();
 
             $lockedOrder->forceFill([
@@ -130,7 +142,7 @@ class EditionAllocator
                 throw new EditionUnavailableException;
             }
 
-            if ($piece->status !== EditionPieceStatus::Available && ! $piece->isHeldBy($lockedOrder->user)) {
+            if ($piece->status !== EditionPieceStatus::Available && ! $piece->isHeldBy($lockedOrder->bagOwner())) {
                 throw new EditionUnavailableException;
             }
 
@@ -139,8 +151,8 @@ class EditionAllocator
             $piece->fill([
                 'status' => EditionPieceStatus::Reserved,
                 'order_id' => $lockedOrder->id,
-                'reserved_by_user_id' => $lockedOrder->user_id,
-                'reserved_until' => $this->reservedUntil(),
+                ...$this->holder($lockedOrder->bagOwner()),
+                'reserved_until' => $this->paymentReservedUntil(),
             ])->save();
 
             $item->forceFill(['edition_piece_id' => $piece->id])->save();
@@ -159,13 +171,19 @@ class EditionAllocator
     public function allocateOtherItems(Order $order): void
     {
         DB::transaction(function () use ($order): void {
-            OrderItem::query()
+            $items = OrderItem::query()
                 ->with('product')
                 ->where('order_id', $order->id)
-                ->where('product_id', '!=', $order->product_id)
                 ->orderBy('id')
                 ->lockForUpdate()
-                ->get()
+                ->get();
+
+            // The first item is the order's own number (see allocate()). Every other
+            // numbered item, of any edition, keeps and finalises a number of its own.
+            $ownItemId = $items->first(fn (OrderItem $item): bool => (int) $item->product_id === (int) $order->product_id)?->id;
+
+            $items
+                ->reject(fn (OrderItem $item): bool => $item->id === $ownItemId)
                 ->filter(fn (OrderItem $item): bool => $item->product?->isLimitedEdition() === true)
                 ->each(fn (OrderItem $item) => $this->allocateItem($order, $item));
         });
@@ -199,6 +217,7 @@ class EditionAllocator
             'status' => EditionPieceStatus::Allocated,
             'order_id' => $order->id,
             'reserved_by_user_id' => null,
+            'reserved_by_guest_cart_id' => null,
             'reserved_until' => null,
             'allocated_at' => $piece->allocated_at ?? now(),
         ])->save();
@@ -330,23 +349,76 @@ class EditionAllocator
         return $released;
     }
 
-    private function holdMinutes(): int
+    /**
+     * Gives back a number the member holds from the bag, unless an order already
+     * took it over (that order lets go of it itself).
+     */
+    public function releaseHoldOf(BagOwner $user, int $editionPieceId): void
     {
-        return max(1, (int) config('maison.checkout.hold_minutes', 15));
+        DB::transaction(function () use ($user, $editionPieceId): void {
+            $piece = EditionPiece::query()->whereKey($editionPieceId)->lockForUpdate()->first();
+
+            if ($piece === null || ! $piece->isHeldBy($user) || $piece->order_id !== null) {
+                return;
+            }
+
+            $this->clearHold($piece);
+
+            $product = Product::query()->find($piece->product_id);
+
+            if ($product !== null) {
+                $this->inventory->bust($product);
+            }
+        });
     }
 
+    /**
+     * Minutes a number stays held. The dashboard's value wins; the config is the
+     * fallback for a row that has none.
+     */
+    public function holdMinutes(): int
+    {
+        $fromDashboard = (int) CommerceSetting::current()->cart_hold_minutes;
+
+        return max(1, $fromDashboard > 0 ? $fromDashboard : (int) config('maison.checkout.hold_minutes', 15));
+    }
+
+    /** How long a number stays held for a customer who put it in the bag. */
     private function reservedUntil(): CarbonInterface
     {
         return now()->addMinutes($this->holdMinutes());
     }
 
-    private function releaseOtherUserHolds(User $user, Product $product, int $exceptPieceId): void
+    /**
+     * Once the customer goes to pay, the number is held at least as long as the
+     * configured payment window, however short the bag's hold time is set, so a
+     * payment in progress never loses its number.
+     */
+    private function paymentReservedUntil(): CarbonInterface
     {
+        $paymentMinutes = max(1, (int) config('maison.checkout.hold_minutes', 15));
+
+        return now()->addMinutes(max($this->holdMinutes(), $paymentMinutes));
+    }
+
+    /**
+     * Lets go of the member's other holds of the edition that were only for looking:
+     * a number in their bag or on an order is theirs to keep.
+     */
+    private function releaseBrowsingHolds(BagOwner $user, Product $product, int $exceptPieceId): void
+    {
+        $inBag = CartItem::query()
+            ->where($user->bagOwnerColumn(), $user->bagOwnerKey())
+            ->whereNotNull('edition_piece_id')
+            ->pluck('edition_piece_id');
+
         EditionPiece::query()
             ->where('product_id', $product->id)
-            ->where('reserved_by_user_id', $user->id)
+            ->where($user->holdColumn(), $user->bagOwnerKey())
             ->where('status', EditionPieceStatus::Reserved)
+            ->whereNull('order_id')
             ->whereKeyNot($exceptPieceId)
+            ->whereNotIn('id', $inBag)
             ->orderBy('id')
             ->lockForUpdate()
             ->get()
@@ -422,12 +494,26 @@ class EditionAllocator
         }
     }
 
+    /**
+     * The columns that say who holds a number: a member or a guest bag.
+     *
+     * @return array{reserved_by_user_id: int|null, reserved_by_guest_cart_id: int|null}
+     */
+    private function holder(?BagOwner $owner): array
+    {
+        return [
+            'reserved_by_user_id' => $owner?->asUser()?->id,
+            'reserved_by_guest_cart_id' => $owner instanceof GuestCart ? $owner->id : null,
+        ];
+    }
+
     private function clearHold(EditionPiece $piece): void
     {
         $piece->fill([
             'status' => EditionPieceStatus::Available,
             'order_id' => null,
             'reserved_by_user_id' => null,
+            'reserved_by_guest_cart_id' => null,
             'reserved_until' => null,
         ])->save();
     }
@@ -445,7 +531,10 @@ class EditionAllocator
             return;
         }
 
-        if ((int) $previous->user_id !== (int) $incoming->user_id || $previous->status !== OrderStatus::Incomplete) {
+        $sameBuyer = (int) $previous->user_id === (int) $incoming->user_id
+            && (int) $previous->guest_cart_id === (int) $incoming->guest_cart_id;
+
+        if (! $sameBuyer || $previous->status !== OrderStatus::Incomplete) {
             throw new EditionUnavailableException;
         }
 
@@ -491,7 +580,7 @@ class EditionAllocator
             return $piece;
         }
 
-        if ($piece->isHeldBy($order->user)) {
+        if ($piece->isHeldBy($order->bagOwner())) {
             return $piece;
         }
 
@@ -520,6 +609,7 @@ class EditionAllocator
             'status' => EditionPieceStatus::Allocated,
             'order_id' => $order->id,
             'reserved_by_user_id' => null,
+            'reserved_by_guest_cart_id' => null,
             'reserved_until' => null,
             'allocated_at' => now(),
         ])->save();

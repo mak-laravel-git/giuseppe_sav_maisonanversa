@@ -24,6 +24,7 @@ class SiteSettingController extends Controller
                 'email_press' => $settings->email_press,
                 'instagram_url' => $settings->instagram_url,
                 'return_address' => (string) ($settings->return_address ?? ''),
+                'vat_rate' => number_format((float) $settings->vat_rate, 2, '.', ''),
             ],
         ]);
     }

@@ -3,15 +3,18 @@
 namespace App\Http\Middleware;
 
 use App\Enums\ReturnStatus;
+use App\Models\BagContent;
 use App\Models\CommerceSetting;
 use App\Models\OrderReturn;
 use App\Models\Product;
 use App\Models\SiteSetting;
 use App\Services\Auth\PostLoginRedirectService;
+use App\Services\Checkout\BagResolver;
 use App\Services\Community\SessionChatService;
 use App\Services\FoundingCircle\FoundingCircleRegisterSnapshot;
 use App\Services\Notifications\InboxService;
 use App\Support\AdminTypePermissionBypass;
+use App\Support\CartPresenter;
 use App\Support\Imagery;
 use App\Support\Seo\MaisonSeo;
 use App\Support\StorefrontGates;
@@ -42,6 +45,20 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
+     * The bag of the member, or of the guest bag on this device; an empty one for a
+     * visitor who has not put anything in a bag yet.
+     *
+     * @return array<string, mixed>
+     */
+    private function bagContents(Request $request): array
+    {
+        $owner = app(BagResolver::class)->for($request);
+        $presenter = app(CartPresenter::class);
+
+        return $owner !== null ? $presenter->for($owner) : $presenter->empty();
+    }
+
+    /**
      * Define the props that are shared by default.
      *
      * @see https://inertiajs.com/shared-data
@@ -55,6 +72,16 @@ class HandleInertiaRequests extends Middleware
         $user?->load('roles', 'permissions');
 
         $redirects = app(PostLoginRedirectService::class);
+
+        /** Built once per request, however many props read it. */
+        $bagContents = null;
+        $bag = function () use ($request, $user, &$bagContents): ?array {
+            if ($user !== null && ! $user->isCustomer()) {
+                return null;
+            }
+
+            return $bagContents ??= $this->bagContents($request);
+        };
 
         return [
             ...parent::share($request),
@@ -116,7 +143,19 @@ class HandleInertiaRequests extends Middleware
              * customer has a cart; staff and guests get null and no bag. Not called
              * `cart`: the cart page's own prop would replace it.
              */
-            'cartCount' => Inertia::always(fn (): ?int => $user?->isCustomer() ? $user->cartItems()->count() : null),
+            'cartCount' => Inertia::always(function () use ($bag): ?int {
+                $contents = $bag();
+
+                return $contents === null ? null : count($contents['lines']);
+            }),
+            /*
+             * The bag's contents for the slide-in panel, which opens on any page.
+             * Null for guests and staff. Reading it lets go of numbers whose hold
+             * has run out, which is why the count above is taken from it.
+             */
+            'bag' => Inertia::always($bag),
+            /** The editable bag wording in the visitor's language, defaults filled in. */
+            'bagTexts' => fn (): array => BagContent::forLocale(app()->getLocale()),
             'notifications' => fn (): ?array => $user ? [
                 'unreadCount' => app(InboxService::class)->unreadCount($user),
                 'preview' => app(InboxService::class)->preview($user),

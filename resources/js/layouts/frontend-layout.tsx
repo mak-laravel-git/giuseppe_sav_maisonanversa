@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { BagPanel } from '@/components/maison/bag/bag-panel';
 import { CinematicLayer } from '@/components/maison/cinematic/cinematic-layer';
 import { PageTransition } from '@/components/maison/cinematic/page-transition';
 import { CookieConsentBanner } from '@/components/maison/cookie-consent-banner';
@@ -106,6 +107,7 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
         PreselectedEdition | undefined
     >(undefined);
     const [userAuthView, setUserAuthView] = useState<AuthView>('login');
+    const [bagOpen, setBagOpen] = useState(false);
     const [dismissedAuthPromptKey, setDismissedAuthPromptKey] = useState<
         string | null
     >(null);
@@ -301,6 +303,7 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
                 setUserModal('order');
             },
             openCertificate: () => setUserModal('certificate'),
+            openBag: () => setBagOpen(true),
             openAuth: (view: AuthView = 'login') => {
                 rememberAuthReturnUrl();
                 setUserAuthView(
@@ -392,6 +395,7 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
                     <EtchingBand />
                     <ContactDock />
                     <CookieConsentBanner />
+                    <BagPanel open={bagOpen} onOpenChange={setBagOpen} />
 
                     {activePage(url, locale) === 'home' && <Opening />}
 

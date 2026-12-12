@@ -8,6 +8,7 @@ use App\Exceptions\EditionUnavailableException;
 use App\Http\Controllers\Controller;
 use App\Models\EditionPiece;
 use App\Models\Product;
+use App\Services\Checkout\BagResolver;
 use App\Services\Edition\EditionAllocator;
 use App\Support\StorefrontGates;
 use Illuminate\Database\Eloquent\Builder;
@@ -49,7 +50,7 @@ class ProductEditionController extends Controller
             ? $product->parseEditionSequence($maxLabel)
             : (int) ($product->edition_total ?: 1);
 
-        $user = $request->user();
+        $owner = app(BagResolver::class)->for($request);
 
         $pieces = (clone $baseQuery)
             ->with('product')
@@ -62,7 +63,7 @@ class ProductEditionController extends Controller
                 'label' => $piece->edition_number,
                 'status' => $piece->status->value,
                 'selectable' => $piece->status === EditionPieceStatus::Available
-                    || $piece->isHeldBy($user),
+                    || $piece->isHeldBy($owner),
             ]);
 
         return response()->json([
@@ -102,10 +103,9 @@ class ProductEditionController extends Controller
 
         abort_unless($editionPiece->product_id === $product->id, 404);
 
-        $user = $request->user();
+        $owner = app(BagResolver::class)->open($request);
 
-        abort_unless($user !== null, 401);
-        abort_unless($user->isCustomer(), 403);
+        abort_if($owner === null, 403);
 
         if (! StorefrontGates::purchasesEnabled()) {
             throw ValidationException::withMessages([
@@ -113,7 +113,7 @@ class ProductEditionController extends Controller
             ]);
         }
 
-        if (! $product->isPurchasableBy($user)) {
+        if (! $product->isPurchasableBy($owner->asUser())) {
             throw ValidationException::withMessages([
                 'checkout' => __('This product is not available for checkout yet.'),
             ]);
@@ -122,7 +122,7 @@ class ProductEditionController extends Controller
         $allocator->releaseExpiredHolds();
 
         try {
-            $piece = $allocator->holdForUser($user, $product, $editionPiece->id);
+            $piece = $allocator->holdForUser($owner, $product, $editionPiece->id);
         } catch (EditionUnavailableException) {
             throw ValidationException::withMessages([
                 'edition_piece_id' => __('This edition number is no longer available. Please choose another.'),

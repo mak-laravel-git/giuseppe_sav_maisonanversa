@@ -73,6 +73,12 @@ class CheckoutController extends Controller
             ]);
         }
 
+        if ($product->hasVariants()) {
+            throw ValidationException::withMessages([
+                'checkout' => __('Please choose an option and add this product to your bag.'),
+            ]);
+        }
+
         try {
             $checkoutUrl = DB::transaction(function () use ($request, $locale, $checkout, $allocator, $product): string {
                 $data = $request->validated();
@@ -166,6 +172,7 @@ class CheckoutController extends Controller
                 : null,
             'orderId' => $order?->id,
             'orderReference' => $order?->reference(),
+            'purchase' => $paid && $order !== null ? $this->purchaseEvent($order) : null,
             'items' => $order !== null && $order->items()->count() > 1
                 ? $order->items()->with('product')->get()->map(fn ($item): array => [
                     'name' => $item->product?->translated('name') ?? __('Product'),
@@ -176,6 +183,29 @@ class CheckoutController extends Controller
                 ])->values()->all()
                 : [],
         ]);
+    }
+
+    /**
+     * What GA4's purchase event needs: the order and each of its lines.
+     *
+     * @return array{transaction_id: string, value: float, currency: string, items: list<array{item_id: string, item_name: string, price: float, quantity: int}>}
+     */
+    private function purchaseEvent(Order $order): array
+    {
+        return [
+            'transaction_id' => (string) $order->reference(),
+            'value' => (float) $order->amount,
+            'currency' => strtoupper((string) $order->currency),
+            'items' => $order->items()->with('product')->get()
+                ->map(fn ($item): array => [
+                    'item_id' => (string) $item->product_id,
+                    'item_name' => (string) ($item->product?->defaultLocaleName() ?? __('Product')),
+                    'price' => (float) $item->unit_amount,
+                    'quantity' => (int) $item->quantity,
+                ])
+                ->values()
+                ->all(),
+        ];
     }
 
     /**

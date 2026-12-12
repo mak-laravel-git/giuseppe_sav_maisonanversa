@@ -38,7 +38,7 @@ class AccountResetExecutor
         'community_session_message_attachments', 'community_session_scores', 'community_session_chat_reads',
         'community_events', 'event_rsvps', 'community_posts', 'community_comments', 'community_likes',
         'community_reports', 'community_post_hides', 'translations', 'app_notifications', 'user_notifications',
-        'newsletter_subscribers', 'inquiries', 'monitoring_restarts', 'data_imports', 'product_notify_requests', 'cart_items',
+        'newsletter_subscribers', 'inquiries', 'monitoring_restarts', 'data_imports', 'product_notify_requests', 'cart_items', 'cart_gifts',
     ];
 
     /** A reset must never add or remove a row here. */

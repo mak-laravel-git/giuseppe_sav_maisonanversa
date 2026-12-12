@@ -151,15 +151,17 @@ export function ProductDetail({
 
                         {canReserve ? (
                             <>
-                                <MaisonButton
-                                    variant="filled"
-                                    block
-                                    disabled={purchasesPaused}
-                                    onClick={() => openPurchase(checkout)}
-                                    className="mb-3"
-                                >
-                                    {`${t('Reserve Your Number —')} ${priceLabel}`}
-                                </MaisonButton>
+                                {(checkout?.variants ?? []).length > 0 ? null : (
+                                    <MaisonButton
+                                        variant="filled"
+                                        block
+                                        disabled={purchasesPaused}
+                                        onClick={() => openPurchase(checkout)}
+                                        className="mb-3"
+                                    >
+                                        {`${t('Reserve Your Number —')} ${priceLabel}`}
+                                    </MaisonButton>
+                                )}
                                 {purchasesPaused ? (
                                     <p className="mb-3 text-center font-sans text-[10px] tracking-[0.12em] text-choc3">
                                         {t(

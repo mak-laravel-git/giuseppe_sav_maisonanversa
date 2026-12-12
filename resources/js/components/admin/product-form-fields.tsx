@@ -1,3 +1,4 @@
+import { usePage } from '@inertiajs/react';
 import type { SetDataAction } from '@inertiajs/react';
 import { Wand2 } from 'lucide-react';
 import { useMemo } from 'react';
@@ -36,6 +37,7 @@ export type ProductFormData = {
     sort_order: string;
     amount: string;
     price_visibility: 'public' | 'members' | 'founding_circle' | 'hidden';
+    ritual_product_ids: string[];
     edition_total: string;
     edition_number_prefix: string;
     edition_number_postfix: string;
@@ -421,6 +423,9 @@ export function ProductSeoFields({
 
 export function ProductPricingFields({ data, errors, setData }: SharedProps) {
     const { t } = useTranslation();
+    const { ritualCandidates = [] } = usePage<{
+        ritualCandidates?: { id: number; name: string }[];
+    }>().props;
     const isLimited = data.type === 'limited_edition';
     const editionTotal = Math.min(
         Math.max(0, Number.parseInt(data.edition_total || '0', 10) || 0),
@@ -746,6 +751,52 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                         <InputError message={errors.stock_quantity} />
                     </div>
                 )}
+            </AdminPanel>
+
+            <AdminPanel
+                title={t('Complete the ritual')}
+                description={t(
+                    'Up to two products the shopping bag suggests next to this one. A product that is coming soon is offered as "Keep me posted".',
+                )}
+            >
+                <div className="grid gap-4 md:grid-cols-2">
+                    {[0, 1].map((slot) => (
+                        <div key={slot} className="grid min-w-0 gap-2">
+                            <Label htmlFor={`ritual_product_${slot}`}>
+                                {t('Suggestion')} {slot + 1}
+                            </Label>
+                            <select
+                                id={`ritual_product_${slot}`}
+                                value={data.ritual_product_ids[slot] ?? ''}
+                                onChange={(event) => {
+                                    const next = [...data.ritual_product_ids];
+
+                                    next[slot] = event.target.value;
+                                    setData(
+                                        'ritual_product_ids',
+                                        next.filter(
+                                            (id, index) =>
+                                                id !== '' &&
+                                                next.indexOf(id) === index,
+                                        ),
+                                    );
+                                }}
+                                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
+                            >
+                                <option value="">{t('None')}</option>
+                                {ritualCandidates.map((candidate) => (
+                                    <option
+                                        key={candidate.id}
+                                        value={String(candidate.id)}
+                                    >
+                                        {candidate.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+                    ))}
+                </div>
+                <InputError message={errors.ritual_product_ids} />
             </AdminPanel>
         </div>
     );

@@ -2,10 +2,11 @@
 
 namespace App\Services\Checkout;
 
+use App\Contracts\BagOwner;
 use App\Enums\EditionPieceStatus;
 use App\Models\EditionPiece;
 use App\Models\Product;
-use App\Models\User;
+use App\Models\ProductVariant;
 use App\Services\Edition\EditionInventory;
 
 /**
@@ -20,42 +21,71 @@ class CartAvailability
      * Most units of the product one cart line may hold: one for a limited edition,
      * otherwise what is in stock, up to the configured cap.
      */
-    public function maxQuantity(Product $product): int
+    public function maxQuantity(Product $product, ?ProductVariant $variant = null): int
     {
         if ($product->isLimitedEdition()) {
             return 1;
         }
 
-        return max(0, min((int) $product->stock_quantity, (int) config('maison.checkout.cart_max_quantity', 10)));
+        $inStock = $variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity;
+
+        return max(0, min($inStock, (int) config('maison.checkout.cart_max_quantity', 10)));
     }
 
     /**
      * Why the buyer cannot have this many of the product, or null when they can.
      * The text is already translated and safe to show.
      */
-    public function problem(Product $product, int $quantity, ?User $user): ?string
+    public function problem(Product $product, int $quantity, ?BagOwner $owner, ?ProductVariant $variant = null): ?string
     {
-        if (! $product->isPurchasableBy($user)) {
+        if (! $product->isPurchasableBy($owner?->asUser())) {
             return __('This product is not available for checkout yet.');
         }
 
+        $variantProblem = $this->variantProblem($product, $variant);
+
+        if ($variantProblem !== null) {
+            return $variantProblem;
+        }
+
         if ($product->isLimitedEdition()) {
-            return $this->limitedEditionIsOut($product, $user)
+            return $this->limitedEditionIsOut($product, $owner)
                 ? __(':product is sold out.', ['product' => $product->translated('name')])
                 : null;
         }
 
-        $inStock = (int) $product->stock_quantity;
+        $inStock = $variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity;
+        $name = $variant !== null
+            ? $product->translated('name').' · '.$variant->label()
+            : $product->translated('name');
 
         if ($inStock < 1) {
-            return __(':product is sold out.', ['product' => $product->translated('name')]);
+            return __(':product is sold out.', ['product' => $name]);
         }
 
         if ($inStock < $quantity) {
-            return __('Only :count of :product left.', [
-                'count' => $inStock,
-                'product' => $product->translated('name'),
-            ]);
+            return __('Only :count of :product left.', ['count' => $inStock, 'product' => $name]);
+        }
+
+        return null;
+    }
+
+    /**
+     * A product with options needs one of its own options; a product without
+     * options takes none.
+     */
+    private function variantProblem(Product $product, ?ProductVariant $variant): ?string
+    {
+        if ($variant !== null && (int) $variant->product_id !== (int) $product->id) {
+            return __('Please choose an option.');
+        }
+
+        if ($product->hasVariants() && $variant === null) {
+            return __('Please choose an option.');
+        }
+
+        if (! $product->hasVariants() && $variant !== null) {
+            return __('Please choose an option.');
         }
 
         return null;
@@ -65,7 +95,7 @@ class CartAvailability
      * Whether the buyer may have this edition number: it is for sale and either
      * free or already held by them.
      */
-    public function pieceIsChoosable(User $user, Product $product, int $pieceId): bool
+    public function pieceIsChoosable(BagOwner $owner, Product $product, int $pieceId): bool
     {
         if ($pieceId < 1) {
             return false;
@@ -78,23 +108,23 @@ class CartAvailability
 
         return $piece !== null
             && ! $piece->isArchive()
-            && ($piece->status === EditionPieceStatus::Available || $piece->isHeldBy($user));
+            && ($piece->status === EditionPieceStatus::Available || $piece->isHeldBy($owner));
     }
 
     /**
      * A number the buyer already holds does not count as gone: the pieces left for
      * everybody else may be none while the buyer still has theirs.
      */
-    private function limitedEditionIsOut(Product $product, ?User $user): bool
+    private function limitedEditionIsOut(Product $product, ?BagOwner $owner): bool
     {
         if ($this->inventory->snapshot($product)['available'] > 0) {
             return false;
         }
 
-        return $user === null || ! EditionPiece::query()
+        return $owner === null || ! EditionPiece::query()
             ->where('product_id', $product->id)
             ->where('status', EditionPieceStatus::Reserved)
-            ->where('reserved_by_user_id', $user->id)
+            ->where($owner->holdColumn(), $owner->bagOwnerKey())
             ->exists();
     }
 }
