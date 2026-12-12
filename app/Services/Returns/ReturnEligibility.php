@@ -5,8 +5,10 @@ namespace App\Services\Returns;
 use App\Enums\OrderStatus;
 use App\Enums\ReturnStatus;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Models\ReturnItem;
+use App\Support\ReturnWindow;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 
@@ -115,19 +117,28 @@ class ReturnEligibility
         // Period starts the day after delivery and lasts withdrawal_days.
         return $delivery
             ->copy()
-            ->addDays((int) config('maison.returns.withdrawal_days'))
+            ->addDays(ReturnWindow::withdrawalDays())
             ->startOfDay();
     }
 
     public function hasReturnableQuantity(Order $order): bool
     {
-        return array_sum($this->returnableQuantities($order)) > 0;
+        if (array_sum($this->returnableQuantities($order)) > 0) {
+            return true;
+        }
+
+        foreach ($this->returnableBundleChildren($order) as $remaining) {
+            if ($remaining > 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
-     * How many units of each order line can still be returned: what was bought
-     * less what an open or finished return already claims. A declined or cancelled
-     * return claims nothing, so those units can be returned again.
+     * How many units of each non-set (or whole-set) order line can still be
+     * returned. Bundle child claims do not consume the parent line quantity.
      *
      * @return array<int, int> Order item id => units left.
      */
@@ -135,6 +146,7 @@ class ReturnEligibility
     {
         $claimed = ReturnItem::query()
             ->selectRaw('order_item_id, SUM(quantity) as claimed')
+            ->whereNull('bundle_child_product_id')
             ->whereIn('order_return_id', OrderReturn::query()
                 ->select('id')
                 ->where('order_id', $order->id)
@@ -146,9 +158,92 @@ class ReturnEligibility
             ->pluck('claimed', 'order_item_id');
 
         return $order->items()->get()
-            ->mapWithKeys(fn ($item): array => [
-                $item->id => max(0, $item->quantity - (int) ($claimed[$item->id] ?? 0)),
-            ])
+            ->mapWithKeys(function (OrderItem $item) use ($claimed): array {
+                $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+
+                // Sets are returned by child; line qty is not pickable as a whole unit.
+                if ($snapshot !== []) {
+                    return [$item->id => 0];
+                }
+
+                return [
+                    $item->id => max(0, $item->quantity - (int) ($claimed[$item->id] ?? 0)),
+                ];
+            })
             ->all();
+    }
+
+    /**
+     * Remaining child units for each set line: key is "orderItemId:productId:variantId".
+     *
+     * @return array<string, int>
+     */
+    public function returnableBundleChildren(Order $order): array
+    {
+        $order->loadMissing('items');
+        $remaining = [];
+
+        foreach ($order->items as $item) {
+            $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+
+            if ($snapshot === []) {
+                continue;
+            }
+
+            $sets = max(0, (int) $item->quantity);
+
+            foreach ($snapshot as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $childId = (int) ($row['product_id'] ?? 0);
+                $perSet = max(0, (int) ($row['quantity'] ?? 0));
+                $variantId = isset($row['product_variant_id']) ? (int) $row['product_variant_id'] : 0;
+
+                if ($childId < 1 || $perSet < 1) {
+                    continue;
+                }
+
+                $key = $this->bundleChildKey($item->id, $childId, $variantId > 0 ? $variantId : null);
+                $remaining[$key] = $perSet * $sets;
+            }
+        }
+
+        if ($remaining === []) {
+            return [];
+        }
+
+        $claimed = ReturnItem::query()
+            ->selectRaw('order_item_id, bundle_child_product_id, bundle_child_variant_id, SUM(quantity) as claimed')
+            ->whereNotNull('bundle_child_product_id')
+            ->whereIn('order_return_id', OrderReturn::query()
+                ->select('id')
+                ->where('order_id', $order->id)
+                ->whereIn('status', array_map(
+                    fn (ReturnStatus $status): string => $status->value,
+                    ReturnStatus::consuming(),
+                )))
+            ->groupBy('order_item_id', 'bundle_child_product_id', 'bundle_child_variant_id')
+            ->get();
+
+        foreach ($claimed as $row) {
+            $key = $this->bundleChildKey(
+                (int) $row->order_item_id,
+                (int) $row->bundle_child_product_id,
+                $row->bundle_child_variant_id !== null ? (int) $row->bundle_child_variant_id : null,
+            );
+
+            if (isset($remaining[$key])) {
+                $remaining[$key] = max(0, $remaining[$key] - (int) $row->claimed);
+            }
+        }
+
+        return $remaining;
+    }
+
+    public function bundleChildKey(int $orderItemId, int $productId, ?int $variantId): string
+    {
+        return $orderItemId.':'.$productId.':'.($variantId ?? 0);
     }
 }

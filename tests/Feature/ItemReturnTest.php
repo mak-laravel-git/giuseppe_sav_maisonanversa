@@ -137,6 +137,8 @@ function refundReturn(OrderReturn $return): OrderReturn
     $admin->assignRole(RoleEnum::ADMIN->value);
     $service = app(ReturnService::class);
 
+    $service->approve($return->fresh(), $admin);
+    $service->addTracking($return->fresh(), $return->user, 'Bpost', 'TRACK-ITEM');
     $service->markReceived($return->fresh(), $admin);
 
     return $service->refundFull($return->fresh(), $admin);

@@ -16,6 +16,7 @@ class SiteSetting extends Model
         'email_press',
         'instagram_url',
         'return_address',
+        'withdrawal_days',
         'vat_rate',
     ];
 
@@ -44,6 +45,7 @@ class SiteSetting extends Model
     {
         return [
             'vat_rate' => 'decimal:2',
+            'withdrawal_days' => 'integer',
         ];
     }
 

@@ -7,6 +7,7 @@ export type OrderItemReturn = {
     quantity: number;
     amount: string;
     edition_number: string | null;
+    bundle_child_name?: string | null;
     requested_at: string | null;
     /** True once the refund went through and the item went back into stock. */
     back_in_stock: boolean;
@@ -16,6 +17,14 @@ export type OrderItemReturn = {
 export type OrderBundleContent = {
     name: string;
     quantity: number;
+};
+
+/** Selectable set child for a return request. */
+export type OrderBundleChild = {
+    key: string;
+    name: string;
+    quantity_per_set: number;
+    returnable_quantity: number;
 };
 
 /** One line of an order: what was bought and what has become of it. */
@@ -34,6 +43,8 @@ export type OrderItemLine = {
     vat_rate: string | null;
     /** Set composition from the order-line snapshot; empty for non-sets. */
     bundle_contents?: OrderBundleContent[];
+    /** Set children with remaining returnable qty for the picker. */
+    bundle_children?: OrderBundleChild[];
     returnable_quantity: number;
     returns: OrderItemReturn[];
 };

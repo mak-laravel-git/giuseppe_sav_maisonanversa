@@ -34,7 +34,8 @@ class ReturnService
 
     /**
      * @param  list<UploadedFile>  $photos
-     * @param  array<int|string, int|string>  $items  Order item id => units to return. Empty returns everything still open.
+     * @param  array<int|string, int|string>  $items  Order item id => units to return.
+     * @param  array<int|string, array<string, int|string>>  $bundleItems  orderItemId => childKey => qty.
      */
     public function request(
         Order $order,
@@ -44,6 +45,7 @@ class ReturnService
         bool $confirmed,
         array $photos = [],
         array $items = [],
+        array $bundleItems = [],
     ): OrderReturn {
         if (! $confirmed) {
             throw ValidationException::withMessages([
@@ -73,18 +75,34 @@ class ReturnService
 
         $order->loadMissing('product');
 
-        $selection = $this->selection($order, $items);
+        $selection = $this->selection($order, $items, $bundleItems);
 
         $return = DB::transaction(function () use ($order, $actor, $reason, $comment, $photos, $selection): OrderReturn {
             $requestedAt = now();
-            $amount = $this->calculator->expectedAmount(
-                $order,
-                $selection['lines']->map(fn (array $line): array => [
-                    'unit_amount' => $line['item']->unit_amount,
-                    'quantity' => $line['quantity'],
-                ]),
-                wholeOrder: $selection['whole'],
-            );
+
+            // Set-children only: admin sets the amount on approve. Priced lines
+            // (alone or mixed with children) get a provisional sum; admin may override.
+            $amount = null;
+
+            if ($selection['whole']) {
+                $amount = $this->calculator->expectedAmount(
+                    $order,
+                    $selection['lines']->map(fn (array $line): array => [
+                        'unit_amount' => $line['item']->unit_amount,
+                        'quantity' => $line['quantity'],
+                    ]),
+                    wholeOrder: true,
+                );
+            } elseif ($selection['lines']->isNotEmpty()) {
+                $amount = $this->calculator->expectedAmount(
+                    $order,
+                    $selection['lines']->map(fn (array $line): array => [
+                        'unit_amount' => $line['item']->unit_amount,
+                        'quantity' => $line['quantity'],
+                    ]),
+                    wholeOrder: false,
+                );
+            }
 
             $return = OrderReturn::query()->create([
                 'number' => $this->nextNumber(),
@@ -111,6 +129,20 @@ class ReturnService
                 ]);
             }
 
+            foreach ($selection['children'] as $child) {
+                ReturnItem::query()->create([
+                    'order_return_id' => $return->id,
+                    'order_item_id' => $child['item']->id,
+                    'product_id' => $child['item']->product_id,
+                    'edition_piece_id' => null,
+                    'bundle_child_product_id' => $child['product_id'],
+                    'bundle_child_variant_id' => $child['variant_id'],
+                    'bundle_child_name' => $child['name'],
+                    'quantity' => $child['quantity'],
+                    'unit_amount' => '0.00',
+                ]);
+            }
+
             foreach (array_values($photos) as $index => $photo) {
                 $path = $photo->store('returns/'.$return->id, 'public');
                 ReturnPhoto::query()->create([
@@ -120,7 +152,7 @@ class ReturnService
                 ]);
             }
 
-            // Store Dutch source keys; translate on display so locale switches stay correct.
+            // Store English source keys; translate on display so locale switches stay correct.
             $this->recordEvent($return, null, ReturnStatus::Requested, $actor, 'Return request submitted.');
 
             if ($return->includesFoundingRacket()) {
@@ -142,22 +174,85 @@ class ReturnService
     }
 
     /**
-     * Which units come back. Nothing chosen means everything still open. Whole is
-     * true only when that is every unit the order ever had, which is the one case
-     * where the refund is the order's own amount rather than the sum of its lines.
+     * Admin allows the customer to ship. Optional amount required when the return
+     * has set children and no expected refund yet.
+     */
+    public function approve(OrderReturn $return, User $actor, ?string $expectedRefundAmount = null): OrderReturn
+    {
+        if ($return->status !== ReturnStatus::Requested) {
+            throw ValidationException::withMessages([
+                'return' => __('This return cannot be approved.'),
+            ]);
+        }
+
+        $return->loadMissing('items');
+        $needsAmount = $return->items->contains(fn (ReturnItem $item): bool => $item->isBundleChild())
+            && $return->expected_refund_amount === null;
+
+        $amount = $expectedRefundAmount !== null ? trim($expectedRefundAmount) : null;
+
+        if ($needsAmount && ($amount === null || $amount === '')) {
+            throw ValidationException::withMessages([
+                'expected_refund_amount' => __('Enter the refund amount for the selected set items.'),
+            ]);
+        }
+
+        if ($amount !== null && $amount !== '') {
+            $cents = $this->calculator->toCents($amount);
+            $maxCents = $this->calculator->toCents((string) $return->order->amount);
+
+            if ($cents < 1 || $cents > $maxCents) {
+                throw ValidationException::withMessages([
+                    'expected_refund_amount' => __('The refund amount is invalid.'),
+                ]);
+            }
+
+            $return->expected_refund_amount = number_format($cents / 100, 2, '.', '');
+        }
+
+        $from = $return->status;
+        $return->fill(['status' => ReturnStatus::Approved])->save();
+        $this->recordEvent($return, $from, ReturnStatus::Approved, $actor, 'Return request approved.');
+        SendReturnCustomerMail::dispatch($return->refresh(), 'approved');
+        $this->notifyBuyer($return, 'Return approved', 'Your return was approved. You can ship the parcel.');
+
+        return $return->refresh();
+    }
+
+    /**
+     * Which units come back. Empty items + empty bundleItems means everything
+     * still open (legacy / guest). Whole is true when every unit and every set
+     * child is included.
      *
-     * @param  array<int|string, int|string>  $items  Order item id => units.
-     * @return array{lines: Collection<int, array{item: OrderItem, quantity: int}>, whole: bool}
+     * @param  array<int|string, int|string>  $items
+     * @param  array<int|string, array<string, int|string>>  $bundleItems
+     * @return array{
+     *     lines: Collection<int, array{item: OrderItem, quantity: int}>,
+     *     children: Collection<int, array{item: OrderItem, product_id: int, variant_id: int|null, name: string, quantity: int}>,
+     *     whole: bool
+     * }
      *
      * @throws ValidationException
      */
-    private function selection(Order $order, array $items): array
+    private function selection(Order $order, array $items, array $bundleItems = []): array
     {
         $remaining = $this->eligibility->returnableQuantities($order);
+        $remainingChildren = $this->eligibility->returnableBundleChildren($order);
         $orderItems = $order->items()->get()->keyBy('id');
 
-        if ($items === []) {
+        if ($items === [] && $bundleItems === []) {
             $items = array_filter($remaining, fn (int $left): bool => $left > 0);
+            $bundleItems = [];
+
+            foreach ($remainingChildren as $key => $qty) {
+                if ($qty < 1) {
+                    continue;
+                }
+
+                [$orderItemId, $productId, $variantId] = array_map('intval', explode(':', $key));
+                $childKey = $productId.':'.$variantId;
+                $bundleItems[$orderItemId][$childKey] = $qty;
+            }
         }
 
         $lines = collect();
@@ -179,25 +274,120 @@ class ReturnService
             $lines->push(['item' => $item, 'quantity' => $quantity]);
         }
 
-        if ($lines->isEmpty()) {
+        $children = collect();
+
+        foreach ($bundleItems as $orderItemId => $childMap) {
+            if (! is_array($childMap)) {
+                continue;
+            }
+
+            $item = $orderItems->get((int) $orderItemId);
+
+            if ($item === null) {
+                throw ValidationException::withMessages([
+                    'bundle_items' => __('Choose the items you want to return.'),
+                ]);
+            }
+
+            $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+            $names = [];
+
+            foreach ($snapshot as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $pid = (int) ($row['product_id'] ?? 0);
+                $vid = isset($row['product_variant_id']) ? (int) $row['product_variant_id'] : 0;
+                $names[$pid.':'.$vid] = (string) ($row['name'] ?? '');
+            }
+
+            foreach ($childMap as $childKey => $quantity) {
+                $quantity = (int) $quantity;
+
+                if ($quantity === 0) {
+                    continue;
+                }
+
+                $parts = explode(':', (string) $childKey);
+                $productId = (int) ($parts[0] ?? 0);
+                $variantId = isset($parts[1]) && (int) $parts[1] > 0 ? (int) $parts[1] : null;
+                $eligibilityKey = $this->eligibility->bundleChildKey($item->id, $productId, $variantId);
+
+                if ($productId < 1 || $quantity < 1 || $quantity > ($remainingChildren[$eligibilityKey] ?? 0)) {
+                    throw ValidationException::withMessages([
+                        'bundle_items' => __('Choose the items you want to return.'),
+                    ]);
+                }
+
+                $children->push([
+                    'item' => $item,
+                    'product_id' => $productId,
+                    'variant_id' => $variantId,
+                    'name' => $names[$productId.':'.($variantId ?? 0)] ?? '',
+                    'quantity' => $quantity,
+                ]);
+            }
+        }
+
+        if ($lines->isEmpty() && $children->isEmpty()) {
             throw ValidationException::withMessages([
                 'items' => __('Choose the items you want to return.'),
             ]);
         }
 
-        $whole = $orderItems->every(
-            fn (OrderItem $item): bool => $lines->contains(
+        $wholeLines = $orderItems->every(function (OrderItem $item) use ($lines): bool {
+            $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+
+            if ($snapshot !== []) {
+                return true;
+            }
+
+            return $lines->contains(
                 fn (array $line): bool => $line['item']->id === $item->id
                     && $line['quantity'] === $item->quantity,
+            );
+        });
+
+        $wholeChildren = true;
+
+        foreach ($remainingChildren as $key => $left) {
+            if ($left < 1) {
+                continue;
+            }
+
+            [$orderItemId, $productId, $variantId] = array_map('intval', explode(':', $key));
+            $match = $children->first(
+                fn (array $child): bool => $child['item']->id === $orderItemId
+                    && $child['product_id'] === $productId
+                    && ($child['variant_id'] ?? null) === ($variantId > 0 ? $variantId : null)
+                    && $child['quantity'] === $left,
+            );
+
+            if ($match === null) {
+                $wholeChildren = false;
+                break;
+            }
+        }
+
+        // Also require every non-set line with remaining qty to be fully selected.
+        $nonSetRemaining = collect($remaining)->filter(fn (int $left): bool => $left > 0);
+        $wholeNonSet = $nonSetRemaining->every(
+            fn (int $left, int $itemId): bool => $lines->contains(
+                fn (array $line): bool => $line['item']->id === $itemId && $line['quantity'] === $left,
             ),
         );
 
-        return ['lines' => $lines, 'whole' => $whole];
+        return [
+            'lines' => $lines,
+            'children' => $children,
+            'whole' => $wholeLines && $wholeChildren && $wholeNonSet,
+        ];
     }
 
     public function addTracking(OrderReturn $return, ?User $actor, string $carrier, string $trackingNumber): OrderReturn
     {
-        if (! in_array($return->status, [ReturnStatus::Requested, ReturnStatus::InTransit], true)) {
+        if (! in_array($return->status, [ReturnStatus::Approved, ReturnStatus::InTransit], true)) {
             throw ValidationException::withMessages([
                 'tracking' => __('Tracking can no longer be added.'),
             ]);
@@ -235,7 +425,7 @@ class ReturnService
 
     public function markReceived(OrderReturn $return, User $actor): OrderReturn
     {
-        if (! in_array($return->status, [ReturnStatus::Requested, ReturnStatus::InTransit], true)) {
+        if ($return->status !== ReturnStatus::InTransit) {
             throw ValidationException::withMessages([
                 'return' => __('This return cannot be marked as received.'),
             ]);
@@ -253,16 +443,42 @@ class ReturnService
         return $return->refresh();
     }
 
-    public function refundFull(OrderReturn $return, User $actor): OrderReturn
+    /**
+     * Complete the return with restock. Optional amount overrides expected_refund_amount
+     * (capped at the order total) so admin can set money at refund time.
+     */
+    public function refundFull(OrderReturn $return, User $actor, ?string $amountOverride = null): OrderReturn
     {
         $this->assertRefundable($return);
+
+        if ($amountOverride !== null && trim($amountOverride) !== '') {
+            $cents = $this->calculator->toCents(trim($amountOverride));
+            $maxCents = $this->calculator->toCents((string) $return->order->amount);
+
+            if ($cents < 1 || $cents > $maxCents) {
+                throw ValidationException::withMessages([
+                    'refund_amount' => __('The refund amount is invalid.'),
+                ]);
+            }
+
+            $return->expected_refund_amount = number_format($cents / 100, 2, '.', '');
+            $return->save();
+        }
+
+        if ($return->expected_refund_amount === null
+            && $return->items()->whereNotNull('bundle_child_product_id')->exists()) {
+            throw ValidationException::withMessages([
+                'refund_amount' => __('Set a refund amount before completing this return.'),
+            ]);
+        }
 
         $result = $this->refundReturnedItems($return);
 
         $from = $return->status;
+        $refundAmount = $return->expected_refund_amount ?? $return->order->amount;
         $return->fill([
             'status' => ReturnStatus::Refunded,
-            'refund_amount' => $return->expected_refund_amount ?? $return->order->amount,
+            'refund_amount' => $refundAmount,
             'stripe_refund_id' => $result['stripe_refund_id'],
             'resolved_at' => now(),
         ])->save();
@@ -287,20 +503,31 @@ class ReturnService
 
         // A return made before items were recorded was always the whole order.
         $legacy = $return->items->contains(fn ($item): bool => $item->order_item_id === null);
+        $hasBundleChildren = $return->items->contains(fn (ReturnItem $item): bool => $item->isBundleChild());
 
-        $coversWholeOrder = $legacy || $order->items->every(
-            fn (OrderItem $item): bool => $return->items
-                ->where('order_item_id', $item->id)
-                ->sum('quantity') >= $item->quantity,
+        $coversWholeOrder = $legacy || (
+            ! $hasBundleChildren
+            && $order->items->every(
+                fn (OrderItem $item): bool => $return->items
+                    ->where('order_item_id', $item->id)
+                    ->whereNull('bundle_child_product_id')
+                    ->sum('quantity') >= $item->quantity,
+            )
         );
 
         if ($coversWholeOrder) {
             return $this->fulfillment->refund($order, null, 'return-full-'.$return->id);
         }
 
-        $cents = $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->items->sum(
-            fn ($item): float => (float) $item->unit_amount * $item->quantity,
-        )));
+        $cents = $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->items
+            ->filter(fn (ReturnItem $item): bool => ! $item->isBundleChild())
+            ->sum(fn (ReturnItem $item): float => (float) $item->unit_amount * $item->quantity)));
+
+        if ($cents < 1) {
+            throw ValidationException::withMessages([
+                'refund_amount' => __('Set a refund amount before completing this return.'),
+            ]);
+        }
 
         return $this->fulfillment->refundReturnedItems($order, $return, $cents, 'return-items-'.$return->id);
     }

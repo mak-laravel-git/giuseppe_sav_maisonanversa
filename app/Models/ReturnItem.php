@@ -20,6 +20,9 @@ class ReturnItem extends Model
         'order_item_id',
         'product_id',
         'edition_piece_id',
+        'bundle_child_product_id',
+        'bundle_child_variant_id',
+        'bundle_child_name',
         'quantity',
         'unit_amount',
     ];
@@ -65,5 +68,10 @@ class ReturnItem extends Model
     public function editionPiece(): BelongsTo
     {
         return $this->belongsTo(EditionPiece::class);
+    }
+
+    public function isBundleChild(): bool
+    {
+        return $this->bundle_child_product_id !== null;
     }
 }

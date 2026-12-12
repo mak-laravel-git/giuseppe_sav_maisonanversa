@@ -475,6 +475,9 @@ Route::prefix('{locale}')
                 Route::get('returns/{orderReturn}', [ReturnController::class, 'show'])
                     ->name('returns.show')
                     ->middleware('permission:'.PermissionEnum::RETURNS_MANAGE->value);
+                Route::post('returns/{orderReturn}/approve', [ReturnController::class, 'approve'])
+                    ->name('returns.approve')
+                    ->middleware('permission:'.PermissionEnum::RETURNS_MANAGE->value);
                 Route::post('returns/{orderReturn}/receive', [ReturnController::class, 'markReceived'])
                     ->name('returns.receive')
                     ->middleware('permission:'.PermissionEnum::RETURNS_MANAGE->value);

@@ -8,6 +8,7 @@ export type ReturnLine = {
     amount: string;
     edition_number: string | null;
     bundle_contents?: { name: string; quantity: number }[];
+    is_bundle_child?: boolean;
 };
 
 /**

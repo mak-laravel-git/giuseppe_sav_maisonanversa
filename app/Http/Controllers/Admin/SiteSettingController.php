@@ -24,6 +24,7 @@ class SiteSettingController extends Controller
                 'email_press' => $settings->email_press,
                 'instagram_url' => $settings->instagram_url,
                 'return_address' => (string) ($settings->return_address ?? ''),
+                'withdrawal_days' => $settings->withdrawal_days,
                 'vat_rate' => number_format((float) $settings->vat_rate, 2, '.', ''),
             ],
         ]);
@@ -31,7 +32,15 @@ class SiteSettingController extends Controller
 
     public function update(UpdateSiteSettingRequest $request, string $locale): RedirectResponse
     {
-        SiteSetting::current()->update($request->validated());
+        $data = $request->validated();
+
+        if (! array_key_exists('withdrawal_days', $data) || $data['withdrawal_days'] === null || $data['withdrawal_days'] === '') {
+            $data['withdrawal_days'] = null;
+        } else {
+            $data['withdrawal_days'] = (int) $data['withdrawal_days'];
+        }
+
+        SiteSetting::current()->update($data);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Site settings saved.')]);
 
