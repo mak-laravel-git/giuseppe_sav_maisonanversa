@@ -20,6 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -687,6 +688,103 @@ class Product extends Model
         );
 
         return $section?->toPageShare($locale)['items'] ?? [];
+    }
+
+    /**
+     * Homepage product block: name, intro, cover, status, feature bullets and includes.
+     * Feature bullets prefer the Trust section (also the product trust strip); when
+     * that is empty they fall back to Specs (`title: body`), then Craft titles.
+     *
+     * @return array{
+     *     name: string,
+     *     eyebrow: string,
+     *     intro: string,
+     *     status: string,
+     *     edition_total: int|null,
+     *     cover: string|null,
+     *     features: list<string>,
+     *     includes: list<string>
+     * }
+     */
+    public function toHomeShare(?string $locale = null): array
+    {
+        $this->loadMissing('sections.items');
+
+        $gallery = $this->resolvedGallery();
+        $name = $this->translated('name', $locale);
+        $eyebrow = $this->translated('eyebrow', $locale);
+
+        return [
+            'name' => $name,
+            'eyebrow' => $eyebrow !== '' ? $eyebrow : $name,
+            'intro' => $this->translated('description', $locale),
+            'status' => ($this->status ?? ProductStatus::Active)->value,
+            'edition_total' => $this->edition_total,
+            'cover' => $gallery[0] ?? null,
+            'features' => $this->homeFeatureShare($locale),
+            'includes' => $this->homeItemTitles(ProductSectionKey::Includes, $locale),
+        ];
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function homeFeatureShare(?string $locale): array
+    {
+        $trust = $this->homeItemTitles(ProductSectionKey::Trust, $locale);
+
+        if ($trust !== []) {
+            return $trust;
+        }
+
+        $specs = $this->visibleSectionItems(ProductSectionKey::Specs, $locale)
+            ->map(function (array $item): string {
+                $title = trim((string) ($item['title'] ?? ''));
+                $body = trim((string) ($item['body'] ?? ''));
+
+                if ($title !== '' && $body !== '') {
+                    return "{$title}: {$body}";
+                }
+
+                return $title !== '' ? $title : $body;
+            })
+            ->filter(fn (string $value): bool => $value !== '')
+            ->values()
+            ->all();
+
+        if ($specs !== []) {
+            return $specs;
+        }
+
+        return $this->homeItemTitles(ProductSectionKey::Craft, $locale);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function homeItemTitles(ProductSectionKey $key, ?string $locale): array
+    {
+        return $this->visibleSectionItems($key, $locale)
+            ->map(fn (array $item): string => trim((string) ($item['title'] ?? '')))
+            ->filter(fn (string $value): bool => $value !== '')
+            ->values()
+            ->all();
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function visibleSectionItems(ProductSectionKey $key, ?string $locale)
+    {
+        $section = $this->sections->first(
+            fn (ProductSection $section): bool => $section->key === $key && $section->is_visible,
+        );
+
+        if ($section === null) {
+            return collect();
+        }
+
+        return collect($section->toPageShare($locale)['items'] ?? []);
     }
 
     /**
