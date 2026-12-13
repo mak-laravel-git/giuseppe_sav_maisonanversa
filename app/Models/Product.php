@@ -692,13 +692,15 @@ class Product extends Model
     }
 
     /**
-     * Live founding-product fields for the homepage spotlight.
-     * Copy (eyebrow, headline, intro, features, labels) comes from Home Content only.
+     * Live founding-product fields for the homepage.
+     * Spotlight copy comes from Home Content only; this share keeps cover/status/count
+     * for HomeProduct and the Includes list for HomePreorder.
      *
      * @return array{
      *     status: string,
      *     edition_total: int|null,
-     *     cover: string|null
+     *     cover: string|null,
+     *     includes: list<string>
      * }
      */
     public function toHomeShare(?string $locale = null): array
@@ -709,6 +711,11 @@ class Product extends Model
             'status' => ($this->status ?? ProductStatus::Active)->value,
             'edition_total' => $this->edition_total,
             'cover' => $gallery[0] ?? null,
+            'includes' => collect($this->sectionItemShare(ProductSectionKey::Includes, $locale))
+                ->map(fn (array $item): string => trim((string) ($item['title'] ?? '')))
+                ->filter(fn (string $value): bool => $value !== '')
+                ->values()
+                ->all(),
         ];
     }
 

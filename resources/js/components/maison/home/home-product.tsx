@@ -14,6 +14,7 @@ export type HomeProductData = {
     status?: string;
     edition_total?: number | null;
     cover?: string | null;
+    includes?: string[];
 };
 
 type HomeProductContent = NonNullable<HomeContentPayload['product']>;

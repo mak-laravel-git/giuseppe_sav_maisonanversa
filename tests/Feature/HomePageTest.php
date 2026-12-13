@@ -124,11 +124,20 @@ test('the home page product block uses home content copy and live founding produ
         'gallery' => ['heritage-001-front'],
     ])->saveQuietly();
 
+    $includes = $product->sections()->where('key', 'includes')->first();
+    expect($includes)->not->toBeNull();
+    $includes->items()->delete();
+    $includes->items()->create([
+        'title' => 'Heritage Passport',
+        'sort_order' => 0,
+    ]);
+
     $this->get('/nl')->assertOk()->assertInertia(fn ($page) => $page
         ->component('maison/home')
         ->where('product.cover', 'heritage-001-front')
         ->where('product.edition_total', 100)
         ->where('product.status', $product->fresh()->status->value)
+        ->where('product.includes', ['Heritage Passport'])
         ->missing('product.name')
         ->missing('product.eyebrow')
         ->missing('product.intro')
