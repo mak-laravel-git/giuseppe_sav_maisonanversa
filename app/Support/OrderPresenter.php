@@ -42,10 +42,12 @@ class OrderPresenter
             'label' => $label,
             'items' => $order->items->map(fn (OrderItem $item): array => [
                 'name' => $item->displayName(),
+                'sku' => $item->displaySku(),
                 'qty' => (int) $item->quantity,
                 'edition_number' => $item->edition_number !== null
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
                     : null,
+                'bundle_contents' => $item->bundleComposition(),
             ])->values()->all(),
             'date' => $order->created_at?->toDateString() ?? '',
             'amount' => $amount,
@@ -137,9 +139,10 @@ class OrderPresenter
     private function items(Order $order): array
     {
         $returnable = $this->eligibility->returnableQuantities($order);
+        $returnableChildren = $this->eligibility->returnableBundleChildren($order);
 
         return $order->items
-            ->map(function (OrderItem $item) use ($returnable): array {
+            ->map(function (OrderItem $item) use ($returnable, $returnableChildren): array {
                 $history = $item->returnItems
                     ->sortBy('id')
                     ->map(fn (ReturnItem $line): array => $this->historyLine($line))
@@ -150,9 +153,41 @@ class OrderPresenter
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
                     : null;
 
+                $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+                $bundleChildren = [];
+
+                foreach ($snapshot as $row) {
+                    if (! is_array($row)) {
+                        continue;
+                    }
+
+                    $productId = (int) ($row['product_id'] ?? 0);
+                    $variantId = isset($row['product_variant_id']) ? (int) $row['product_variant_id'] : 0;
+                    $perSet = max(0, (int) ($row['quantity'] ?? 0));
+                    $name = trim((string) ($row['name'] ?? ''));
+
+                    if ($productId < 1 || $perSet < 1 || $name === '') {
+                        continue;
+                    }
+
+                    $key = $this->eligibility->bundleChildKey(
+                        $item->id,
+                        $productId,
+                        $variantId > 0 ? $variantId : null,
+                    );
+
+                    $bundleChildren[] = [
+                        'key' => $productId.':'.$variantId,
+                        'name' => $name,
+                        'quantity_per_set' => $perSet,
+                        'returnable_quantity' => $returnableChildren[$key] ?? 0,
+                    ];
+                }
+
                 return [
                     'id' => $item->id,
                     'name' => $item->displayName(),
+                    'sku' => $item->displaySku(),
                     'qty' => $item->quantity,
                     'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
                     'unit_amount' => (string) $item->unit_amount,
@@ -160,6 +195,8 @@ class OrderPresenter
                     'edition_number' => $number,
                     'vat_amount' => $item->vat_amount === null ? null : Money::format((string) $item->vat_amount).__(' €'),
                     'vat_rate' => $item->vat_rate === null ? null : (string) $item->vat_rate,
+                    'bundle_contents' => $item->bundleComposition(),
+                    'bundle_children' => $bundleChildren,
                     'returnable_quantity' => $returnable[$item->id] ?? 0,
                     'returns' => $history,
                 ];
@@ -184,6 +221,7 @@ class OrderPresenter
             'quantity' => $line->quantity,
             'amount' => Money::format(number_format((float) $line->unit_amount * $line->quantity, 2, '.', '')).__(' €'),
             'edition_number' => $line->editionPiece?->edition_number,
+            'bundle_child_name' => $line->bundle_child_name,
             'requested_at' => $return?->requested_at?->timezone(config('app.timezone'))->format('Y-m-d'),
             'back_in_stock' => $refunded,
         ];

@@ -35,6 +35,7 @@ interface ProductListItem {
     slug: string;
     type: string;
     amount: string;
+    stock: number | null;
     is_published: boolean;
     grants_founding_circle: boolean;
 }
@@ -44,6 +45,7 @@ interface CatalogFilters {
     type: string;
     status: string;
     founding_circle: string;
+    stock: string;
     per_page: number;
 }
 
@@ -57,6 +59,7 @@ function catalogQuery(
         type: filters.type || undefined,
         status: filters.status || undefined,
         founding_circle: filters.founding_circle || undefined,
+        stock: filters.stock || undefined,
         per_page:
             filters.per_page === DEFAULT_PER_PAGE
                 ? undefined
@@ -81,6 +84,7 @@ export default function ProductsIndex({
     const [foundingCircle, setFoundingCircle] = useState(
         filters.founding_circle || 'all',
     );
+    const [stock, setStock] = useState(filters.stock || 'all');
     const [perPage, setPerPage] = useState(
         filters.per_page ?? DEFAULT_PER_PAGE,
     );
@@ -102,6 +106,7 @@ export default function ProductsIndex({
                     status: status === 'all' ? '' : status,
                     founding_circle:
                         foundingCircle === 'all' ? '' : foundingCircle,
+                    stock: stock === 'all' ? '' : stock,
                     per_page: perPage,
                 }),
                 { preserveState: true, preserveScroll: true, replace: true },
@@ -109,19 +114,21 @@ export default function ProductsIndex({
         }, 350);
 
         return () => clearTimeout(timeout);
-    }, [search, type, status, foundingCircle, perPage, locale]);
+    }, [search, type, status, foundingCircle, stock, perPage, locale]);
 
     const hasActiveFilters =
         Boolean(search) ||
         type !== 'all' ||
         status !== 'all' ||
-        foundingCircle !== 'all';
+        foundingCircle !== 'all' ||
+        stock !== 'all';
 
     const clearFilters = () => {
         setSearch('');
         setType('all');
         setStatus('all');
         setFoundingCircle('all');
+        setStock('all');
     };
 
     return (
@@ -131,7 +138,7 @@ export default function ProductsIndex({
                 <AdminPageHeader
                     title={t('Product')}
                     description={t(
-                        'Manage limited editions and simple stock products.',
+                        'Manage limited editions, sets and simple stock products.',
                     )}
                     icon={Package}
                 >
@@ -143,8 +150,8 @@ export default function ProductsIndex({
                     </Button>
                 </AdminPageHeader>
 
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-                    <div className="relative sm:col-span-2 xl:col-span-2">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <div className="relative sm:col-span-2">
                         <Label htmlFor="catalog-search" className="sr-only">
                             {t('Search')}
                         </Label>
@@ -174,6 +181,9 @@ export default function ProductsIndex({
                             </SelectItem>
                             <SelectItem value="simple">
                                 {t('Simple stock')}
+                            </SelectItem>
+                            <SelectItem value="bundle">
+                                {t('Sets')}
                             </SelectItem>
                         </SelectContent>
                     </Select>
@@ -218,6 +228,28 @@ export default function ProductsIndex({
                             </SelectItem>
                         </SelectContent>
                     </Select>
+                    <Select value={stock} onValueChange={setStock}>
+                        <SelectTrigger
+                            className="w-full"
+                            aria-label={t('Stock')}
+                        >
+                            <SelectValue placeholder={t('All stock')} />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all">
+                                {t('All stock')}
+                            </SelectItem>
+                            <SelectItem value="out_of_stock">
+                                {t('Out of stock')}
+                            </SelectItem>
+                            <SelectItem value="under_10">
+                                {t('Less than 10 in stock')}
+                            </SelectItem>
+                            <SelectItem value="low_to_high">
+                                {t('Stock: low to high')}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
                     <Select
                         value={String(perPage)}
                         onValueChange={(value) => setPerPage(Number(value))}
@@ -243,7 +275,7 @@ export default function ProductsIndex({
                             type="button"
                             variant="outline"
                             onClick={clearFilters}
-                            className="w-full xl:col-span-6 xl:w-auto xl:justify-self-start"
+                            className="w-full sm:w-auto sm:justify-self-start"
                         >
                             <X className="h-4 w-4" />
                             {t('Clear filters')}
@@ -258,6 +290,7 @@ export default function ProductsIndex({
                                 <TableHead>{t('Name')}</TableHead>
                                 <TableHead>{t('Type')}</TableHead>
                                 <TableHead>{t('Amount')}</TableHead>
+                                <TableHead>{t('Stock')}</TableHead>
                                 <TableHead>{t('Status')}</TableHead>
                                 <TableHead>{t('Founding Circle')}</TableHead>
                                 <TableHead />
@@ -267,7 +300,7 @@ export default function ProductsIndex({
                             {paginated.data.length === 0 ? (
                                 <TableRow>
                                     <TableCell
-                                        colSpan={6}
+                                        colSpan={7}
                                         className="py-10 text-center text-sm text-muted-foreground"
                                     >
                                         {t('No products found.')}
@@ -287,10 +320,26 @@ export default function ProductsIndex({
                                         <TableCell>
                                             {product.type === 'limited_edition'
                                                 ? t('Limited edition')
-                                                : t('Simple stock')}
+                                                : product.type === 'bundle'
+                                                  ? t('Set')
+                                                  : t('Simple stock')}
                                         </TableCell>
                                         <TableCell>
                                             € {product.amount}
+                                        </TableCell>
+                                        <TableCell className="tabular-nums">
+                                            {product.stock === null
+                                                ? t('From set contents')
+                                                : product.stock === 0
+                                                  ? (
+                                                        <Badge
+                                                            variant="destructive"
+                                                            className="rounded-md"
+                                                        >
+                                                            {t('Out of stock')}
+                                                        </Badge>
+                                                    )
+                                                  : product.stock}
                                         </TableCell>
                                         <TableCell>
                                             <Badge variant="secondary">

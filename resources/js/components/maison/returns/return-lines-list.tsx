@@ -7,6 +7,9 @@ export type ReturnLine = {
     unit_price: string;
     amount: string;
     edition_number: string | null;
+    sku?: string | null;
+    bundle_contents?: { name: string; quantity: number; sku?: string | null }[];
+    is_bundle_child?: boolean;
 };
 
 /**
@@ -42,6 +45,18 @@ export function ReturnLinesList({
                                 ? ` — Nº ${line.edition_number}`
                                 : ''}
                         </p>
+                        {line.sku ? (
+                            <p
+                                className={cn(
+                                    'mt-1 text-xs',
+                                    tone === 'member' && 'text-sand',
+                                    tone === 'light' && 'text-choc3',
+                                    tone === 'admin' && 'text-muted-foreground',
+                                )}
+                            >
+                                {t('SKU')}: {line.sku}
+                            </p>
+                        ) : null}
                         <p
                             className={cn(
                                 'mt-1 text-xs',
@@ -52,6 +67,29 @@ export function ReturnLinesList({
                         >
                             {t('Qty')} {line.quantity} · {line.unit_price}
                         </p>
+                        {(line.bundle_contents?.length ?? 0) > 0 ? (
+                            <ul
+                                className={cn(
+                                    'mt-2 space-y-0.5 text-xs',
+                                    tone === 'member' && 'text-sand',
+                                    tone === 'light' && 'text-choc3',
+                                    tone === 'admin' &&
+                                        'text-muted-foreground',
+                                )}
+                            >
+                                <li className="uppercase tracking-[0.12em]">
+                                    {t('This set includes')}
+                                </li>
+                                {line.bundle_contents?.map((child, index) => (
+                                    <li key={`${child.name}-${index}`}>
+                                        {child.name} × {child.quantity}
+                                        {child.sku
+                                            ? ` · ${t('SKU')}: ${child.sku}`
+                                            : ''}
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : null}
                     </div>
                     <p className="font-medium">{line.amount}</p>
                 </li>

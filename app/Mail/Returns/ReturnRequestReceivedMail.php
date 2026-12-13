@@ -31,7 +31,7 @@ class ReturnRequestReceivedMail extends Mailable
 
     public function content(): Content
     {
-        $this->orderReturn->loadMissing('order', 'user', 'items.product');
+        $this->orderReturn->loadMissing('order', 'user', 'items.product', 'items.orderItem');
         $locale = MailLocale::resolve($this->orderReturn->order?->locale);
         $returnUrl = $this->orderReturn->user_id === null
             ? app(GuestReturnLink::class)->showUrl($this->orderReturn, $locale)
@@ -46,6 +46,8 @@ class ReturnRequestReceivedMail extends Mailable
                 ...$this->maisonBrandData($this->orderReturn->order?->locale),
                 'returnUrl' => $returnUrl,
                 'returnAddress' => ReturnAddress::resolve(),
+                'shipWithinDays' => (int) config('maison.returns.ship_within_days'),
+                'refundDueDays' => (int) config('maison.returns.refund_due_days'),
             ],
         );
     }

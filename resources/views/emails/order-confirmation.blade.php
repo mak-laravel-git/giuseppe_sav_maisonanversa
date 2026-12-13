@@ -11,9 +11,13 @@
 
         @include('emails.partials.order-items', ['order' => $order, 'locale' => $order->locale])
     @else
+        @php
+            $soleItem = $order->items->first();
+        @endphp
         <p style="margin:0 0 16px;">
-            {{ __('Thank you for your purchase of :product.', ['product' => $order->product?->translated('name', $order->locale) ?? __('Product')]) }}
+            {{ __('Thank you for your purchase of :product.', ['product' => $soleItem?->displayName() ?? $order->product?->translated('name', $order->locale) ?? __('Product')]) }}
         </p>
+        @include('emails.partials.order-item-bundle', ['contents' => $soleItem?->bundleComposition() ?? []])
     @endif
 
     @if ($order->items->count() <= 1 && $order->edition_number !== null && (int) ($order->product?->edition_total ?? 0) > 0)

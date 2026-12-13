@@ -12,6 +12,7 @@ use App\Models\CommunitySession;
 use App\Models\ContactPageContent;
 use App\Models\DressingItem;
 use App\Models\Faq;
+use App\Models\HomeContent;
 use App\Models\HomeHero;
 use App\Models\JournalArticle;
 use App\Models\LegalPage;
@@ -21,6 +22,7 @@ use App\Models\User;
 use App\Services\Edition\EditionInventory;
 use App\Services\Inquiry\InquiryDeviceCookie;
 use App\Support\CommunityFeed;
+use App\Support\HomeContentPresenter;
 use App\Support\HomeHeroPresenter;
 use App\Support\Html\LegalHtml;
 use App\Support\Journal;
@@ -46,9 +48,13 @@ class MaisonController extends Controller
         $upcoming = SessionFeed::joinable()->limit(3)->get();
 
         return $this->page('home', [
-            'product' => Product::founding()?->toPageShare(viewer: request()->user()),
+            'product' => Product::founding()?->toHomeShare($locale),
             'hero' => app(HomeHeroPresenter::class)->toStorefront(
                 HomeHero::current(),
+                $locale,
+            ),
+            'homeContent' => app(HomeContentPresenter::class)->toStorefront(
+                HomeContent::current(),
                 $locale,
             ),
             'upcomingSessions' => SessionFeed::present(

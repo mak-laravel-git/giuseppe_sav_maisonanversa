@@ -32,6 +32,7 @@ test('staff can view the product catalog', function () {
             ->where('filters.type', '')
             ->where('filters.status', '')
             ->where('filters.founding_circle', '')
+            ->where('filters.stock', '')
             ->where('filters.per_page', 15)
             ->has('perPageOptions', 5)
         );
@@ -106,6 +107,132 @@ test('staff can filter the product catalog by search type status and founding ci
             ->has('products.data', 1)
             ->where('products.data.0.slug', 'circle-bundle')
         );
+});
+
+test('staff can filter the product catalog by set type', function () {
+    Product::factory()->create([
+        'name' => 'Cloth',
+        'slug' => 'cloth-simple',
+        'type' => ProductType::Simple,
+    ]);
+    Product::factory()->bundle()->create([
+        'name' => 'Travel Set',
+        'slug' => 'travel-set',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.products.index', [
+            'type' => ProductType::Bundle->value,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('products.data', 1)
+            ->where('products.data.0.type', ProductType::Bundle->value)
+            ->where('products.data.0.slug', 'travel-set')
+            ->where('filters.type', ProductType::Bundle->value)
+        );
+});
+
+test('staff can filter and sort the product catalog by stock', function () {
+    Product::factory()->create([
+        'name' => 'Empty Cloth',
+        'slug' => 'empty-cloth',
+        'type' => ProductType::Simple,
+        'stock_quantity' => 0,
+    ]);
+    Product::factory()->create([
+        'name' => 'Low Cloth',
+        'slug' => 'low-cloth',
+        'type' => ProductType::Simple,
+        'stock_quantity' => 4,
+    ]);
+    Product::factory()->create([
+        'name' => 'High Cloth',
+        'slug' => 'high-cloth',
+        'type' => ProductType::Simple,
+        'stock_quantity' => 40,
+    ]);
+    Product::factory()->bundle()->create([
+        'name' => 'Travel Set',
+        'slug' => 'travel-set',
+    ]);
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.products.index', ['stock' => 'out_of_stock']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.stock', 'out_of_stock')
+            ->where('products.data', fn ($rows) => collect($rows)->every(
+                fn ($row) => $row['stock'] === 0 && $row['type'] !== ProductType::Bundle->value,
+            ))
+            ->where('products.data', fn ($rows) => collect($rows)->contains(
+                fn ($row) => $row['slug'] === 'empty-cloth',
+            ))
+        );
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.products.index', ['stock' => 'under_10']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.stock', 'under_10')
+            ->where('products.data', fn ($rows) => collect($rows)->every(
+                fn ($row) => is_int($row['stock']) && $row['stock'] < 10,
+            ))
+            ->where('products.data', fn ($rows) => collect($rows)->pluck('slug')->sort()->values()->all() === [
+                'empty-cloth',
+                'low-cloth',
+            ] || collect($rows)->pluck('slug')->contains('low-cloth'))
+        );
+
+    $this->actingAs($this->admin)
+        ->get(route('admin.products.index', [
+            'stock' => 'low_to_high',
+            'per_page' => 100,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('filters.stock', 'low_to_high')
+            ->where('products.data', function ($rows) {
+                $slugs = collect($rows)->pluck('slug');
+                $bundleIndex = $slugs->search('travel-set');
+                $highIndex = $slugs->search('high-cloth');
+                $lowIndex = $slugs->search('low-cloth');
+                $emptyIndex = $slugs->search('empty-cloth');
+
+                if ($bundleIndex === false || $highIndex === false || $lowIndex === false || $emptyIndex === false) {
+                    return false;
+                }
+
+                return $emptyIndex < $lowIndex
+                    && $lowIndex < $highIndex
+                    && $bundleIndex > $highIndex;
+            })
+        );
+});
+
+test('creating a set opens edit on Set contents', function () {
+    $this->actingAs($this->admin)
+        ->post(route('admin.products.store'), [
+            'name' => 'Court Set',
+            'slug' => 'court-set',
+            'type' => ProductType::Bundle->value,
+            'amount' => '120.00',
+            'is_published' => false,
+            'grants_founding_circle' => false,
+        ])
+        ->assertRedirect(route('admin.products.edit', [
+            'locale' => 'nl',
+            'product' => Product::query()->where('slug', 'court-set')->value('id'),
+            'step' => 'pricing',
+        ]))
+        ->assertInertiaFlash('toast.type', 'success')
+        ->assertInertiaFlash(
+            'toast.message',
+            __('Set created. Add the products it contains under Set contents.'),
+        );
+
+    expect(Product::query()->where('slug', 'court-set')->sole()->type)
+        ->toBe(ProductType::Bundle);
 });
 
 test('staff can change catalog page size within the whitelist', function () {

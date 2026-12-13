@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DressingItemController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\HeritageLetterController;
+use App\Http\Controllers\Admin\HomeContentController;
 use App\Http\Controllers\Admin\HomeHeroController;
 use App\Http\Controllers\Admin\HomeHeroMediaController;
 use App\Http\Controllers\Admin\InquiryController as AdminInquiryController;
@@ -27,6 +28,8 @@ use App\Http\Controllers\Admin\OpeningOfferController;
 use App\Http\Controllers\Admin\OpsController;
 use App\Http\Controllers\Admin\OrderPackingSlipController;
 use App\Http\Controllers\Admin\PermissionController;
+use App\Http\Controllers\Admin\ProductAddonLinkController;
+use App\Http\Controllers\Admin\ProductBundleItemController;
 use App\Http\Controllers\Admin\ProductController as AdminProductController;
 use App\Http\Controllers\Admin\ProductNotifyRequestController;
 use App\Http\Controllers\Admin\ProductVariantController;
@@ -473,6 +476,9 @@ Route::prefix('{locale}')
                 Route::get('returns/{orderReturn}', [ReturnController::class, 'show'])
                     ->name('returns.show')
                     ->middleware('permission:'.PermissionEnum::RETURNS_MANAGE->value);
+                Route::post('returns/{orderReturn}/approve', [ReturnController::class, 'approve'])
+                    ->name('returns.approve')
+                    ->middleware('permission:'.PermissionEnum::RETURNS_MANAGE->value);
                 Route::post('returns/{orderReturn}/receive', [ReturnController::class, 'markReceived'])
                     ->name('returns.receive')
                     ->middleware('permission:'.PermissionEnum::RETURNS_MANAGE->value);
@@ -606,6 +612,10 @@ Route::prefix('{locale}')
                 Route::put('products/{product}', 'update')->name('products.update')
                     ->middleware(['permission:'.PermissionEnum::HERITAGE_VIEW->value, HandlePrecognitiveRequests::class]);
                 Route::put('products/{product}/variants', [ProductVariantController::class, 'update'])->name('products.variants.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('products/{product}/bundle-items', [ProductBundleItemController::class, 'update'])->name('products.bundle-items.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('products/{product}/addons', [ProductAddonLinkController::class, 'update'])->name('products.addons.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::post('products/{product}/media', 'updateMedia')->name('products.media.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
@@ -789,9 +799,12 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::put('home-hero', 'update')->name('home-hero.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
-                Route::put('home-hero/translations', 'updateTranslations')->name('home-hero.translations.update')
+            });
+
+            Route::controller(HomeContentController::class)->group(function () {
+                Route::get('home-content', 'edit')->name('home-content.edit')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
-                Route::post('home-hero/translate', 'translate')->name('home-hero.translate')
+                Route::put('home-content', 'update')->name('home-content.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 

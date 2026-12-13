@@ -32,7 +32,7 @@ import { emptyFaq } from '@/types/admin-product';
 export type ProductFormData = {
     name: string;
     slug: string;
-    type: 'limited_edition' | 'simple';
+    type: 'limited_edition' | 'simple' | 'bundle';
     status: 'active' | 'coming_soon' | 'archived';
     sort_order: string;
     amount: string;
@@ -43,6 +43,7 @@ export type ProductFormData = {
     edition_number_postfix: string;
     archive_edition_numbers: number[];
     stock_quantity: string;
+    sku: string;
     is_published: boolean;
     public_at: string;
     grants_founding_circle: boolean;
@@ -189,6 +190,9 @@ export function ProductBasicsFields({ data, errors, setData }: SharedProps) {
                         <SelectContent>
                             <SelectItem value="simple">
                                 {t('Simple stock')}
+                            </SelectItem>
+                            <SelectItem value="bundle">
+                                {t('Set (bundle)')}
                             </SelectItem>
                             <SelectItem value="limited_edition">
                                 {t('Limited edition')}
@@ -427,6 +431,7 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
         ritualCandidates?: { id: number; name: string }[];
     }>().props;
     const isLimited = data.type === 'limited_edition';
+    const isBundle = data.type === 'bundle';
     const editionTotal = Math.min(
         Math.max(0, Number.parseInt(data.edition_total || '0', 10) || 0),
         10000,
@@ -583,16 +588,32 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
             </AdminPanel>
 
             <AdminPanel
-                title={isLimited ? t('Edition & stock') : t('Stock')}
+                title={
+                    isLimited
+                        ? t('Edition & stock')
+                        : isBundle
+                          ? t('Set stock')
+                          : t('Stock')
+                }
                 description={
                     isLimited
                         ? t(
                               'Set the edition size and mark which numbers stay in the archive.',
                           )
-                        : t('Manage the simple stock for this product.')
+                        : isBundle
+                          ? t(
+                                'A set has no stock of its own. Availability comes from the children you save under Set contents.',
+                            )
+                          : t('Manage the simple stock for this product.')
                 }
             >
-                {isLimited ? (
+                {isBundle ? (
+                    <p className="text-sm text-muted-foreground">
+                        {t(
+                            'Save the product, then edit Set contents on this page to choose which simple products belong in the set.',
+                        )}
+                    </p>
+                ) : isLimited ? (
                     <div className="grid gap-5">
                         <div className="grid gap-5 md:grid-cols-3">
                             <div className="grid gap-2">
@@ -736,19 +757,46 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                         ) : null}
                     </div>
                 ) : (
-                    <div className="grid max-w-xs gap-2">
-                        <Label htmlFor="stock_quantity">{t('Stock')}</Label>
-                        <Input
-                            id="stock_quantity"
-                            type="number"
-                            min={0}
-                            value={data.stock_quantity}
-                            onChange={(event) =>
-                                setData('stock_quantity', event.target.value)
-                            }
-                            placeholder="0"
-                        />
-                        <InputError message={errors.stock_quantity} />
+                    <div className="grid gap-5 md:grid-cols-2">
+                        {!isBundle ? (
+                            <div className="grid max-w-xs gap-2">
+                                <Label htmlFor="stock_quantity">
+                                    {t('Stock')}
+                                </Label>
+                                <Input
+                                    id="stock_quantity"
+                                    type="number"
+                                    min={0}
+                                    value={data.stock_quantity}
+                                    onChange={(event) =>
+                                        setData(
+                                            'stock_quantity',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="0"
+                                />
+                                <InputError message={errors.stock_quantity} />
+                            </div>
+                        ) : null}
+                        <div className="grid max-w-xs gap-2">
+                            <Label htmlFor="sku">{t('SKU')}</Label>
+                            <Input
+                                id="sku"
+                                value={data.sku}
+                                onChange={(event) =>
+                                    setData('sku', event.target.value)
+                                }
+                                placeholder={t('Optional')}
+                                maxLength={64}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {t(
+                                    'Optional. Must be unique across every product and option.',
+                                )}
+                            </p>
+                            <InputError message={errors.sku} />
+                        </div>
                     </div>
                 )}
             </AdminPanel>
@@ -760,41 +808,60 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                 )}
             >
                 <div className="grid gap-4 md:grid-cols-2">
-                    {[0, 1].map((slot) => (
-                        <div key={slot} className="grid min-w-0 gap-2">
-                            <Label htmlFor={`ritual_product_${slot}`}>
-                                {t('Suggestion')} {slot + 1}
-                            </Label>
-                            <select
-                                id={`ritual_product_${slot}`}
-                                value={data.ritual_product_ids[slot] ?? ''}
-                                onChange={(event) => {
-                                    const next = [...data.ritual_product_ids];
+                    {[0, 1].map((slot) => {
+                        const selectedId =
+                            data.ritual_product_ids[slot] ?? '';
 
-                                    next[slot] = event.target.value;
-                                    setData(
-                                        'ritual_product_ids',
-                                        next.filter(
-                                            (id, index) =>
-                                                id !== '' &&
-                                                next.indexOf(id) === index,
-                                        ),
-                                    );
-                                }}
-                                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                            >
-                                <option value="">{t('None')}</option>
-                                {ritualCandidates.map((candidate) => (
-                                    <option
-                                        key={candidate.id}
-                                        value={String(candidate.id)}
+                        return (
+                            <div key={slot} className="grid min-w-0 gap-2">
+                                <Label htmlFor={`ritual_product_${slot}`}>
+                                    {t('Suggestion')} {slot + 1}
+                                </Label>
+                                <Select
+                                    value={selectedId || 'none'}
+                                    onValueChange={(value) => {
+                                        const next = [
+                                            ...data.ritual_product_ids,
+                                        ];
+
+                                        next[slot] =
+                                            value === 'none' ? '' : value;
+                                        setData(
+                                            'ritual_product_ids',
+                                            next.filter(
+                                                (id, index) =>
+                                                    id !== '' &&
+                                                    next.indexOf(id) ===
+                                                        index,
+                                            ),
+                                        );
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        id={`ritual_product_${slot}`}
+                                        className="w-full"
                                     >
-                                        {candidate.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    ))}
+                                        <SelectValue
+                                            placeholder={t('None')}
+                                        />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">
+                                            {t('None')}
+                                        </SelectItem>
+                                        {ritualCandidates.map((candidate) => (
+                                            <SelectItem
+                                                key={candidate.id}
+                                                value={String(candidate.id)}
+                                            >
+                                                {candidate.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        );
+                    })}
                 </div>
                 <InputError message={errors.ritual_product_ids} />
             </AdminPanel>

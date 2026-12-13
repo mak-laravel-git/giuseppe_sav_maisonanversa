@@ -202,10 +202,12 @@ class ProductSeeder extends Seeder
             ],
             ProductSectionKey::Trust->value => [
                 'items' => [
-                    ['icon' => '◈', 'title' => 'Genummerd 001–100'],
-                    ['icon' => '✓', 'title' => 'Echtheids-certificaat'],
-                    ['icon' => '◆', 'title' => 'Ontworpen in Antwerpen'],
-                    ['icon' => '★', 'title' => 'Lid van de Founding Circle'],
+                    ['icon' => '◇', 'title' => 'Carbon frame'],
+                    ['icon' => '◇', 'title' => 'Slagvlak in titanium'],
+                    ['icon' => '◇', 'title' => 'Echt lederen greep'],
+                    ['icon' => '◇', 'title' => 'Heritage Certificate + Passport'],
+                    ['icon' => '◇', 'title' => 'Founding Circle uitnodiging'],
+                    ['icon' => '◇', 'title' => 'Premium verpakking'],
                 ],
             ],
             ProductSectionKey::Service->value => [

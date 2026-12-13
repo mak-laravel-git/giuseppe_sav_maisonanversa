@@ -7,9 +7,11 @@ import { Wrap } from '@/components/maison/ui/section';
 
 export default function MaisonReturns({
     returnAddress,
+    withdrawalDays = 14,
     loginRedirect,
 }: {
     returnAddress: string;
+    withdrawalDays?: number;
     loginRedirect: string;
 }) {
     const { t } = useTranslation();
@@ -43,7 +45,9 @@ export default function MaisonReturns({
 
             <PageHero
                 eyebrow={t('Shipping & Returns')}
-                title={t('Return within 14 days')}
+                title={t('Return within {{days}} days', {
+                    days: withdrawalDays,
+                })}
                 subtitle={t(
                     'You can start a return via My account → Orders. The legal cooling-off period starts the day after delivery.',
                 )}

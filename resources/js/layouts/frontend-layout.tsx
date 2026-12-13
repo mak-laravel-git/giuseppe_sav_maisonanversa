@@ -290,7 +290,8 @@ export default function FrontendLayout({ children }: { children: ReactNode }) {
 
                 const context = product ?? props.checkout;
                 const isLimited =
-                    (context?.productType ?? 'limited_edition') !== 'simple';
+                    (context?.productType ?? 'limited_edition') ===
+                    'limited_edition';
 
                 setOrderProduct(context);
 

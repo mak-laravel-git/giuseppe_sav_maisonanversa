@@ -42,6 +42,7 @@ class ProductVariantController extends Controller
                     'name_fr' => $this->nullable($row['name_fr'] ?? null),
                     'stock_quantity' => (int) $row['stock_quantity'],
                     'amount' => filled($row['amount'] ?? null) ? number_format((float) $row['amount'], 2, '.', '') : null,
+                    'sku' => $this->nullable($row['sku'] ?? null),
                     'position' => $position,
                 ];
 

@@ -47,6 +47,22 @@ export type ProductLongDescriptionBlock = {
     text: string;
 };
 
+export type ProductAddon = {
+    id: number;
+    name: string;
+    amount: string;
+    display_amount: string;
+    price_lock: PriceLock | null;
+    variants: {
+        id: number;
+        name: string;
+        amount: string;
+        display_amount: string;
+        in_stock: boolean;
+    }[];
+    in_stock: boolean;
+};
+
 export type ProductPageData = {
     id: number;
     slug: string;
@@ -66,6 +82,9 @@ export type ProductPageData = {
     currency: string;
     expected_delivery_label: string;
     edition_total: number | null;
+    type?: 'limited_edition' | 'simple' | 'bundle';
+    bundle_items?: { name: string; quantity: number }[];
+    addons?: ProductAddon[];
 };
 
 /** Looks up a section by key; hidden sections are never sent by the server. */

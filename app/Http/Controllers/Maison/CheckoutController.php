@@ -79,6 +79,14 @@ class CheckoutController extends Controller
             ]);
         }
 
+        // Sets take several children's stock and need a frozen snapshot on the order
+        // line; that path lives on the bag checkout, not the single-product CTA.
+        if ($product->isBundle()) {
+            throw ValidationException::withMessages([
+                'checkout' => __('Please add this set to your bag to check out.'),
+            ]);
+        }
+
         try {
             $checkoutUrl = DB::transaction(function () use ($request, $locale, $checkout, $allocator, $product): string {
                 $data = $request->validated();

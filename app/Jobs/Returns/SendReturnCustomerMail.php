@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Returns;
 
+use App\Mail\Returns\ReturnApprovedMail;
 use App\Mail\Returns\ReturnDecisionMail;
 use App\Mail\Returns\ReturnParcelReceivedMail;
 use App\Mail\Returns\ReturnRefundIssuedMail;
@@ -34,6 +35,7 @@ class SendReturnCustomerMail implements ShouldQueue
             'r2' => new ReturnParcelReceivedMail($this->orderReturn),
             'r3' => new ReturnRefundIssuedMail($this->orderReturn),
             'r4' => new ReturnDecisionMail($this->orderReturn),
+            'approved' => new ReturnApprovedMail($this->orderReturn),
             default => null,
         };
 

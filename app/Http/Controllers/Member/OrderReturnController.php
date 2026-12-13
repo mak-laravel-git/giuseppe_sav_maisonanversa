@@ -11,6 +11,7 @@ use App\Services\Returns\ReturnService;
 use App\Support\OrderPresenter;
 use App\Support\ReturnAddress;
 use App\Support\ReturnLines;
+use App\Support\ReturnWindow;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -56,6 +57,9 @@ class OrderReturnController extends Controller
             'photos.*' => ['image', 'max:5120'],
             'items' => ['nullable', 'array'],
             'items.*' => ['integer', 'min:0', 'max:999'],
+            'bundle_items' => ['nullable', 'array'],
+            'bundle_items.*' => ['array'],
+            'bundle_items.*.*' => ['integer', 'min:0', 'max:999'],
         ]);
 
         $reason = $data['reason'] ?? null;
@@ -72,6 +76,7 @@ class OrderReturnController extends Controller
             true,
             $request->file('photos', []) ?? [],
             (array) ($data['items'] ?? []),
+            (array) ($data['bundle_items'] ?? []),
         );
 
         Inertia::flash('toast', [
@@ -160,10 +165,13 @@ class OrderReturnController extends Controller
             'refund_due_by' => $return->refund_due_by?->toDateString(),
             'payment_method' => __('Stripe'),
             'is_refunded' => in_array($return->status->value, ['refunded', 'partially_refunded'], true),
-            'show_ship_instructions' => in_array($return->status->value, ['requested', 'in_transit', 'received'], true),
-            'can_add_tracking' => in_array($return->status->value, ['requested', 'in_transit'], true),
+            'show_ship_instructions' => in_array($return->status->value, ['approved', 'in_transit', 'received'], true),
+            'can_add_tracking' => in_array($return->status->value, ['approved', 'in_transit'], true),
             'can_cancel' => $return->status->value === 'requested',
+            'awaiting_approval' => $return->status->value === 'requested',
             'return_address' => ReturnAddress::resolve(),
+            'ship_within_days' => (int) config('maison.returns.ship_within_days'),
+            'withdrawal_days' => ReturnWindow::withdrawalDays(),
             'order' => [
                 'id' => $return->order_id,
                 'reference' => $return->order?->reference(),

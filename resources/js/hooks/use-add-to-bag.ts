@@ -12,10 +12,17 @@ type BagProduct = {
     amount: string;
 };
 
+export type BagAddonSelection = {
+    productId: number;
+    variantId?: number;
+    amount: string;
+    name: string;
+};
+
 /**
  * Puts a product in the bag (the member's, or the guest bag on this device) and
  * opens the panel. The caller has already settled, for a limited edition, which
- * number.
+ * number. Optional add-ons become their own bag lines in the same request.
  */
 export function useAddToBag() {
     const { t } = useTranslation();
@@ -29,9 +36,22 @@ export function useAddToBag() {
         product: BagProduct,
         editionPieceId?: number,
         productVariantId?: number,
+        addons: BagAddonSelection[] = [],
     ): void {
         setError(null);
         setProcessing(true);
+
+        const addonVariants: Record<string, number> = {};
+
+        for (const addon of addons) {
+            if (addon.variantId) {
+                addonVariants[String(addon.productId)] = addon.variantId;
+            }
+        }
+
+        const value =
+            toNumber(product.amount) +
+            addons.reduce((sum, addon) => sum + toNumber(addon.amount), 0);
 
         router.post(
             cartStore.url(locale),
@@ -41,6 +61,14 @@ export function useAddToBag() {
                 ...(productVariantId
                     ? { product_variant_id: productVariantId }
                     : {}),
+                ...(addons.length > 0
+                    ? {
+                          addon_product_ids: addons.map(
+                              (addon) => addon.productId,
+                          ),
+                          addon_variants: addonVariants,
+                      }
+                    : {}),
             },
             {
                 preserveScroll: true,
@@ -48,7 +76,7 @@ export function useAddToBag() {
                 onSuccess: () => {
                     track('add_to_cart', {
                         currency: 'EUR',
-                        value: toNumber(product.amount),
+                        value,
                         items: [
                             {
                                 item_id: String(product.productId),
@@ -56,6 +84,12 @@ export function useAddToBag() {
                                 price: toNumber(product.amount),
                                 quantity: 1,
                             },
+                            ...addons.map((addon) => ({
+                                item_id: String(addon.productId),
+                                item_name: addon.name,
+                                price: toNumber(addon.amount),
+                                quantity: 1,
+                            })),
                         ],
                     });
                     openBag();

@@ -61,4 +61,14 @@ class ProductFactory extends Factory
             'grants_founding_circle' => false,
         ]);
     }
+
+    public function bundle(): static
+    {
+        return $this->state(fn (): array => [
+            'type' => ProductType::Bundle,
+            'stock_quantity' => null,
+            'edition_total' => null,
+            'grants_founding_circle' => false,
+        ]);
+    }
 }

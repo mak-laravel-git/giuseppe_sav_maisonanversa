@@ -15,8 +15,10 @@ export type CartLine = {
     hold_expires_at: string | null;
     /** Edition and number, or the variant, under the product's name. */
     subtitle: string;
+    /** Optional catalog SKU for this bag line. */
+    sku: string | null;
     /** The option chosen, for a product that has options. */
-    variant: { id: number; name: string } | null;
+    variant: { id: number; name: string; sku?: string | null } | null;
     price_lock: PriceLock | null;
     unit_amount: string;
     display_unit_amount: string;
@@ -26,7 +28,7 @@ export type CartLine = {
         slug: string;
         name: string;
         cover_asset: string | null;
-        type: 'limited_edition' | 'simple';
+        type: 'limited_edition' | 'simple' | 'bundle';
     };
 };
 
@@ -39,7 +41,7 @@ export type RitualSuggestion = {
     kind: 'available' | 'coming_soon';
     /** The product has options, so it is chosen on its own page. */
     needs_choice: boolean;
-    type: 'limited_edition' | 'simple';
+    type: 'limited_edition' | 'simple' | 'bundle';
     display_amount: string;
     checkout: CheckoutShared;
 };

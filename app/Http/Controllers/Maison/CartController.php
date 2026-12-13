@@ -21,6 +21,7 @@ use App\Support\CartPresenter;
 use App\Support\StorefrontGates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -64,6 +65,95 @@ class CartController extends Controller
             throw ValidationException::withMessages(['cart' => __('Please choose an available edition number.')]);
         }
 
+        // Resolve add-ons before writing any line, so a missing option cannot leave
+        // the parent in the bag alone.
+        $addonLines = $this->resolvedAddonLines($request, $product, $owner, $availability);
+
+        DB::transaction(function () use ($owner, $product, $request, $variant, $pieceId, $availability, $allocator, $addonLines): void {
+            $this->putInBag(
+                $owner,
+                $product,
+                $request->integer('quantity', 1),
+                $variant,
+                $pieceId,
+                $availability,
+                $allocator,
+            );
+
+            foreach ($addonLines as $line) {
+                $this->putInBag($owner, $line['product'], 1, $line['variant'], 0, $availability, null);
+            }
+        });
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Added to your bag.')]);
+
+        return back();
+    }
+
+    /**
+     * Optional extras chosen on the product page. Validated fully before the parent
+     * line is written so a bad add-on choice cannot partially fill the bag.
+     *
+     * @return list<array{product: Product, variant: ProductVariant|null}>
+     */
+    private function resolvedAddonLines(
+        StoreCartItemRequest $request,
+        Product $parent,
+        BagOwner $owner,
+        CartAvailability $availability,
+    ): array {
+        $addonIds = array_values(array_unique(array_map(intval(...), $request->input('addon_product_ids', []))));
+
+        if ($addonIds === []) {
+            return [];
+        }
+
+        $allowed = $parent->addonLinks()->pluck('addon_product_id')->map(fn ($id): int => (int) $id)->all();
+        $variantsByAddon = $request->input('addon_variants', []);
+        $lines = [];
+
+        foreach ($addonIds as $addonId) {
+            if (! in_array($addonId, $allowed, true)) {
+                throw ValidationException::withMessages([
+                    'addon_product_ids' => __('That add-on is not offered with this product.'),
+                ]);
+            }
+
+            $addon = Product::query()->find($addonId);
+
+            if ($addon === null || ! $addon->isSimple()) {
+                throw ValidationException::withMessages([
+                    'addon_product_ids' => __('That add-on is not available.'),
+                ]);
+            }
+
+            $variantId = is_array($variantsByAddon) ? (int) ($variantsByAddon[(string) $addonId] ?? $variantsByAddon[$addonId] ?? 0) : 0;
+            $variant = $this->chosenVariant($addon, $variantId);
+
+            $problem = $availability->problem($addon, 1, $owner, $variant);
+
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['cart' => $problem]);
+            }
+
+            $lines[] = ['product' => $addon, 'variant' => $variant];
+        }
+
+        return $lines;
+    }
+
+    /**
+     * Puts one product line in the bag (or raises quantity when it is already there).
+     */
+    private function putInBag(
+        BagOwner $owner,
+        Product $product,
+        int $addQuantity,
+        ?ProductVariant $variant,
+        int $pieceId,
+        CartAvailability $availability,
+        ?EditionAllocator $allocator,
+    ): void {
         $lineKey = $pieceId > 0 ? $pieceId : -1 * (int) $variant?->id;
 
         $existing = $owner->cartItems()
@@ -73,7 +163,7 @@ class CartController extends Controller
 
         $quantity = $product->isLimitedEdition()
             ? 1
-            : ($existing?->quantity ?? 0) + $request->integer('quantity', 1);
+            : ($existing?->quantity ?? 0) + max(1, $addQuantity);
 
         $problem = $availability->problem($product, $quantity, $owner, $variant);
 
@@ -82,12 +172,10 @@ class CartController extends Controller
         }
 
         if ($existing !== null && $product->isLimitedEdition()) {
-            Inertia::flash('toast', ['type' => 'success', 'message' => __('This is already in your bag.')]);
-
-            return back();
+            return;
         }
 
-        if ($pieceId > 0) {
+        if ($pieceId > 0 && $allocator !== null) {
             $this->holdNumber($allocator, $owner, $product, $pieceId, 'cart');
         }
 
@@ -99,10 +187,6 @@ class CartController extends Controller
                 'product_variant_id' => $variant?->id,
             ] + ($pieceId > 0 ? ['edition_piece_id' => $pieceId] : []),
         );
-
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Added to your bag.')]);
-
-        return back();
     }
 
     public function update(UpdateCartItemRequest $request, string $locale, CartItem $cartItem, CartAvailability $availability, EditionAllocator $allocator): RedirectResponse

@@ -32,6 +32,7 @@ use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 use Stripe\Service\RefundService;
 use Stripe\StripeClient;
@@ -161,7 +162,8 @@ test('full racket return flow marks returning then available after refund', func
     $admin = User::factory()->admin()->create();
     $admin->assignRole(RoleEnum::ADMIN->value);
 
-    app(ReturnService::class)->addTracking($return, $user, 'Bpost', 'TRACK123');
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'TRACK123');
     app(ReturnService::class)->markReceived($return->fresh(), $admin);
     app(ReturnService::class)->refundFull($return->fresh(), $admin);
 
@@ -199,7 +201,8 @@ test('partial refund stores amount and keeps the founding number', function () {
     );
 
     $admin = User::factory()->admin()->create();
-    app(ReturnService::class)->addTracking($return, $user, 'DHL', 'DHL1');
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'DHL', 'DHL1');
     app(ReturnService::class)->refundPartial($return->fresh(), $admin, '200.00', 'Loss in value');
 
     $order->refresh()->load('latestPayment', 'editionPiece');
@@ -419,10 +422,10 @@ test('admin partial refund rejects amounts above the expected maximum', function
     ]);
 
     $return = app(ReturnService::class)->request($order, $user, null, null, true);
-    app(ReturnService::class)->addTracking($return, $user, 'Bpost', 'TRACK-MAX');
-
     $admin = User::factory()->admin()->create();
     $admin->assignRole(RoleEnum::ADMIN->value);
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'TRACK-MAX');
 
     $this->actingAs($admin)
         ->post(route('admin.returns.partial-refund', ['locale' => 'nl', 'orderReturn' => $return->id]), [
@@ -454,7 +457,8 @@ test('member return show hides ship instructions after refund', function () {
 
     $return = app(ReturnService::class)->request($order, $user, null, null, true);
     $admin = User::factory()->admin()->create();
-    app(ReturnService::class)->addTracking($return, $user, 'Bpost', 'TRACK-SHOW');
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'TRACK-SHOW');
     app(ReturnService::class)->markReceived($return->fresh(), $admin);
     app(ReturnService::class)->refundFull($return->fresh(), $admin);
 
@@ -489,4 +493,75 @@ test('admin cancel stores the dutch source note for translation', function () {
 
     expect($return->fresh()->status)->toBe(ReturnStatus::Cancelled)
         ->and($return->events()->latest('id')->value('note'))->toBe('Cancelled by administrator.');
+});
+
+test('site setting withdrawal days shortens the return window', function () {
+    SiteSetting::current()->update(['withdrawal_days' => 7]);
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 44);
+    $order->update([
+        'status' => OrderStatus::Delivered,
+        'shipped_at' => now()->subDays(12),
+        'delivered_at' => now()->subDays(10),
+        'delivered_on' => now()->subDays(10)->toDateString(),
+    ]);
+
+    $eligibility = app(ReturnEligibility::class)->forOrder($order->fresh());
+
+    expect($eligibility['can_return'])->toBeFalse()
+        ->and($eligibility['period_ended'])->toBeTrue()
+        ->and($eligibility['request_deadline'])->toBe(now()->subDays(10)->addDays(7)->toDateString());
+});
+
+test('tracking is blocked until the return is approved', function () {
+    Queue::fake();
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 45);
+    $order->update([
+        'status' => OrderStatus::Delivered,
+        'shipped_at' => now()->subDays(3),
+        'delivered_at' => now()->subDay(),
+        'delivered_on' => now()->subDay()->toDateString(),
+    ]);
+
+    $return = app(ReturnService::class)->request($order, $user, null, null, true);
+
+    expect(fn () => app(ReturnService::class)->addTracking($return, $user, 'Bpost', 'TOO-SOON'))
+        ->toThrow(ValidationException::class);
+
+    $admin = User::factory()->admin()->create();
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'OK-TRACK');
+
+    expect($return->fresh()->status)->toBe(ReturnStatus::InTransit)
+        ->and($return->fresh()->tracking_number)->toBe('OK-TRACK');
+
+    Queue::assertPushed(SendReturnCustomerMail::class, fn (SendReturnCustomerMail $job): bool => $job->template === 'approved');
+});
+
+test('complete refund can override the amount and still restock', function () {
+    Queue::fake();
+    fakeStripeRefund('re_override_1');
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 46);
+    $order->update([
+        'status' => OrderStatus::Delivered,
+        'shipped_at' => now()->subDays(3),
+        'delivered_at' => now()->subDay(),
+        'delivered_on' => now()->subDay()->toDateString(),
+    ]);
+
+    $return = app(ReturnService::class)->request($order, $user, null, null, true);
+    $admin = User::factory()->admin()->create();
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'OVERRIDE');
+    app(ReturnService::class)->markReceived($return->fresh(), $admin);
+    app(ReturnService::class)->refundFull($return->fresh(), $admin, '200.00');
+
+    expect($return->fresh()->status)->toBe(ReturnStatus::Refunded)
+        ->and((string) $return->fresh()->refund_amount)->toBe('200.00')
+        ->and(EditionPiece::query()->find($order->edition_piece_id)?->status)->toBe(EditionPieceStatus::Available);
 });

@@ -294,15 +294,28 @@ test('the content security policy allows local and preview video', function () {
  */
 function homeHeroMediaPayload(array $overrides = []): array
 {
-    $hero = HomeHero::current();
-    $payload = ['show_counter' => $hero->show_counter];
+    $hero = HomeHero::current()->loadMissing('translations');
+    $contents = [
+        'nl' => [],
+        'en' => [],
+        'fr' => [],
+    ];
 
-    foreach (['eyebrow', 'title', 'title_accent', 'tagline', 'counter_line_one', 'counter_line_two'] as $column) {
-        $payload[$column] = $hero->getAttribute($column);
+    foreach (['nl', 'en', 'fr'] as $locale) {
+        foreach (HomeHero::LOCALIZED_COLUMNS as $column) {
+            $contents[$locale][$column] = $hero->translated($column, $locale);
+        }
     }
 
+    $payload = [
+        'show_counter' => $hero->show_counter,
+        'title' => $hero->title,
+        'title_accent' => $hero->title_accent,
+        'tagline' => $hero->tagline,
+        'contents' => $contents,
+    ];
+
     foreach (HomeHero::SLOTS as $slot) {
-        $payload["{$slot}_label"] = $hero->getAttribute("{$slot}_label");
         $payload["{$slot}_action"] = $hero->{"{$slot}_action"}->value;
         $payload["{$slot}_target"] = $hero->getAttribute("{$slot}_target");
     }

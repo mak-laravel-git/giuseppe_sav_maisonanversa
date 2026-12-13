@@ -36,11 +36,11 @@ enum ProductSectionKey: string
     {
         return match ($this) {
             self::Specs => __('Specification table beside the product gallery.'),
-            self::Includes => __('List of included items, also shown on the homepage.'),
+            self::Includes => __('List of included items, also shown on the homepage pre-order block.'),
             self::Guarantees => __('Guarantee block below the order buttons.'),
             self::Unboxing => __('Numbered grid with the full unboxing experience.'),
             self::Craft => __('Materials block with image and description.'),
-            self::Trust => __('Compact strip with trust badges.'),
+            self::Trust => __('Feature bullets on the homepage product block and the product trust strip.'),
             self::Service => __('Cards with shipping, returns and reservation policy.'),
             self::Faq => __('Frequently asked questions for this product.'),
             self::Related => __('Related products at the bottom of the page.'),

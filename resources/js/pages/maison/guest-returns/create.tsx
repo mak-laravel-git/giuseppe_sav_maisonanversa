@@ -36,12 +36,20 @@ export default function GuestReturnCreate({
     const { t } = useTranslation();
     const { locale } = usePage().props;
     const [reason, setReason] = useState('');
-    const [selection, setSelection] = useState(() =>
-        fullSelection(order.items),
+    const [initial] = useState(() => fullSelection(order.items));
+    const [selection, setSelection] = useState(initial.items);
+    const [bundleSelection, setBundleSelection] = useState(
+        initial.bundleItems,
     );
-    const chosenUnits = Object.values(selection).reduce(
-        (sum, units) => sum + units,
-        0,
+    const chosenUnits =
+        Object.values(selection).reduce((sum, units) => sum + units, 0) +
+        Object.values(bundleSelection).reduce(
+            (sum, map) =>
+                sum + Object.values(map).reduce((inner, qty) => inner + qty, 0),
+            0,
+        );
+    const hasBundleOnly = Object.values(bundleSelection).some((map) =>
+        Object.values(map).some((qty) => qty > 0),
     );
     const selected = reasons.find((option) => option.value === reason);
     const damaged = Boolean(selected?.maison_pays_shipping);
@@ -72,13 +80,15 @@ export default function GuestReturnCreate({
                                     <ReturnItemsPicker
                                         items={order.items}
                                         value={selection}
+                                        bundleValue={bundleSelection}
                                         onChange={setSelection}
+                                        onBundleChange={setBundleSelection}
                                         tone="light"
                                     />
                                 </div>
-                                {errors.items ? (
+                                {errors.items || errors.bundle_items ? (
                                     <p className="mt-2 text-sm text-red-700">
-                                        {errors.items}
+                                        {errors.items || errors.bundle_items}
                                     </p>
                                 ) : null}
                             </div>
@@ -141,8 +151,14 @@ export default function GuestReturnCreate({
                                     {t('Summary')}
                                 </p>
                                 <p className="mt-3 text-choc">
-                                    {t('Expected refund amount')}: €
-                                    {selectionTotal(order.items, selection)}
+                                    {hasBundleOnly &&
+                                    Object.values(selection).every(
+                                        (qty) => qty === 0,
+                                    )
+                                        ? t(
+                                              'The refund amount will be set when your return is approved.',
+                                          )
+                                        : `${t('Expected refund amount')}: €${selectionTotal(order.items, selection)}`}
                                 </p>
                                 <p className="mt-2 whitespace-pre-line text-[#5C4A3D]">
                                     {returnAddress}

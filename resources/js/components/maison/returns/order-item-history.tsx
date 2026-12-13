@@ -48,6 +48,18 @@ export function OrderItemHistory({
                                     ? ` — Nº ${item.edition_number}`
                                     : ''}
                             </p>
+                            {item.sku ? (
+                                <p
+                                    className={cn(
+                                        'mt-1',
+                                        member
+                                            ? 'font-sans text-[11px] text-stone'
+                                            : 'text-xs text-muted-foreground',
+                                    )}
+                                >
+                                    {t('SKU')}: {item.sku}
+                                </p>
+                            ) : null}
                             <p
                                 className={cn(
                                     'mt-1',
@@ -60,6 +72,32 @@ export function OrderItemHistory({
                                 {item.vat_amount !== null &&
                                     ` · ${t('Incl. VAT')} ${item.vat_amount}`}
                             </p>
+                            {(item.bundle_contents?.length ?? 0) > 0 ? (
+                                <ul
+                                    className={cn(
+                                        'mt-2 space-y-0.5',
+                                        member
+                                            ? 'font-sans text-[11px] text-stone'
+                                            : 'text-xs text-muted-foreground',
+                                    )}
+                                >
+                                    <li className="uppercase tracking-[0.12em]">
+                                        {t('This set includes')}
+                                    </li>
+                                    {item.bundle_contents?.map(
+                                        (child, index) => (
+                                            <li
+                                                key={`${child.name}-${index}`}
+                                            >
+                                                {child.name} × {child.quantity}
+                                                {child.sku
+                                                    ? ` · ${t('SKU')}: ${child.sku}`
+                                                    : ''}
+                                            </li>
+                                        ),
+                                    )}
+                                </ul>
+                            ) : null}
                         </div>
                         <p
                             className={
@@ -99,6 +137,9 @@ export function OrderItemHistory({
                                     <span>
                                         {line.status ? t(line.status) : ''}
                                     </span>
+                                    {line.bundle_child_name ? (
+                                        <span>{line.bundle_child_name}</span>
+                                    ) : null}
                                     <span>
                                         {line.quantity}× · {line.amount}
                                     </span>

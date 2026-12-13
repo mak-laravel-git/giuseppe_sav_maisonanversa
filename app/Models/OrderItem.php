@@ -26,6 +26,8 @@ class OrderItem extends Model
         'product_id',
         'product_variant_id',
         'variant_name',
+        'sku',
+        'bundle_snapshot',
         'edition_piece_id',
         'edition_number',
         'quantity',
@@ -47,6 +49,7 @@ class OrderItem extends Model
             'released_quantity' => 'integer',
             'vat_rate' => 'decimal:2',
             'vat_amount' => 'decimal:2',
+            'bundle_snapshot' => 'array',
         ];
     }
 
@@ -105,6 +108,56 @@ class OrderItem extends Model
         $name = $this->product?->translated('name') ?? __('Product');
 
         return filled($this->variant_name) ? $name.' · '.$this->variant_name : $name;
+    }
+
+    /**
+     * Stock-keeping code frozen on the line when it was bought.
+     */
+    public function displaySku(): ?string
+    {
+        $sku = trim((string) ($this->sku ?? ''));
+
+        return $sku !== '' ? $sku : null;
+    }
+
+    /**
+     * Children frozen on a Set line when it was bought. Quantities are total units
+     * to pack (per-set snapshot × this line's quantity). Empty for non-sets.
+     *
+     * @return list<array{name: string, quantity: int, sku: string|null}>
+     */
+    public function bundleComposition(): array
+    {
+        $snapshot = is_array($this->bundle_snapshot) ? $this->bundle_snapshot : [];
+        $sets = max(0, (int) $this->quantity);
+
+        if ($snapshot === [] || $sets === 0) {
+            return [];
+        }
+
+        return collect($snapshot)
+            ->map(function (mixed $row) use ($sets): ?array {
+                if (! is_array($row)) {
+                    return null;
+                }
+
+                $perSet = max(0, (int) ($row['quantity'] ?? 0));
+                $name = trim((string) ($row['name'] ?? ''));
+                $sku = trim((string) ($row['sku'] ?? ''));
+
+                if ($perSet === 0 || $name === '') {
+                    return null;
+                }
+
+                return [
+                    'name' => $name,
+                    'quantity' => $perSet * $sets,
+                    'sku' => $sku !== '' ? $sku : null,
+                ];
+            })
+            ->filter()
+            ->values()
+            ->all();
     }
 
     /**

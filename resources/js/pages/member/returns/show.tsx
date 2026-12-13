@@ -1,10 +1,10 @@
 import { Form, Head, Link, router, usePage } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     ReturnLinesList
-    
 } from '@/components/maison/returns/return-lines-list';
-import type {ReturnLine} from '@/components/maison/returns/return-lines-list';
+import type { ReturnLine } from '@/components/maison/returns/return-lines-list';
 import {
     MemberPageHeader,
     MemberPanel,
@@ -22,6 +22,8 @@ type ReturnPayload = {
     lines: ReturnLine[];
     can_add_tracking: boolean;
     can_cancel: boolean;
+    awaiting_approval?: boolean;
+    ship_within_days?: number;
     carrier: string | null;
     tracking_number: string | null;
     refund_amount?: string | null;
@@ -41,6 +43,19 @@ export default function MemberReturnShow({
     const { locale } = usePage().props;
     const showShip = orderReturn.show_ship_instructions ?? true;
     const isRefunded = orderReturn.is_refunded ?? false;
+    const [editingTracking, setEditingTracking] = useState(
+        !orderReturn.tracking_number,
+    );
+
+    useEffect(() => {
+        if (orderReturn.tracking_number) {
+            setEditingTracking(false);
+        }
+    }, [orderReturn.tracking_number, orderReturn.carrier]);
+
+    const showTrackingForm =
+        orderReturn.can_add_tracking &&
+        (editingTracking || !orderReturn.tracking_number);
 
     return (
         <>
@@ -114,11 +129,22 @@ export default function MemberReturnShow({
                                 ) : null}
                             </dl>
                         </>
+                    ) : orderReturn.awaiting_approval ? (
+                        <>
+                            <MemberSectionTitle title={t('Awaiting approval')} />
+                            <p className="text-sand">
+                                {t(
+                                    'Your return request is waiting for approval. You can ship once it is approved.',
+                                )}
+                            </p>
+                        </>
                     ) : showShip ? (
                         <>
                             <MemberSectionTitle title={t('Instructions')} />
                             <p className="text-sand">
-                                {t('Ship the item within 14 days to:')}
+                                {t('Ship the item within {{days}} days to:', {
+                                    days: orderReturn.ship_within_days ?? 14,
+                                })}
                             </p>
                             <p className="mt-2 whitespace-pre-line text-cream">
                                 {orderReturn.return_address}
@@ -140,14 +166,12 @@ export default function MemberReturnShow({
                 </MemberPanel>
 
                 <MemberPanel>
-                    <MemberSectionTitle
-                        title={
-                            orderReturn.can_add_tracking
-                                ? t('Add tracking number')
-                                : t('Tracking')
-                        }
-                    />
-                    {orderReturn.can_add_tracking ? (
+                    <MemberSectionTitle title={t('Tracking')} />
+                    {orderReturn.awaiting_approval ? (
+                        <p className="text-sand">
+                            {t('Tracking will be available after approval.')}
+                        </p>
+                    ) : showTrackingForm ? (
                         <Form
                             action={`/${locale}/member/returns/${orderReturn.id}/tracking`}
                             method="post"
@@ -168,19 +192,58 @@ export default function MemberReturnShow({
                                 required
                                 className="w-full border border-gold/25 bg-choc px-3 py-3 font-sans text-sm text-cream"
                             />
-                            <button
-                                type="submit"
-                                className="inline-flex min-h-11 items-center justify-center border border-cream px-5 font-sans text-[10px] tracking-[0.2em] text-cream uppercase"
-                            >
-                                {t('Add tracking number')}
-                            </button>
+                            <div className="flex flex-wrap gap-3">
+                                <button
+                                    type="submit"
+                                    className="inline-flex min-h-11 items-center justify-center border border-cream px-5 font-sans text-[10px] tracking-[0.2em] text-cream uppercase"
+                                >
+                                    {orderReturn.tracking_number
+                                        ? t('Save tracking')
+                                        : t('Add tracking number')}
+                                </button>
+                                {orderReturn.tracking_number ? (
+                                    <button
+                                        type="button"
+                                        className="inline-flex min-h-11 items-center justify-center border border-gold/40 px-5 font-sans text-[10px] tracking-[0.2em] text-sand uppercase"
+                                        onClick={() =>
+                                            setEditingTracking(false)
+                                        }
+                                    >
+                                        {t('Cancel')}
+                                    </button>
+                                ) : null}
+                            </div>
                         </Form>
+                    ) : orderReturn.tracking_number ? (
+                        <div className="space-y-4">
+                            <dl className="space-y-2 font-sans text-sm">
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-sand">{t('Carrier')}</dt>
+                                    <dd className="text-cream">
+                                        {orderReturn.carrier || '—'}
+                                    </dd>
+                                </div>
+                                <div className="flex justify-between gap-4">
+                                    <dt className="text-sand">
+                                        {t('Tracking number')}
+                                    </dt>
+                                    <dd className="break-all text-cream">
+                                        {orderReturn.tracking_number}
+                                    </dd>
+                                </div>
+                            </dl>
+                            {orderReturn.can_add_tracking ? (
+                                <button
+                                    type="button"
+                                    className="inline-flex min-h-11 items-center justify-center border border-cream px-5 font-sans text-[10px] tracking-[0.2em] text-cream uppercase"
+                                    onClick={() => setEditingTracking(true)}
+                                >
+                                    {t('Edit tracking')}
+                                </button>
+                            ) : null}
+                        </div>
                     ) : (
-                        <p className="text-sand">
-                            {[orderReturn.carrier, orderReturn.tracking_number]
-                                .filter(Boolean)
-                                .join(' · ') || t('No tracking yet')}
-                        </p>
+                        <p className="text-sand">{t('No tracking yet')}</p>
                     )}
 
                     {orderReturn.can_cancel ? (

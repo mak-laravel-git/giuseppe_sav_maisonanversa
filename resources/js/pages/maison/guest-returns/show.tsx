@@ -1,10 +1,10 @@
 import { Form, Head } from '@inertiajs/react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-    ReturnLinesList
-    
+    ReturnLinesList,
 } from '@/components/maison/returns/return-lines-list';
-import type {ReturnLine} from '@/components/maison/returns/return-lines-list';
+import type { ReturnLine } from '@/components/maison/returns/return-lines-list';
 import { PageHero } from '@/components/maison/ui/page-hero';
 
 type Props = {
@@ -16,6 +16,8 @@ type Props = {
         return_address: string;
         lines: ReturnLine[];
         can_add_tracking: boolean;
+        awaiting_approval?: boolean;
+        ship_within_days?: number;
         carrier: string | null;
         tracking_number: string | null;
         refund_amount?: string | null;
@@ -32,6 +34,19 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
     const { t } = useTranslation();
     const showShip = orderReturn.show_ship_instructions ?? true;
     const isRefunded = orderReturn.is_refunded ?? false;
+    const [editingTracking, setEditingTracking] = useState(
+        !orderReturn.tracking_number,
+    );
+
+    useEffect(() => {
+        if (orderReturn.tracking_number) {
+            setEditingTracking(false);
+        }
+    }, [orderReturn.tracking_number, orderReturn.carrier]);
+
+    const showTrackingForm =
+        orderReturn.can_add_tracking &&
+        (editingTracking || !orderReturn.tracking_number);
 
     return (
         <>
@@ -99,13 +114,31 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
                                     ) : null}
                                 </dl>
                             </>
+                        ) : orderReturn.awaiting_approval ? (
+                            <>
+                                <p className="mt-6 font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
+                                    {t('Awaiting approval')}
+                                </p>
+                                <p className="mt-3 text-[#5C4A3D]">
+                                    {t(
+                                        'Your return request is waiting for approval. You can ship once it is approved.',
+                                    )}
+                                </p>
+                            </>
                         ) : showShip ? (
                             <>
                                 <p className="mt-6 font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
                                     {t('Instructions')}
                                 </p>
                                 <p className="mt-3 text-[#5C4A3D]">
-                                    {t('Ship the item within 14 days to:')}
+                                    {t(
+                                        'Ship the item within {{days}} days to:',
+                                        {
+                                            days:
+                                                orderReturn.ship_within_days ??
+                                                14,
+                                        },
+                                    )}
                                 </p>
                                 <p className="mt-2 whitespace-pre-line text-choc">
                                     {orderReturn.return_address}
@@ -121,9 +154,15 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
 
                     <div className="border border-choc/15 bg-white px-6 py-6">
                         <p className="font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
-                            {t('Add tracking number')}
+                            {t('Tracking')}
                         </p>
-                        {orderReturn.can_add_tracking ? (
+                        {orderReturn.awaiting_approval ? (
+                            <p className="mt-4 text-[#5C4A3D]">
+                                {t(
+                                    'Tracking will be available after approval.',
+                                )}
+                            </p>
+                        ) : showTrackingForm ? (
                             <Form
                                 action={orderReturn.trackingUrl}
                                 method="post"
@@ -150,21 +189,61 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
                                     required
                                     className="w-full border border-choc/20 bg-cream px-3 py-3 font-sans text-sm"
                                 />
-                                <button
-                                    type="submit"
-                                    className="inline-flex min-h-11 items-center justify-center border border-choc px-5 font-sans text-[10px] tracking-[0.2em] text-choc uppercase"
-                                >
-                                    {t('Add tracking number')}
-                                </button>
+                                <div className="flex flex-wrap gap-3">
+                                    <button
+                                        type="submit"
+                                        className="inline-flex min-h-11 items-center justify-center border border-choc px-5 font-sans text-[10px] tracking-[0.2em] text-choc uppercase"
+                                    >
+                                        {orderReturn.tracking_number
+                                            ? t('Save tracking')
+                                            : t('Add tracking number')}
+                                    </button>
+                                    {orderReturn.tracking_number ? (
+                                        <button
+                                            type="button"
+                                            className="inline-flex min-h-11 items-center justify-center border border-choc/30 px-5 font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase"
+                                            onClick={() =>
+                                                setEditingTracking(false)
+                                            }
+                                        >
+                                            {t('Cancel')}
+                                        </button>
+                                    ) : null}
+                                </div>
                             </Form>
+                        ) : orderReturn.tracking_number ? (
+                            <div className="mt-4 space-y-4">
+                                <dl className="space-y-2 font-sans text-sm">
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-[#8A7363]">
+                                            {t('Carrier')}
+                                        </dt>
+                                        <dd>{orderReturn.carrier || '—'}</dd>
+                                    </div>
+                                    <div className="flex justify-between gap-4">
+                                        <dt className="text-[#8A7363]">
+                                            {t('Tracking number')}
+                                        </dt>
+                                        <dd className="break-all">
+                                            {orderReturn.tracking_number}
+                                        </dd>
+                                    </div>
+                                </dl>
+                                {orderReturn.can_add_tracking ? (
+                                    <button
+                                        type="button"
+                                        className="inline-flex min-h-11 items-center justify-center border border-choc px-5 font-sans text-[10px] tracking-[0.2em] text-choc uppercase"
+                                        onClick={() =>
+                                            setEditingTracking(true)
+                                        }
+                                    >
+                                        {t('Edit tracking')}
+                                    </button>
+                                ) : null}
+                            </div>
                         ) : (
                             <p className="mt-4 text-[#5C4A3D]">
-                                {[
-                                    orderReturn.carrier,
-                                    orderReturn.tracking_number,
-                                ]
-                                    .filter(Boolean)
-                                    .join(' · ') || t('No tracking yet')}
+                                {t('No tracking yet')}
                             </p>
                         )}
                     </div>

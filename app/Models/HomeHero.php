@@ -28,14 +28,13 @@ class HomeHero extends Model
     ];
 
     /**
-     * Dutch source columns DeepL may translate. The wordmark, actions,
-     * targets, and the photograph stay on the row itself.
+     * Copy edited manually per locale (NL on the row; EN/FR in translations).
+     * DeepL is not used for the home hero. Tagline stays a shared brand line.
      *
      * @var list<string>
      */
-    public const TRANSLATION_COLUMNS = [
+    public const LOCALIZED_COLUMNS = [
         'eyebrow',
-        'tagline',
         'counter_line_one',
         'counter_line_two',
         'primary_label',
@@ -46,7 +45,12 @@ class HomeHero extends Model
     /**
      * @var list<string>
      */
-    protected array $translatable = self::TRANSLATION_COLUMNS;
+    public const TRANSLATION_COLUMNS = self::LOCALIZED_COLUMNS;
+
+    /**
+     * @var list<string>
+     */
+    protected array $translatable = self::LOCALIZED_COLUMNS;
 
     /**
      * @var list<string>
@@ -131,7 +135,15 @@ class HomeHero extends Model
     }
 
     /**
-     * Today's Dutch hero copy. English and French come from DeepL.
+     * Home hero copy is written by hand in NL / EN / FR. Never queue DeepL.
+     */
+    public function dispatchDeepLTranslation(?array $onlyLocales = null, ?array $onlyColumns = null, bool $force = false): void
+    {
+        //
+    }
+
+    /**
+     * Default NL hero copy. EN/FR are written by hand in admin.
      *
      * @return array<string, mixed>
      */

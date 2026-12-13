@@ -515,6 +515,12 @@ function CartLineRow({
                     </p>
                 ) : null}
 
+                {line.sku ? (
+                    <p className="mt-0.5 font-sans text-[11px] text-choc3">
+                        {t('SKU')}: {line.sku}
+                    </p>
+                ) : null}
+
                 {line.edition && line.hold_expires_at ? (
                     <HoldCountdown
                         expiresAt={line.hold_expires_at}

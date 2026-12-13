@@ -16,9 +16,13 @@
             {{ __('has been shipped.') }}
         </p>
     @else
+        @php
+            $soleItem = $order->items->first();
+        @endphp
         <p style="margin:0 0 16px;">
             {{ __('Your order has been shipped.') }}
         </p>
+        @include('emails.partials.order-item-bundle', ['contents' => $soleItem?->bundleComposition() ?? []])
     @endif
 
     <p style="margin:0 0 16px;">

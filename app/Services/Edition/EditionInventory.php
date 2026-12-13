@@ -35,7 +35,7 @@ class EditionInventory
         }
 
         $snapshot = Cache::remember($this->cacheKey($product), now()->addMinutes(5), function () use ($product): array {
-            if ($product->type === ProductType::Simple) {
+            if ($product->type === ProductType::Simple || $product->type === ProductType::Bundle) {
                 $available = $product->stockOnHand();
 
                 return [

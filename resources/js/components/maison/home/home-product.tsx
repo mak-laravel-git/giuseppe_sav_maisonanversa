@@ -1,69 +1,79 @@
-import { useTranslation } from 'react-i18next';
+import { usePage } from '@inertiajs/react';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { PlaceholderImage } from '@/components/maison/placeholder-image';
+import { ProductCover } from '@/components/maison/product/product-catalog-card';
 import { Eyebrow } from '@/components/maison/ui/eyebrow';
 import { MaisonButton } from '@/components/maison/ui/maison-button';
 import { Reveal } from '@/components/maison/ui/reveal';
 import { Section, Wrap } from '@/components/maison/ui/section';
 import { useLocale } from '@/hooks/use-locale';
 import { foundingProductUrl } from '@/lib/maison-navigation';
+import type { HomeContentPayload } from '@/types/home-content';
 
-type HomeProductData = {
-    materials?: Array<{ name: string } | string>;
-    trust_badges?: Array<{ text: string } | string>;
+export type HomeProductData = {
+    status?: string;
+    edition_total?: number | null;
+    cover?: string | null;
     includes?: string[];
 };
 
-function materialLabel(item: { name: string } | string): string {
-    return typeof item === 'string' ? item : item.name;
+type HomeProductContent = NonNullable<HomeContentPayload['product']>;
+
+function statusLabel(
+    content: HomeProductContent,
+    status: string,
+): string {
+    switch (status) {
+        case 'active':
+            return content.statusAvailable;
+        case 'coming_soon':
+            return content.statusComingSoon;
+        default:
+            return content.statusSoldOut;
+    }
 }
 
-function badgeLabel(item: { text: string } | string): string {
-    return typeof item === 'string' ? item : item.text;
-}
-
-export function HomeProduct({ product }: { product?: HomeProductData | null }) {
-    const { t } = useTranslation();
+/**
+ * Copy comes only from Home Content (per locale). The founding product still
+ * supplies the cover image, live status, and edition total.
+ */
+export function HomeProduct({
+    product,
+    content,
+}: {
+    product?: HomeProductData | null;
+    content: HomeProductContent;
+}) {
     const { locale } = useLocale();
-    const specs = [
-        ...(product?.materials ?? []).map(materialLabel),
-        ...(product?.trust_badges ?? []).map(badgeLabel),
-    ].filter((value) => value.trim() !== '');
-    const fallbackSpecs = [
-        'Full Carbon Frame — 3K weave',
-        'Premium 3K Carbon Surface',
-        'Genuine Leather Grip',
-        'Heritage Certificate + Passport',
-        'Founding Circle invitation',
-        'Premium packaging',
-    ];
-    const list = specs.length > 0 ? specs : fallbackSpecs;
+    const { foundingRegister } = usePage().props;
+    const editionTotal =
+        product?.edition_total ?? foundingRegister?.places_total ?? 100;
+    const status = product?.status ?? 'active';
+    const totalLabel = String(editionTotal).padStart(3, '0');
 
     return (
         <Section tone="cream2">
             <Wrap>
                 <div className="grid items-center gap-10 ma-md:grid-cols-2 ma-md:gap-12 ma-lg:grid-cols-[1fr_1.3fr_1fr] ma-lg:gap-15">
                     <Reveal>
-                        <Eyebrow tone="gold2">{t('Heritage Nº 001')}</Eyebrow>
+                        <Eyebrow tone="gold2">{content.eyebrow}</Eyebrow>
                         <h2 className="mt-3 mb-4 font-serif text-[clamp(28px,3.5vw,46px)] leading-[1.15] font-medium tracking-[0.06em] uppercase">
-                            {t('The First.')}
+                            {content.titleLine1}
                             <br />
-                            {t('The Original.')}
+                            {content.titleLine2}
                             <br />
-                            {t('Yours.')}
+                            {content.titleLine3}
                         </h2>
                         <p className="mb-5 text-[15px] leading-[1.8] text-choc3">
-                            {t(
-                                'The Founding Edition. Limited to 100 pieces in Europe. Each accompanied by a Heritage Certificate, Passport and a personal letter.',
-                            )}
+                            {content.intro}
                         </p>
                         <ul className="mb-8 flex flex-col gap-2">
-                            {list.map((spec) => (
+                            {content.features.map((spec) => (
                                 <li
                                     key={spec}
                                     className="flex items-center gap-2.5 font-sans text-[13px] text-choc3 before:text-[20px] before:leading-0 before:text-gold2 before:content-['·']"
                                 >
-                                    {t(spec)}
+                                    {spec}
                                 </li>
                             ))}
                         </ul>
@@ -72,27 +82,24 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                             variant="choc"
                             href={foundingProductUrl(locale)}
                         >
-                            {t('Discover the Racket →')}
+                            {content.ctaLabel}
                         </MaisonButton>
                     </Reveal>
 
                     <Reveal className="relative aspect-3/4 w-full overflow-hidden">
-                        <PlaceholderImage
-                            asset="heritage-001-front"
-                            ratio={null}
-                            alt={t('Heritage Nº 001')}
-                            captioned={false}
-                            overlay="linear-gradient(to top, rgba(41,28,24,0.55) 0%, rgba(41,28,24,0.05) 45%, rgba(41,28,24,0.05) 100%)"
-                            className="absolute inset-0 h-full w-full [&_img]:object-cover [&_img]:object-center"
+                        <ProductCover
+                            src={product?.cover ?? null}
+                            alt={content.name}
                         />
                         <div
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_40%_35%,rgba(141,112,90,0.05)_0%,transparent_60%)]"
                         />
+                        <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-choc/55 via-choc/5 to-choc/5" />
                         <div className="absolute top-6 right-6 text-right font-serif text-[10px] tracking-[0.2em] text-gold/55 uppercase">
-                            {t('Heritage Nº 001')}
+                            {content.name}
                             <br />
-                            {t('Founding Edition')}
+                            {statusLabel(content, status)}
                         </div>
                         <div className="absolute bottom-6 left-6 flex items-center gap-3">
                             <div className="flex size-10 items-center justify-center overflow-hidden border border-gold">
@@ -105,9 +112,9 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                                 />
                             </div>
                             <p className="font-sans text-[7px] leading-[1.8] tracking-[0.18em] text-sand uppercase">
-                                Maison Anversa
+                                {content.coverBrand}
                                 <br />
-                                {t('Antwerp · Belgium')}
+                                {content.coverLocation}
                             </p>
                         </div>
                     </Reveal>
@@ -115,21 +122,21 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                     <Reveal className="ma-md:col-span-2 ma-lg:col-span-1">
                         <div className="mx-auto w-full max-w-70 border border-gold/25 px-6 py-8 text-center ma-lg:mx-0 ma-lg:max-w-none">
                             <div className="mb-1.5 font-serif text-[68px] leading-none font-light text-gold2 lining-nums">
-                                100
+                                {editionTotal}
                             </div>
                             <div className="font-sans text-[8px] font-light tracking-[0.28em] text-choc3 uppercase">
-                                {t('Pieces Only')}
+                                {content.piecesLine1}
                                 <br />
-                                {t('Europe')}
+                                {content.piecesLine2}
                             </div>
                             <div className="mx-auto my-3.5 h-px w-7 bg-gold/30" />
                             <div className="font-sans text-[8px] leading-[2] font-light tracking-[0.2em] text-choc3 uppercase">
-                                {t('Each piece individually')}
+                                {content.numberedLine1}
                                 <br />
-                                {t('numbered')}
+                                {content.numberedLine2}
                             </div>
                             <div className="mt-3.5 font-serif text-lg font-medium tracking-[0.1em] text-choc lining-nums">
-                                001 / 100
+                                001 / {totalLabel}
                             </div>
                         </div>
                     </Reveal>

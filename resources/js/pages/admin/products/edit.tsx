@@ -15,6 +15,13 @@ import {
     ProductSeoFields,
 } from '@/components/admin/product-form-fields';
 import type { ProductFormData } from '@/components/admin/product-form-fields';
+import { ProductAddonsEditor } from '@/components/admin/product-addons-editor';
+import type { AddonLinkRow } from '@/components/admin/product-addons-editor';
+import { ProductBundleEditor } from '@/components/admin/product-bundle-editor';
+import type {
+    BundleItemRow,
+    SimpleProductCandidate,
+} from '@/components/admin/product-bundle-editor';
 import { ProductVariantsEditor } from '@/components/admin/product-variants-editor';
 import type { VariantRow } from '@/components/admin/product-variants-editor';
 import type { ExistingFile } from '@/components/file-upload';
@@ -34,7 +41,7 @@ interface CatalogProduct {
     id: number;
     name: string;
     slug: string;
-    type: 'limited_edition' | 'simple';
+    type: 'limited_edition' | 'simple' | 'bundle';
     status: 'active' | 'coming_soon' | 'archived';
     sort_order: number;
     amount: string;
@@ -45,6 +52,7 @@ interface CatalogProduct {
     edition_number_postfix?: string | null;
     archive_edition_numbers: number[];
     stock_quantity: string | number | null;
+    sku?: string | null;
     is_published: boolean;
     public_at?: string | null;
     grants_founding_circle: boolean;
@@ -63,6 +71,8 @@ interface CatalogProduct {
     sections: ProductSectionFormData[];
     faqs: ProductFaqFormData[];
     variants: VariantRow[];
+    bundle_items: BundleItemRow[];
+    addon_links: AddonLinkRow[];
 }
 
 /** Product columns the details endpoint owns; media and content are separate. */
@@ -80,6 +90,7 @@ const DETAIL_FIELDS = [
     'edition_number_postfix',
     'archive_edition_numbers',
     'stock_quantity',
+    'sku',
     'is_published',
     'public_at',
     'grants_founding_circle',
@@ -98,13 +109,24 @@ const DETAIL_FIELDS = [
 
 export default function EditProduct({
     product,
+    simpleProductCandidates = [],
     sectionCatalogue,
 }: {
     product: CatalogProduct;
+    simpleProductCandidates?: SimpleProductCandidate[];
     sectionCatalogue: ProductSectionCatalogueEntry[];
 }) {
     const { t } = useTranslation();
-    const [stepIndex, setStepIndex] = useState(0);
+    const [stepIndex, setStepIndex] = useState(() => {
+        const requested = new URLSearchParams(window.location.search).get(
+            'step',
+        );
+        const index = PRODUCT_FORM_STEPS.findIndex(
+            (entry) => entry.id === requested,
+        );
+
+        return index >= 0 ? index : 0;
+    });
     const routeArgs = { locale: wayfinderLocale(), product: product.id };
     const step = PRODUCT_FORM_STEPS[stepIndex];
 
@@ -129,6 +151,7 @@ export default function EditProduct({
         edition_number_postfix: product.edition_number_postfix ?? '',
         archive_edition_numbers: product.archive_edition_numbers ?? [],
         stock_quantity: String(product.stock_quantity ?? ''),
+        sku: product.sku ?? '',
         is_published: product.is_published,
         public_at: product.public_at ?? '',
         grants_founding_circle: product.grants_founding_circle,
@@ -280,6 +303,22 @@ export default function EditProduct({
                     <ProductVariantsEditor
                         productId={product.id}
                         variants={product.variants ?? []}
+                    />
+                ) : null}
+
+                {step.id === 'pricing' && product.type === 'bundle' ? (
+                    <ProductBundleEditor
+                        productId={product.id}
+                        items={product.bundle_items ?? []}
+                        candidates={simpleProductCandidates}
+                    />
+                ) : null}
+
+                {step.id === 'pricing' && product.type !== 'limited_edition' ? (
+                    <ProductAddonsEditor
+                        productId={product.id}
+                        addons={product.addon_links ?? []}
+                        candidates={simpleProductCandidates}
                     />
                 ) : null}
 

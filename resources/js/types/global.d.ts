@@ -16,6 +16,7 @@ export type PriceLock = 'login' | 'founding_circle' | 'on_request';
 export type CheckoutVariant = {
     id: number;
     name: string;
+    sku?: string | null;
     amount: string;
     display_amount: string;
     in_stock: boolean;
@@ -34,7 +35,9 @@ export type CheckoutShared = {
     priceLock?: PriceLock | null;
     productName: string;
     deliveryLabel: string | null;
-    productType?: 'limited_edition' | 'simple';
+    productType?: 'limited_edition' | 'simple' | 'bundle';
+    /** Optional product-level catalog SKU when the line has no option SKU. */
+    sku?: string | null;
     /** The options the buyer chooses from; empty for a product without options. */
     variants?: CheckoutVariant[];
     editionPieceId?: number | null;

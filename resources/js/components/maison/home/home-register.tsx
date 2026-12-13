@@ -1,10 +1,18 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useTranslation } from 'react-i18next';
 import { GoldRule } from '@/components/maison/ui/gold-rule';
 import { useLocale } from '@/hooks/use-locale';
 
-export function HomeRegister() {
-    const { t } = useTranslation();
+export function HomeRegister({
+    content,
+}: {
+    content: {
+        eyebrow: string;
+        title: string;
+        body: string;
+        ctaLabel: string;
+        counterLabel: string;
+    };
+}) {
     const { locale } = useLocale();
     const { foundingRegister } = usePage().props;
     const total = foundingRegister.places_total || 100;
@@ -15,22 +23,20 @@ export function HomeRegister() {
             <div className="mx-auto grid max-w-6xl items-center gap-14 md:grid-cols-2 md:gap-16 lg:gap-24">
                 <div>
                     <p className="font-sans text-[10px] tracking-[0.28em] text-sand uppercase">
-                        {t('The Founding Circle Register')}
+                        {content.eyebrow}
                     </p>
                     <h2 className="mt-5 max-w-xl font-serif text-[clamp(32px,4.2vw,52px)] leading-[1.08] font-normal text-cream">
-                        {t('One hundred places. One first chapter.')}
+                        {content.title}
                     </h2>
                     <GoldRule className="my-6 bg-sand/50" />
                     <p className="max-w-md text-[15px] leading-[1.75] text-sand">
-                        {t(
-                            'Every member of the Founding Circle is inscribed in the official register of the House, under the number they chose. Once all one hundred places are taken, the first chapter closes for good.',
-                        )}
+                        {content.body}
                     </p>
                     <Link
                         href={`/${locale}/founding-circle/register`}
                         className="mt-10 inline-flex min-h-11 items-center border border-cream/70 px-6 font-sans text-[10px] tracking-[0.18em] text-cream uppercase no-underline transition-colors hover:bg-cream hover:text-choc"
                     >
-                        {t('View the Register')}
+                        {content.ctaLabel}
                     </Link>
                 </div>
 
@@ -45,7 +51,7 @@ export function HomeRegister() {
                             </span>
                         </p>
                         <p className="mt-3 font-sans text-[10px] tracking-[0.22em] text-sand uppercase">
-                            {t('Places taken')}
+                            {content.counterLabel}
                         </p>
                     </div>
 

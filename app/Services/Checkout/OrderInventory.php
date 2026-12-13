@@ -3,9 +3,14 @@
 namespace App\Services\Checkout;
 
 use App\Enums\EditionPieceStatus;
+use App\Enums\ReturnStatus;
 use App\Models\EditionPiece;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderReturn;
+use App\Models\Product;
+use App\Models\ReturnItem;
+use App\Services\Edition\BundleStock;
 use App\Services\Edition\EditionInventory;
 use App\Services\Edition\SimpleStock;
 use Illuminate\Support\Facades\DB;
@@ -20,6 +25,7 @@ class OrderInventory
     public function __construct(
         private EditionInventory $inventory,
         private SimpleStock $simpleStock,
+        private BundleStock $bundleStock,
     ) {}
 
     public function release(Order $order): void
@@ -39,6 +45,107 @@ class OrderInventory
                 ->get()
                 ->each(fn (OrderItem $item) => $this->releaseItem($lockedOrder, $item));
         });
+    }
+
+    /**
+     * Puts back selected children of a set line. Marks the line fully released only
+     * when every child unit from the snapshot has been returned across refunds.
+     *
+     * @param  list<array{product_id: int, variant_id: int|null, quantity: int}>  $children
+     */
+    public function releaseBundleChildren(Order $order, OrderItem $item, array $children): void
+    {
+        $locked = OrderItem::query()->with('product')->whereKey($item->id)->lockForUpdate()->first();
+
+        if ($locked === null || $locked->product === null || $children === []) {
+            return;
+        }
+
+        foreach ($children as $child) {
+            $productId = (int) ($child['product_id'] ?? 0);
+            $units = max(0, (int) ($child['quantity'] ?? 0));
+
+            if ($productId < 1 || $units < 1) {
+                continue;
+            }
+
+            $product = Product::query()->find($productId);
+
+            if ($product === null) {
+                continue;
+            }
+
+            $variantId = isset($child['variant_id']) ? (int) $child['variant_id'] : null;
+            $this->simpleStock->release($product, $units, $variantId > 0 ? $variantId : null);
+        }
+
+        if ($this->bundleChildrenFullyReturned($locked, $children)) {
+            $locked->update(['released_quantity' => $locked->quantity]);
+        }
+    }
+
+    /**
+     * True when prior refunds plus the children released in this call cover the snapshot.
+     *
+     * @param  list<array{product_id: int, variant_id: int|null, quantity: int}>  $justReleased
+     */
+    private function bundleChildrenFullyReturned(OrderItem $item, array $justReleased = []): bool
+    {
+        $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+
+        if ($snapshot === []) {
+            return false;
+        }
+
+        $needed = [];
+
+        foreach ($snapshot as $row) {
+            if (! is_array($row)) {
+                continue;
+            }
+
+            $childId = (int) ($row['product_id'] ?? 0);
+            $perSet = max(0, (int) ($row['quantity'] ?? 0));
+            $variantId = isset($row['product_variant_id']) ? (int) $row['product_variant_id'] : 0;
+
+            if ($childId < 1 || $perSet < 1) {
+                continue;
+            }
+
+            $needed[$childId.':'.$variantId] = $perSet * max(0, (int) $item->quantity);
+        }
+
+        $claimed = ReturnItem::query()
+            ->selectRaw('bundle_child_product_id, bundle_child_variant_id, SUM(quantity) as claimed')
+            ->where('order_item_id', $item->id)
+            ->whereNotNull('bundle_child_product_id')
+            ->whereIn('order_return_id', OrderReturn::query()
+                ->select('id')
+                ->where('order_id', $item->order_id)
+                ->whereIn('status', [
+                    ReturnStatus::Refunded->value,
+                    ReturnStatus::PartiallyRefunded->value,
+                ]))
+            ->groupBy('bundle_child_product_id', 'bundle_child_variant_id')
+            ->get();
+
+        foreach ($claimed as $row) {
+            $key = (int) $row->bundle_child_product_id.':'.((int) ($row->bundle_child_variant_id ?? 0));
+
+            if (isset($needed[$key])) {
+                $needed[$key] = max(0, $needed[$key] - (int) $row->claimed);
+            }
+        }
+
+        foreach ($justReleased as $child) {
+            $key = (int) ($child['product_id'] ?? 0).':'.((int) ($child['variant_id'] ?? 0));
+
+            if (isset($needed[$key])) {
+                $needed[$key] = max(0, $needed[$key] - max(0, (int) ($child['quantity'] ?? 0)));
+            }
+        }
+
+        return collect($needed)->every(fn (int $left): bool => $left === 0);
     }
 
     /**
@@ -66,7 +173,7 @@ class OrderInventory
             return;
         }
 
-        $this->simpleStock->release($locked->product, $units, $locked->product_variant_id);
+        $this->giveBackStock($locked, $units);
         $locked->increment('released_quantity', $units);
     }
 
@@ -88,8 +195,25 @@ class OrderInventory
             return;
         }
 
-        $this->simpleStock->release($item->product, $outstanding, $item->product_variant_id);
+        $this->giveBackStock($item, $outstanding);
         $item->update(['released_quantity' => $item->quantity]);
+    }
+
+    /**
+     * Sets restore children from the frozen snapshot even if the product was later
+     * retyped; ordinary stock lines go through SimpleStock.
+     */
+    private function giveBackStock(OrderItem $item, int $units): void
+    {
+        $snapshot = is_array($item->bundle_snapshot) ? $item->bundle_snapshot : [];
+
+        if ($snapshot !== []) {
+            $this->bundleStock->releaseFromSnapshot($item->product, $snapshot, $units);
+
+            return;
+        }
+
+        $this->simpleStock->release($item->product, $units, $item->product_variant_id);
     }
 
     /**

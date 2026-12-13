@@ -15,8 +15,10 @@ use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Services\Edition\BundleStock;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\SimpleStock;
+use App\Support\CatalogSku;
 use App\Support\Money;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -34,6 +36,7 @@ class CartCheckout
     public function __construct(
         private EditionAllocator $allocator,
         private SimpleStock $stock,
+        private BundleStock $bundleStock,
         private ProductCheckout $checkout,
         private OrderFulfillment $fulfillment,
         private CartAvailability $availability,
@@ -238,7 +241,8 @@ class CartCheckout
         $first->update([
             'quantity' => $lines[$primaryIndex]['quantity'],
             'unit_amount' => $lines[$primaryIndex]['unit_amount'],
-            ...$this->variantColumns($lines[$primaryIndex]['variant']),
+            ...$this->lineCatalogColumns($lines[$primaryIndex]),
+            ...$this->bundleColumns($lines[$primaryIndex]['product']),
         ]);
 
         $items = [$primaryIndex => $first];
@@ -253,7 +257,8 @@ class CartCheckout
                 'quantity' => $line['quantity'],
                 'unit_amount' => $line['unit_amount'],
                 'released_quantity' => 0,
-                ...$this->variantColumns($line['variant']),
+                ...$this->lineCatalogColumns($line),
+                ...$this->bundleColumns($line['product']),
             ]);
         }
 
@@ -261,16 +266,48 @@ class CartCheckout
     }
 
     /**
-     * The option bought, kept by id and by name so the order still reads right if
-     * the option is renamed or removed later.
+     * Frozen children of a Set, so cancel and refund still know what stock to give back.
      *
-     * @return array{product_variant_id: int|null, variant_name: string|null}
+     * @return array{bundle_snapshot: list<array{product_id: int, product_variant_id: int|null, quantity: int, name: string, sku: string|null}>|null}
      */
-    private function variantColumns(?ProductVariant $variant): array
+    private function bundleColumns(Product $product): array
     {
+        if (! $product->isBundle()) {
+            return ['bundle_snapshot' => null];
+        }
+
+        $snapshot = $this->bundleStock->snapshot($product);
+
+        if ($snapshot === []) {
+            throw ValidationException::withMessages([
+                "lines.{$product->id}" => __(':product is sold out.', ['product' => $product->translated('name')]),
+            ]);
+        }
+
+        return ['bundle_snapshot' => $snapshot];
+    }
+
+    /**
+     * The option bought and the catalog SKU frozen on the line so orders, packing
+     * slips and emails still show the right code after admin edits.
+     *
+     * @param  array{product: Product, quantity: int, piece_id: int|null, variant: ProductVariant|null, unit_amount: string}  $line
+     * @return array{product_variant_id: int|null, variant_name: string|null, sku: string|null}
+     */
+    private function lineCatalogColumns(array $line): array
+    {
+        $variant = $line['variant'];
+        $editionNumber = null;
+
+        if ($line['piece_id'] !== null && $line['piece_id'] > 0) {
+            $piece = EditionPiece::query()->find($line['piece_id']);
+            $editionNumber = $piece?->sequenceNumber();
+        }
+
         return [
             'product_variant_id' => $variant?->id,
             'variant_name' => $variant?->label(),
+            'sku' => CatalogSku::forLine($line['product'], $variant, $editionNumber),
         ];
     }
 
@@ -287,6 +324,12 @@ class CartCheckout
         $product = $line['product'];
 
         try {
+            if ($product->isBundle()) {
+                $this->bundleStock->reserve($product, $line['quantity']);
+
+                return;
+            }
+
             if (! $product->isLimitedEdition()) {
                 $this->stock->reserve($product, $line['quantity'], $line['variant']);
 

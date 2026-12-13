@@ -41,7 +41,7 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
         shippingEstimateMin,
         shippingEstimateMax,
     } = useCheckoutDisplay(product);
-    const isLimitedEdition = productType !== 'simple';
+    const isLimitedEdition = productType === 'limited_edition';
     const selectedEditionLabel =
         product?.editionLabel ??
         (product?.editionNumber != null
@@ -506,7 +506,7 @@ function OrderSummary({
     const { t } = useTranslation();
     const { priceLabel, productName, productType } =
         useCheckoutDisplay(product);
-    const isLimitedEdition = productType !== 'simple';
+    const isLimitedEdition = productType === 'limited_edition';
     const trimmedPhone = phone.trim();
     const trimmedMessage = giftMessage.trim();
     const shippingValue = [
