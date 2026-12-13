@@ -1,5 +1,4 @@
 import { usePage } from '@inertiajs/react';
-import { useTranslation } from 'react-i18next';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { PlaceholderImage } from '@/components/maison/placeholder-image';
 import { ProductCover } from '@/components/maison/product/product-catalog-card';
@@ -9,6 +8,7 @@ import { Reveal } from '@/components/maison/ui/reveal';
 import { Section, Wrap } from '@/components/maison/ui/section';
 import { useLocale } from '@/hooks/use-locale';
 import { foundingProductUrl } from '@/lib/maison-navigation';
+import type { HomeContentPayload } from '@/types/home-content';
 
 export type HomeProductData = {
     name?: string;
@@ -21,44 +21,41 @@ export type HomeProductData = {
     includes?: string[];
 };
 
-const FALLBACK_FEATURES = [
-    'Carbon frame',
-    'Titanium face',
-    'Genuine leather grip',
-    'Heritage Certificate + Passport',
-    'Founding Circle invitation',
-    'Premium packaging',
-] as const;
+type HomeProductContent = NonNullable<HomeContentPayload['product']>;
 
-function statusLabel(t: (key: string) => string, status: string): string {
+function statusLabel(
+    content: HomeProductContent,
+    status: string,
+): string {
     switch (status) {
         case 'active':
-            return t('Available');
+            return content.statusAvailable;
         case 'coming_soon':
-            return t('Coming soon');
+            return content.statusComingSoon;
         default:
-            return t('Sold out');
+            return content.statusSoldOut;
     }
 }
 
-export function HomeProduct({ product }: { product?: HomeProductData | null }) {
-    const { t } = useTranslation();
+export function HomeProduct({
+    product,
+    content,
+}: {
+    product?: HomeProductData | null;
+    content: HomeProductContent;
+}) {
     const { locale } = useLocale();
     const { foundingRegister } = usePage().props;
     const fromProduct = (product?.features ?? []).filter(
         (value) => value.trim() !== '',
     );
     const usingFallback = fromProduct.length === 0;
-    const list = usingFallback ? [...FALLBACK_FEATURES] : fromProduct;
+    const list = usingFallback ? content.fallbackFeatures : fromProduct;
     const editionTotal =
         product?.edition_total ?? foundingRegister?.places_total ?? 100;
-    const name = product?.name?.trim() || t('Heritage Nº 001');
+    const name = product?.name?.trim() || content.fallbackName;
     const eyebrow = product?.eyebrow?.trim() || name;
-    const intro =
-        product?.intro?.trim() ||
-        t(
-            'The Founding Edition. Limited to 100 pieces in Europe. Each accompanied by a Heritage Certificate, Passport and a personal letter.',
-        );
+    const intro = product?.intro?.trim() || content.fallbackIntro;
     const status = product?.status ?? 'active';
     const totalLabel = String(editionTotal).padStart(3, '0');
 
@@ -69,11 +66,11 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                     <Reveal>
                         <Eyebrow tone="gold2">{eyebrow}</Eyebrow>
                         <h2 className="mt-3 mb-4 font-serif text-[clamp(28px,3.5vw,46px)] leading-[1.15] font-medium tracking-[0.06em] uppercase">
-                            {t('The First.')}
+                            {content.titleLine1}
                             <br />
-                            {t('The Original.')}
+                            {content.titleLine2}
                             <br />
-                            {t('Yours.')}
+                            {content.titleLine3}
                         </h2>
                         <p className="mb-5 text-[15px] leading-[1.8] text-choc3">
                             {intro}
@@ -84,7 +81,7 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                                     key={spec}
                                     className="flex items-center gap-2.5 font-sans text-[13px] text-choc3 before:text-[20px] before:leading-0 before:text-gold2 before:content-['·']"
                                 >
-                                    {usingFallback ? t(spec) : spec}
+                                    {spec}
                                 </li>
                             ))}
                         </ul>
@@ -93,7 +90,7 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                             variant="choc"
                             href={foundingProductUrl(locale)}
                         >
-                            {t('Discover the Racket →')}
+                            {content.ctaLabel}
                         </MaisonButton>
                     </Reveal>
 
@@ -107,7 +104,7 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                         <div className="absolute top-6 right-6 text-right font-serif text-[10px] tracking-[0.2em] text-gold/55 uppercase">
                             {name}
                             <br />
-                            {statusLabel(t, status)}
+                            {statusLabel(content, status)}
                         </div>
                         <div className="absolute bottom-6 left-6 flex items-center gap-3">
                             <div className="flex size-10 items-center justify-center overflow-hidden border border-gold">
@@ -120,9 +117,9 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                                 />
                             </div>
                             <p className="font-sans text-[7px] leading-[1.8] tracking-[0.18em] text-sand uppercase">
-                                Maison Anversa
+                                {content.coverBrand}
                                 <br />
-                                {t('Antwerp · Belgium')}
+                                {content.coverLocation}
                             </p>
                         </div>
                     </Reveal>
@@ -133,15 +130,15 @@ export function HomeProduct({ product }: { product?: HomeProductData | null }) {
                                 {editionTotal}
                             </div>
                             <div className="font-sans text-[8px] font-light tracking-[0.28em] text-choc3 uppercase">
-                                {t('Pieces Only')}
+                                {content.piecesLine1}
                                 <br />
-                                {t('Europe')}
+                                {content.piecesLine2}
                             </div>
                             <div className="mx-auto my-3.5 h-px w-7 bg-gold/30" />
                             <div className="font-sans text-[8px] leading-[2] font-light tracking-[0.2em] text-choc3 uppercase">
-                                {t('Each piece individually')}
+                                {content.numberedLine1}
                                 <br />
-                                {t('numbered')}
+                                {content.numberedLine2}
                             </div>
                             <div className="mt-3.5 font-serif text-lg font-medium tracking-[0.1em] text-choc lining-nums">
                                 001 / {totalLabel}

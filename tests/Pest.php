@@ -7,6 +7,7 @@ use App\Models\User;
 use Database\Seeders\DressingItemSeeder;
 use Database\Seeders\EditionPieceSeeder;
 use Database\Seeders\FaqSeeder;
+use Database\Seeders\HomeContentSeeder;
 use Database\Seeders\HomeHeroSeeder;
 use Database\Seeders\JournalArticleSeeder;
 use Database\Seeders\LegalPageSeeder;
@@ -40,6 +41,7 @@ pest()->extend(TestCase::class)
             JournalArticleSeeder::class,
             SiteSettingSeeder::class,
             HomeHeroSeeder::class,
+            HomeContentSeeder::class,
             StoryPageSeeder::class,
             FaqSeeder::class,
             DressingItemSeeder::class,

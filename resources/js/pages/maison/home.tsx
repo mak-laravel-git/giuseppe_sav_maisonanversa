@@ -18,18 +18,21 @@ import { HomeStory } from '@/components/maison/home/home-story';
 import { HomeUnboxing } from '@/components/maison/home/home-unboxing';
 import { MaisonSeoHead } from '@/components/maison/seo/maison-seo-head';
 import type { Edition } from '@/types/edition';
+import type { HomeContentPayload } from '@/types/home-content';
 import type { SessionCard } from '@/types/session';
 
 export default function Home({
     edition,
     product,
     hero,
+    homeContent,
     upcomingSessions = [],
     openSessionsThisWeek = 0,
 }: {
     edition: Edition;
     product?: HomeProductData | null;
     hero: HomeHeroContent;
+    homeContent: HomeContentPayload;
     upcomingSessions?: SessionCard[];
     openSessionsThisWeek?: number;
 }) {
@@ -37,22 +40,44 @@ export default function Home({
         <>
             <MaisonSeoHead />
             <HomeHero hero={hero} />
-            <HomeMarquee />
-            <HomeIntro />
-            <HomeStory />
+            {homeContent.marquee ? (
+                <HomeMarquee items={homeContent.marquee.items} />
+            ) : null}
+            {homeContent.intro ? (
+                <HomeIntro content={homeContent.intro} />
+            ) : null}
+            {homeContent.story ? (
+                <HomeStory content={homeContent.story} />
+            ) : null}
             <HomeSessions
                 sessions={upcomingSessions}
                 openSessionsThisWeek={openSessionsThisWeek}
             />
-            <HomeAntwerp />
-            <HomeProduct product={product} />
-            <HomeRegister />
-            <HomeUnboxing />
-            <HomeCircle />
+            {homeContent.antwerp ? (
+                <HomeAntwerp content={homeContent.antwerp} />
+            ) : null}
+            {homeContent.product ? (
+                <HomeProduct product={product} content={homeContent.product} />
+            ) : null}
+            {homeContent.register ? (
+                <HomeRegister content={homeContent.register} />
+            ) : null}
+            {homeContent.unboxing ? (
+                <HomeUnboxing content={homeContent.unboxing} />
+            ) : null}
+            {homeContent.circle ? (
+                <HomeCircle content={homeContent.circle} />
+            ) : null}
             <HomePreorder edition={edition} includes={product?.includes} />
-            <HomeContentGrid />
-            <HomeManifesto />
-            <HomeNewsletter />
+            {homeContent.contentGrid ? (
+                <HomeContentGrid content={homeContent.contentGrid} />
+            ) : null}
+            {homeContent.manifesto ? (
+                <HomeManifesto content={homeContent.manifesto} />
+            ) : null}
+            {homeContent.newsletter ? (
+                <HomeNewsletter content={homeContent.newsletter} />
+            ) : null}
         </>
     );
 }
