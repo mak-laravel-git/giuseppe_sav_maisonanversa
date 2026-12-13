@@ -10,6 +10,7 @@ type OrderSummaryItem = {
     name: string;
     qty: number;
     edition_number: string | null;
+    sku?: string | null;
 };
 
 type Order = {
@@ -29,6 +30,8 @@ function orderDetailHref(locale: string, orderId: string): string {
 }
 
 function OrderItemNames({ items }: { items: OrderSummaryItem[] }) {
+    const { t } = useTranslation();
+
     if (items.length < 2) {
         return null;
     }
@@ -40,6 +43,7 @@ function OrderItemNames({ items }: { items: OrderSummaryItem[] }) {
                     {item.qty > 1 ? `${item.qty} × ` : ''}
                     {item.name}
                     {item.edition_number ? ` — Nº ${item.edition_number}` : ''}
+                    {item.sku ? ` — ${t('SKU')}: ${item.sku}` : ''}
                 </li>
             ))}
         </ul>

@@ -215,3 +215,42 @@ test('options belong to the product, are for stock products only and need the pe
 
     expect($other->fresh()->name)->not->toBe('Steal');
 });
+
+test('option skus are optional, unique across the catalog, and freeze on the order line', function () {
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::SUPER_ADMIN->value);
+    $admin->syncTypeFromRoles();
+    [$product, $small, $large] = variantProduct();
+    $taken = ProductVariant::factory()->create(['sku' => 'TAKEN-1']);
+
+    $this->actingAs($admin)
+        ->put(route('admin.products.variants.update', ['locale' => 'nl', 'product' => $product->id]), ['variants' => [
+            ['id' => $small->id, 'name' => 'Klein', 'name_en' => 'Small', 'name_fr' => '', 'stock_quantity' => 3, 'amount' => '', 'sku' => 'SHIRT-S'],
+            ['id' => $large->id, 'name' => 'Groot', 'name_en' => '', 'name_fr' => '', 'stock_quantity' => 2, 'amount' => '55.00', 'sku' => ''],
+        ]])
+        ->assertSessionHasNoErrors();
+
+    expect($small->fresh()->sku)->toBe('SHIRT-S')
+        ->and($large->fresh()->sku)->toBeNull();
+
+    $this->actingAs($admin)
+        ->put(route('admin.products.variants.update', ['locale' => 'nl', 'product' => $product->id]), ['variants' => [
+            ['id' => $small->id, 'name' => 'Klein', 'stock_quantity' => 3, 'sku' => 'taken-1'],
+            ['id' => $large->id, 'name' => 'Groot', 'stock_quantity' => 2, 'sku' => ''],
+        ]])
+        ->assertSessionHasErrors('variants.0.sku');
+
+    expect($taken->fresh()->sku)->toBe('TAKEN-1');
+
+    actingAsCheckoutUser();
+    variantStripe();
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'product_variant_id' => $small->id, 'quantity' => 1])
+        ->assertRedirect();
+    $this->post(localized('maison.cart.checkout'), variantCheckoutDetails())
+        ->assertRedirect('https://checkout.stripe.com/c/pay/v');
+
+    $order = Order::query()->latest('id')->first();
+
+    expect($order)->not->toBeNull()
+        ->and($order->items()->first()?->sku)->toBe('SHIRT-S');
+});

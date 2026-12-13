@@ -7,7 +7,8 @@ export type ReturnLine = {
     unit_price: string;
     amount: string;
     edition_number: string | null;
-    bundle_contents?: { name: string; quantity: number }[];
+    sku?: string | null;
+    bundle_contents?: { name: string; quantity: number; sku?: string | null }[];
     is_bundle_child?: boolean;
 };
 
@@ -44,6 +45,18 @@ export function ReturnLinesList({
                                 ? ` — Nº ${line.edition_number}`
                                 : ''}
                         </p>
+                        {line.sku ? (
+                            <p
+                                className={cn(
+                                    'mt-1 text-xs',
+                                    tone === 'member' && 'text-sand',
+                                    tone === 'light' && 'text-choc3',
+                                    tone === 'admin' && 'text-muted-foreground',
+                                )}
+                            >
+                                {t('SKU')}: {line.sku}
+                            </p>
+                        ) : null}
                         <p
                             className={cn(
                                 'mt-1 text-xs',
@@ -70,6 +83,9 @@ export function ReturnLinesList({
                                 {line.bundle_contents?.map((child, index) => (
                                     <li key={`${child.name}-${index}`}>
                                         {child.name} × {child.quantity}
+                                        {child.sku
+                                            ? ` · ${t('SKU')}: ${child.sku}`
+                                            : ''}
                                     </li>
                                 ))}
                             </ul>

@@ -21,6 +21,7 @@ class OrderPackingSlipController extends Controller
         $lines = $order->items
             ->map(fn (OrderItem $item): array => [
                 'name' => $item->displayName(),
+                'sku' => $item->displaySku(),
                 'subtitle' => trim((string) ($item->product?->translated('hero_eyebrow') ?: $item->product?->translated('eyebrow'))),
                 'edition_number' => $item->edition_number !== null
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)

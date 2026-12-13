@@ -130,6 +130,11 @@ export function AddToCartButton({
                             </option>
                         ))}
                     </select>
+                    {chosenVariant?.sku ? (
+                        <p className="mt-1 font-sans text-[11px] text-choc3">
+                            {t('SKU')}: {chosenVariant.sku}
+                        </p>
+                    ) : null}
                     {choiceError ? (
                         <p
                             role="alert"
@@ -139,6 +144,10 @@ export function AddToCartButton({
                         </p>
                     ) : null}
                 </div>
+            ) : product?.sku ? (
+                <p className="mb-3 font-sans text-[11px] text-choc3">
+                    {t('SKU')}: {product.sku}
+                </p>
             ) : null}
             <MaisonButton
                 variant="outlineChoc"

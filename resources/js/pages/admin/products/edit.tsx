@@ -52,6 +52,7 @@ interface CatalogProduct {
     edition_number_postfix?: string | null;
     archive_edition_numbers: number[];
     stock_quantity: string | number | null;
+    sku?: string | null;
     is_published: boolean;
     public_at?: string | null;
     grants_founding_circle: boolean;
@@ -89,6 +90,7 @@ const DETAIL_FIELDS = [
     'edition_number_postfix',
     'archive_edition_numbers',
     'stock_quantity',
+    'sku',
     'is_published',
     'public_at',
     'grants_founding_circle',
@@ -149,6 +151,7 @@ export default function EditProduct({
         edition_number_postfix: product.edition_number_postfix ?? '',
         archive_edition_numbers: product.archive_edition_numbers ?? [],
         stock_quantity: String(product.stock_quantity ?? ''),
+        sku: product.sku ?? '',
         is_published: product.is_published,
         public_at: product.public_at ?? '',
         grants_founding_circle: product.grants_founding_circle,

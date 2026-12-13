@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Contracts\BagOwner;
 use App\Enums\OrderStatus;
+use App\Support\CatalogSku;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -58,10 +59,19 @@ class Order extends Model
     protected static function booted(): void
     {
         static::created(function (Order $order): void {
+            $order->loadMissing('product');
+
             $order->items()->create([
                 'product_id' => $order->product_id,
                 'edition_piece_id' => $order->edition_piece_id,
                 'edition_number' => $order->edition_number,
+                'sku' => $order->product !== null
+                    ? CatalogSku::forLine(
+                        $order->product,
+                        null,
+                        $order->edition_number !== null ? (int) $order->edition_number : null,
+                    )
+                    : null,
                 'quantity' => 1,
                 'unit_amount' => $order->amount,
                 'released_quantity' => in_array($order->status, [OrderStatus::Canceled, OrderStatus::Failed, OrderStatus::Refunded], true) ? 1 : 0,
@@ -80,6 +90,9 @@ class Order extends Model
             $first?->update([
                 'edition_piece_id' => $order->edition_piece_id,
                 'edition_number' => $order->edition_number,
+                'sku' => $order->product !== null && $order->edition_number !== null
+                    ? CatalogSku::forLine($order->product, null, (int) $order->edition_number)
+                    : $first->sku,
             ]);
         });
     }

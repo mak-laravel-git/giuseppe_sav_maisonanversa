@@ -6,6 +6,7 @@ use App\Enums\ProductType;
 use App\Exceptions\EditionSoldOutException;
 use App\Models\Product;
 use App\Models\ProductBundleItem;
+use App\Support\CatalogSku;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -123,7 +124,7 @@ class BundleStock
     /**
      * Composition frozen on the order line so a later admin edit cannot change a refund.
      *
-     * @return list<array{product_id: int, product_variant_id: int|null, quantity: int, name: string}>
+     * @return list<array{product_id: int, product_variant_id: int|null, quantity: int, name: string, sku: string|null}>
      */
     public function snapshot(Product $bundle): array
     {
@@ -143,6 +144,7 @@ class BundleStock
                     'product_variant_id' => $item->product_variant_id !== null ? (int) $item->product_variant_id : null,
                     'quantity' => (int) $item->quantity,
                     'name' => $name,
+                    'sku' => CatalogSku::forBundleChild($child, $item->variant),
                 ];
             })
             ->values()

@@ -26,6 +26,7 @@ class OrderItem extends Model
         'product_id',
         'product_variant_id',
         'variant_name',
+        'sku',
         'bundle_snapshot',
         'edition_piece_id',
         'edition_number',
@@ -110,10 +111,20 @@ class OrderItem extends Model
     }
 
     /**
+     * Stock-keeping code frozen on the line when it was bought.
+     */
+    public function displaySku(): ?string
+    {
+        $sku = trim((string) ($this->sku ?? ''));
+
+        return $sku !== '' ? $sku : null;
+    }
+
+    /**
      * Children frozen on a Set line when it was bought. Quantities are total units
      * to pack (per-set snapshot × this line's quantity). Empty for non-sets.
      *
-     * @return list<array{name: string, quantity: int}>
+     * @return list<array{name: string, quantity: int, sku: string|null}>
      */
     public function bundleComposition(): array
     {
@@ -132,6 +143,7 @@ class OrderItem extends Model
 
                 $perSet = max(0, (int) ($row['quantity'] ?? 0));
                 $name = trim((string) ($row['name'] ?? ''));
+                $sku = trim((string) ($row['sku'] ?? ''));
 
                 if ($perSet === 0 || $name === '') {
                     return null;
@@ -140,6 +152,7 @@ class OrderItem extends Model
                 return [
                     'name' => $name,
                     'quantity' => $perSet * $sets,
+                    'sku' => $sku !== '' ? $sku : null,
                 ];
             })
             ->filter()

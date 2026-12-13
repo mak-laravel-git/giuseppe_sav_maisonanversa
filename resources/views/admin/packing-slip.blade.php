@@ -90,6 +90,9 @@
                         @if ($line['edition_number'] !== null)
                             · Nº {{ $line['edition_number'] }}
                         @endif
+                        @if (! empty($line['sku']))
+                            <span class="subtitle">{{ __('SKU') }}: {{ $line['sku'] }}</span>
+                        @endif
                         @if ($line['subtitle'] !== '')
                             <span class="subtitle">{{ $line['subtitle'] }}</span>
                         @endif
@@ -97,7 +100,12 @@
                             <span class="subtitle">{{ __('This set includes') }}</span>
                             <ul class="contents">
                                 @foreach ($line['bundle_contents'] as $child)
-                                    <li>{{ $child['name'] }} × {{ $child['quantity'] }}</li>
+                                    <li>
+                                        {{ $child['name'] }} × {{ $child['quantity'] }}
+                                        @if (! empty($child['sku']))
+                                            · {{ __('SKU') }}: {{ $child['sku'] }}
+                                        @endif
+                                    </li>
                                 @endforeach
                             </ul>
                         @endif

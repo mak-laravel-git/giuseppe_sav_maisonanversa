@@ -17,6 +17,7 @@ export type OrderItemReturn = {
 export type OrderBundleContent = {
     name: string;
     quantity: number;
+    sku?: string | null;
 };
 
 /** Selectable set child for a return request. */
@@ -38,6 +39,8 @@ export type OrderItemLine = {
     /** Plain decimal ("249.00"), for sums on the page. */
     unit_amount: string;
     edition_number: string | null;
+    /** Optional catalog SKU frozen on the line. */
+    sku?: string | null;
     /** The VAT inside this line; null on orders placed before VAT was recorded. */
     vat_amount: string | null;
     vat_rate: string | null;

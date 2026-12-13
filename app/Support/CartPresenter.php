@@ -171,7 +171,18 @@ class CartPresenter
             'edition_lost' => $item->edition_piece_id !== null && $edition === null,
             'hold_expires_at' => $edition !== null ? $item->editionPiece?->reserved_until?->toIso8601String() : null,
             'subtitle' => $this->subtitle($product, $edition, $item->variant),
-            'variant' => $item->variant !== null ? ['id' => $item->variant->id, 'name' => $item->variant->label()] : null,
+            'sku' => CatalogSku::forLine(
+                $product,
+                $item->variant,
+                $item->editionPiece?->sequenceNumber(),
+            ),
+            'variant' => $item->variant !== null
+                ? [
+                    'id' => $item->variant->id,
+                    'name' => $item->variant->label(),
+                    'sku' => $item->variant->sku,
+                ]
+                : null,
             'price_lock' => $priceLock,
             'unit_amount' => $priceLock === null ? $item->unitAmount() : '',
             'display_unit_amount' => $priceLock === null ? Money::format($item->unitAmount()) : '',
