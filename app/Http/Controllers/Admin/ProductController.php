@@ -102,8 +102,11 @@ class ProductController extends Controller
     public function index(Request $request, string $locale): Response
     {
         $filters = $this->catalogFilters($request);
+        $stockExpression = $this->catalogStockExpression();
 
         $products = Product::query()
+            ->select('products.*')
+            ->selectRaw("({$stockExpression}) as catalog_stock")
             ->when($filters['search'] !== '', function (Builder $query) use ($filters): void {
                 $search = $filters['search'];
                 $query->where(function (Builder $inner) use ($search): void {
@@ -126,7 +129,25 @@ class ProductController extends Controller
             ->when($filters['founding_circle'] === 'no', function (Builder $query): void {
                 $query->where('grants_founding_circle', false);
             })
-            ->latest('id')
+            ->when($filters['stock'] === 'out_of_stock', function (Builder $query) use ($stockExpression): void {
+                $query->whereRaw("({$stockExpression}) = 0");
+            })
+            ->when($filters['stock'] === 'under_10', function (Builder $query) use ($stockExpression): void {
+                $query->whereRaw("({$stockExpression}) < 10")
+                    ->whereRaw("({$stockExpression}) is not null");
+            })
+            ->tap(function (Builder $query) use ($filters): void {
+                if (in_array($filters['stock'], ['out_of_stock', 'under_10', 'low_to_high'], true)) {
+                    $query->orderByRaw(
+                        'case when products.type = ? then 1 else 0 end',
+                        [ProductType::Bundle->value],
+                    )->orderByRaw('catalog_stock asc')->orderByDesc('products.id');
+
+                    return;
+                }
+
+                $query->latest('products.id');
+            })
             ->paginate($filters['per_page'])
             ->withQueryString()
             ->through(fn (Product $product): array => [
@@ -135,6 +156,9 @@ class ProductController extends Controller
                 'slug' => $product->slug,
                 'type' => $product->type->value,
                 'amount' => (string) $product->amount,
+                'stock' => $product->type === ProductType::Bundle
+                    ? null
+                    : (int) ($product->getAttribute('catalog_stock') ?? 0),
                 'is_published' => $product->is_published,
                 'grants_founding_circle' => $product->grants_founding_circle,
             ]);
@@ -146,6 +170,7 @@ class ProductController extends Controller
                 'type' => $filters['type'],
                 'status' => $filters['status'],
                 'founding_circle' => $filters['founding_circle'],
+                'stock' => $filters['stock'],
                 'per_page' => $filters['per_page'],
             ],
             'perPageOptions' => self::CATALOG_PER_PAGE_OPTIONS,
@@ -835,7 +860,7 @@ class ProductController extends Controller
     }
 
     /**
-     * @return array{search: string, type: string, status: string, founding_circle: string, per_page: int}
+     * @return array{search: string, type: string, status: string, founding_circle: string, stock: string, per_page: int}
      */
     private function catalogFilters(Request $request): array
     {
@@ -843,6 +868,7 @@ class ProductController extends Controller
         $type = trim((string) $request->query('type', ''));
         $status = trim((string) $request->query('status', ''));
         $foundingCircle = trim((string) $request->query('founding_circle', ''));
+        $stock = trim((string) $request->query('stock', ''));
 
         if (ProductType::tryFrom($type) === null) {
             $type = '';
@@ -856,13 +882,52 @@ class ProductController extends Controller
             $foundingCircle = '';
         }
 
+        if (! in_array($stock, ['out_of_stock', 'under_10', 'low_to_high'], true)) {
+            $stock = '';
+        }
+
         return [
             'search' => $search,
             'type' => $type,
             'status' => $status,
             'founding_circle' => $foundingCircle,
+            'stock' => $stock,
             'per_page' => $this->catalogPerPage($request),
         ];
+    }
+
+    /**
+     * Sellable units for catalog filters: available edition pieces, summed option
+     * stock, or the product's own stock. Sets have no own stock column.
+     */
+    private function catalogStockExpression(): string
+    {
+        $available = EditionPieceStatus::Available->value;
+        $limited = ProductType::LimitedEdition->value;
+        $simple = ProductType::Simple->value;
+        $bundle = ProductType::Bundle->value;
+
+        return <<<SQL
+            case
+                when products.type = '{$bundle}' then null
+                when products.type = '{$limited}' then (
+                    select count(*)
+                    from edition_pieces
+                    where edition_pieces.product_id = products.id
+                      and edition_pieces.status = '{$available}'
+                )
+                when products.type = '{$simple}' and exists (
+                    select 1
+                    from product_variants
+                    where product_variants.product_id = products.id
+                ) then (
+                    select coalesce(sum(product_variants.stock_quantity), 0)
+                    from product_variants
+                    where product_variants.product_id = products.id
+                )
+                else coalesce(products.stock_quantity, 0)
+            end
+        SQL;
     }
 
     private function catalogPerPage(Request $request): int

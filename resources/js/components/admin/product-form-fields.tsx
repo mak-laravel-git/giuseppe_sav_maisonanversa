@@ -808,41 +808,60 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                 )}
             >
                 <div className="grid gap-4 md:grid-cols-2">
-                    {[0, 1].map((slot) => (
-                        <div key={slot} className="grid min-w-0 gap-2">
-                            <Label htmlFor={`ritual_product_${slot}`}>
-                                {t('Suggestion')} {slot + 1}
-                            </Label>
-                            <select
-                                id={`ritual_product_${slot}`}
-                                value={data.ritual_product_ids[slot] ?? ''}
-                                onChange={(event) => {
-                                    const next = [...data.ritual_product_ids];
+                    {[0, 1].map((slot) => {
+                        const selectedId =
+                            data.ritual_product_ids[slot] ?? '';
 
-                                    next[slot] = event.target.value;
-                                    setData(
-                                        'ritual_product_ids',
-                                        next.filter(
-                                            (id, index) =>
-                                                id !== '' &&
-                                                next.indexOf(id) === index,
-                                        ),
-                                    );
-                                }}
-                                className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                            >
-                                <option value="">{t('None')}</option>
-                                {ritualCandidates.map((candidate) => (
-                                    <option
-                                        key={candidate.id}
-                                        value={String(candidate.id)}
+                        return (
+                            <div key={slot} className="grid min-w-0 gap-2">
+                                <Label htmlFor={`ritual_product_${slot}`}>
+                                    {t('Suggestion')} {slot + 1}
+                                </Label>
+                                <Select
+                                    value={selectedId || 'none'}
+                                    onValueChange={(value) => {
+                                        const next = [
+                                            ...data.ritual_product_ids,
+                                        ];
+
+                                        next[slot] =
+                                            value === 'none' ? '' : value;
+                                        setData(
+                                            'ritual_product_ids',
+                                            next.filter(
+                                                (id, index) =>
+                                                    id !== '' &&
+                                                    next.indexOf(id) ===
+                                                        index,
+                                            ),
+                                        );
+                                    }}
+                                >
+                                    <SelectTrigger
+                                        id={`ritual_product_${slot}`}
+                                        className="w-full"
                                     >
-                                        {candidate.name}
-                                    </option>
-                                ))}
-                            </select>
-                        </div>
-                    ))}
+                                        <SelectValue
+                                            placeholder={t('None')}
+                                        />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="none">
+                                            {t('None')}
+                                        </SelectItem>
+                                        {ritualCandidates.map((candidate) => (
+                                            <SelectItem
+                                                key={candidate.id}
+                                                value={String(candidate.id)}
+                                            >
+                                                {candidate.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        );
+                    })}
                 </div>
                 <InputError message={errors.ritual_product_ids} />
             </AdminPanel>
