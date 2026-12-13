@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\DressingItemController;
 use App\Http\Controllers\Admin\FaqController;
 use App\Http\Controllers\Admin\HeritageLetterController;
+use App\Http\Controllers\Admin\HomeContentController;
 use App\Http\Controllers\Admin\HomeHeroController;
 use App\Http\Controllers\Admin\HomeHeroMediaController;
 use App\Http\Controllers\Admin\InquiryController as AdminInquiryController;
@@ -797,6 +798,13 @@ Route::prefix('{locale}')
                 Route::get('home-hero', 'edit')->name('home-hero.edit')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::put('home-hero', 'update')->name('home-hero.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+            });
+
+            Route::controller(HomeContentController::class)->group(function () {
+                Route::get('home-content', 'edit')->name('home-content.edit')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('home-content', 'update')->name('home-content.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });
 

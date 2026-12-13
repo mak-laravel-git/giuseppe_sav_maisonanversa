@@ -28,6 +28,7 @@ class DatabaseSeeder extends Seeder
             CommerceSettingSeeder::class,
             SiteSettingSeeder::class,
             HomeHeroSeeder::class,
+            HomeContentSeeder::class,
             StoryPageSeeder::class,
             JournalArticleSeeder::class,
             ClubSeeder::class,

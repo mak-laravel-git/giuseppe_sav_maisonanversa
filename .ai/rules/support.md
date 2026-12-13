@@ -4,6 +4,7 @@ paths:
   - app/Support/ClubDirectory.php
   - app/Http/Controllers/Maison/VerificationController.php
   - app/Support/HomeHeroPresenter.php
+  - app/Support/HomeContentPresenter.php
   - app/Support/SessionFeed.php
   - app/Support/MatchScore.php
   - app/Support/MatchCardPresenter.php

@@ -36,7 +36,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/match-card/** | .ai/rules/match-card.md |
 | resources/js/pages/member/returns/** | .ai/rules/member-returns.md |
 | resources/js/components/member/**, resources/js/layouts/member-layout.tsx | .ai/rules/member.md |
-| app/Models/*.php, app/Models/Inquiry.php, app/Models/HomeHero.php, app/Models/StoryPage.php, app/Models/SiteSetting.php | .ai/rules/models.md |
+| app/Models/*.php, app/Models/Inquiry.php, app/Models/HomeHero.php, app/Models/HomeContent.php, app/Models/StoryPage.php, app/Models/SiteSetting.php | .ai/rules/models.md |
 | app/Monitoring/** | .ai/rules/monitoring.md |
 | app/Services/Newsletter/**, app/Http/Controllers/Member/DashboardController.php, resources/js/pages/member/letter.tsx, resources/js/pages/member/email-preferences.tsx | .ai/rules/newsletter.md |
 | resources/js/pages/admin/**/*.tsx | .ai/rules/pages-admin.md |
@@ -48,5 +48,5 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Http/Controllers/Maison/GuestOrderReturnController.php,app/Services/Returns/GuestReturnLink.php | .ai/rules/services-returns.md |
 | resources/js/components/maison/community/sessions/** | .ai/rules/sessions.md |
 | resources/js/pages/admin/site-settings/**, resources/js/components/maison/shell/**, resources/js/lib/maison-navigation.ts, app/Support/Seo/**, app/Models/SiteSetting.php, resources/js/lib/session-format.ts | .ai/rules/site-settings.md |
-| app/Support/PassportPresenter.php, app/Support/ClubDirectory.php, app/Http/Controllers/Maison/VerificationController.php, app/Support/HomeHeroPresenter.php, app/Support/SessionFeed.php, app/Support/MatchScore.php, app/Support/MatchCardPresenter.php | .ai/rules/support.md |
+| app/Support/PassportPresenter.php, app/Support/ClubDirectory.php, app/Http/Controllers/Maison/VerificationController.php, app/Support/HomeHeroPresenter.php, app/Support/HomeContentPresenter.php, app/Support/SessionFeed.php, app/Support/MatchScore.php, app/Support/MatchCardPresenter.php | .ai/rules/support.md |
 | app/Services/Translation/** | .ai/rules/translation.md |

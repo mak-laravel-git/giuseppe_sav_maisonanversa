@@ -16,6 +16,7 @@ import {
     ImageIcon,
     ScrollText,
     LayoutGrid,
+    LayoutTemplate,
     Mail,
     MessageCircle,
     MessagesSquare,
@@ -63,6 +64,7 @@ import adminEvents from '@/routes/admin/events';
 import adminFaqs from '@/routes/admin/faqs';
 import adminFeedback from '@/routes/admin/feedback';
 import adminHeritage from '@/routes/admin/heritage';
+import adminHomeContent from '@/routes/admin/home-content';
 import adminHomeHero from '@/routes/admin/home-hero';
 import adminJournal from '@/routes/admin/journal';
 import adminLegalPages from '@/routes/admin/legal-pages';
@@ -267,6 +269,12 @@ function buildNavGroups(
                     title: t('Home hero'),
                     href: adminHomeHero.edit(locale),
                     icon: ImageIcon,
+                    permissions: [PERMISSIONS.HERITAGE.VIEW],
+                },
+                {
+                    title: t('Home content'),
+                    href: adminHomeContent.edit(locale),
+                    icon: LayoutTemplate,
                     permissions: [PERMISSIONS.HERITAGE.VIEW],
                 },
                 {
