@@ -94,7 +94,9 @@ test('the seeded home content renders on the homepage', function () {
             ->where('homeContent.manifesto.line', 'Every legacy begins with a first chapter.')
             ->where('homeContent.circle.titleBrand', 'Founding Circle')
             ->where('homeContent.product.titleLine1', 'De eerste.')
+            ->where('homeContent.product.intro', 'De Founding Edition is beperkt tot 100 genummerde stuks en wordt nooit opnieuw gemaakt.')
             ->where('homeContent.product.ctaLabel', 'Ontdek het racket →')
+            ->where('homeContent.product.features.0', 'Carbon frame')
         );
 });
 
