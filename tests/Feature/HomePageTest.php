@@ -113,59 +113,38 @@ test('the home product section keeps the three-column founding edition layout', 
         ->toContain('images/product/heritage-001-front.png');
 });
 
-test('the home page product block reads name intro features cover and status from the founding product', function () {
+test('the home page product block uses home content copy and live founding product cover status', function () {
     $product = Product::founding();
     expect($product)->not->toBeNull();
 
-    $trust = $product->sections()->where('key', 'trust')->first();
-    expect($trust)->not->toBeNull();
-
-    $trust->items()->delete();
-    $trust->items()->create(['title' => 'Carbon frame', 'icon' => '◇', 'sort_order' => 0]);
-    $trust->items()->create(['title' => 'Slagvlak in titanium', 'icon' => '◇', 'sort_order' => 1]);
-
     $product->forceFill([
-        'description' => 'Dashboard intro for the homepage block.',
-        'eyebrow' => 'Dashboard eyebrow',
+        'description' => 'Dashboard intro must not appear on the homepage.',
+        'eyebrow' => 'Dashboard eyebrow must not appear on the homepage.',
         'edition_total' => 100,
         'gallery' => ['heritage-001-front'],
     ])->saveQuietly();
 
-    $this->get('/nl')->assertOk()->assertInertia(fn ($page) => $page
-        ->component('maison/home')
-        ->where('product.name', $product->fresh()->translated('name', 'nl'))
-        ->where('product.eyebrow', 'Dashboard eyebrow')
-        ->where('product.intro', 'Dashboard intro for the homepage block.')
-        ->where('product.cover', 'heritage-001-front')
-        ->where('product.edition_total', 100)
-        ->where('product.features', ['Carbon frame', 'Slagvlak in titanium'])
-    );
-});
-
-test('the home page falls back to specs when trust badges are empty', function () {
-    $product = Product::founding();
-    expect($product)->not->toBeNull();
-
-    $trust = $product->sections()->where('key', 'trust')->first();
-    $specs = $product->sections()->where('key', 'specs')->first();
-    expect($trust)->not->toBeNull();
-    expect($specs)->not->toBeNull();
-
-    $trust->items()->delete();
-    $specs->items()->delete();
-    $specs->items()->create([
-        'title' => 'Frame',
-        'body' => 'Carbon',
+    $includes = $product->sections()->where('key', 'includes')->first();
+    expect($includes)->not->toBeNull();
+    $includes->items()->delete();
+    $includes->items()->create([
+        'title' => 'Heritage Passport',
         'sort_order' => 0,
     ]);
-    $specs->items()->create([
-        'title' => 'Face',
-        'body' => 'Titanium',
-        'sort_order' => 1,
-    ]);
 
     $this->get('/nl')->assertOk()->assertInertia(fn ($page) => $page
-        ->where('product.features', ['Frame: Carbon', 'Face: Titanium'])
+        ->component('maison/home')
+        ->where('product.cover', 'heritage-001-front')
+        ->where('product.edition_total', 100)
+        ->where('product.status', $product->fresh()->status->value)
+        ->where('product.includes', ['Heritage Passport'])
+        ->missing('product.name')
+        ->missing('product.eyebrow')
+        ->missing('product.intro')
+        ->missing('product.features')
+        ->where('homeContent.product.eyebrow', 'Maison Anversa — Founding Edition')
+        ->where('homeContent.product.intro', 'De Founding Edition is beperkt tot 100 genummerde stuks en wordt nooit opnieuw gemaakt.')
+        ->where('homeContent.product.features.0', 'Carbon frame')
     );
 });
 

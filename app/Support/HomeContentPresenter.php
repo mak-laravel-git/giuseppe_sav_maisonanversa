@@ -73,10 +73,11 @@ class HomeContentPresenter
                 'imageUrl' => $this->imageUrl($page->antwerp_image_path),
             ] : null,
             'product' => $page->product_visible ? [
+                'eyebrow' => $page->copy('product_eyebrow', $locale),
                 'titleLine1' => $page->copy('product_title_line1', $locale),
                 'titleLine2' => $page->copy('product_title_line2', $locale),
                 'titleLine3' => $page->copy('product_title_line3', $locale),
-                'fallbackIntro' => $page->copy('product_fallback_intro', $locale),
+                'intro' => $page->copy('product_fallback_intro', $locale),
                 'ctaLabel' => $page->copy('product_cta_label', $locale),
                 'coverBrand' => $page->copy('product_cover_brand', $locale),
                 'coverLocation' => $page->copy('product_cover_location', $locale),
@@ -87,15 +88,15 @@ class HomeContentPresenter
                 'piecesLine2' => $page->copy('product_pieces_line2', $locale),
                 'numberedLine1' => $page->copy('product_numbered_line1', $locale),
                 'numberedLine2' => $page->copy('product_numbered_line2', $locale),
-                'fallbackName' => $page->copy('product_fallback_name', $locale),
-                'fallbackFeatures' => [
+                'name' => $page->copy('product_fallback_name', $locale),
+                'features' => array_values(array_filter([
                     $page->copy('product_feature_1', $locale),
                     $page->copy('product_feature_2', $locale),
                     $page->copy('product_feature_3', $locale),
                     $page->copy('product_feature_4', $locale),
                     $page->copy('product_feature_5', $locale),
                     $page->copy('product_feature_6', $locale),
-                ],
+                ], fn (string $feature): bool => $feature !== '')),
             ] : null,
             'register' => $page->register_visible ? [
                 'eyebrow' => $page->copy('register_eyebrow', $locale),

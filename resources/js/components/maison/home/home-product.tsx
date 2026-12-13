@@ -11,13 +11,9 @@ import { foundingProductUrl } from '@/lib/maison-navigation';
 import type { HomeContentPayload } from '@/types/home-content';
 
 export type HomeProductData = {
-    name?: string;
-    eyebrow?: string;
-    intro?: string;
     status?: string;
     edition_total?: number | null;
     cover?: string | null;
-    features?: string[];
     includes?: string[];
 };
 
@@ -37,6 +33,10 @@ function statusLabel(
     }
 }
 
+/**
+ * Copy comes only from Home Content (per locale). The founding product still
+ * supplies the cover image, live status, and edition total.
+ */
 export function HomeProduct({
     product,
     content,
@@ -46,16 +46,8 @@ export function HomeProduct({
 }) {
     const { locale } = useLocale();
     const { foundingRegister } = usePage().props;
-    const fromProduct = (product?.features ?? []).filter(
-        (value) => value.trim() !== '',
-    );
-    const usingFallback = fromProduct.length === 0;
-    const list = usingFallback ? content.fallbackFeatures : fromProduct;
     const editionTotal =
         product?.edition_total ?? foundingRegister?.places_total ?? 100;
-    const name = product?.name?.trim() || content.fallbackName;
-    const eyebrow = product?.eyebrow?.trim() || name;
-    const intro = product?.intro?.trim() || content.fallbackIntro;
     const status = product?.status ?? 'active';
     const totalLabel = String(editionTotal).padStart(3, '0');
 
@@ -64,7 +56,7 @@ export function HomeProduct({
             <Wrap>
                 <div className="grid items-center gap-10 ma-md:grid-cols-2 ma-md:gap-12 ma-lg:grid-cols-[1fr_1.3fr_1fr] ma-lg:gap-15">
                     <Reveal>
-                        <Eyebrow tone="gold2">{eyebrow}</Eyebrow>
+                        <Eyebrow tone="gold2">{content.eyebrow}</Eyebrow>
                         <h2 className="mt-3 mb-4 font-serif text-[clamp(28px,3.5vw,46px)] leading-[1.15] font-medium tracking-[0.06em] uppercase">
                             {content.titleLine1}
                             <br />
@@ -73,10 +65,10 @@ export function HomeProduct({
                             {content.titleLine3}
                         </h2>
                         <p className="mb-5 text-[15px] leading-[1.8] text-choc3">
-                            {intro}
+                            {content.intro}
                         </p>
                         <ul className="mb-8 flex flex-col gap-2">
-                            {list.map((spec) => (
+                            {content.features.map((spec) => (
                                 <li
                                     key={spec}
                                     className="flex items-center gap-2.5 font-sans text-[13px] text-choc3 before:text-[20px] before:leading-0 before:text-gold2 before:content-['·']"
@@ -95,14 +87,17 @@ export function HomeProduct({
                     </Reveal>
 
                     <Reveal className="relative aspect-3/4 w-full overflow-hidden">
-                        <ProductCover src={product?.cover ?? null} alt={name} />
+                        <ProductCover
+                            src={product?.cover ?? null}
+                            alt={content.name}
+                        />
                         <div
                             aria-hidden="true"
                             className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_40%_35%,rgba(141,112,90,0.05)_0%,transparent_60%)]"
                         />
                         <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-choc/55 via-choc/5 to-choc/5" />
                         <div className="absolute top-6 right-6 text-right font-serif text-[10px] tracking-[0.2em] text-gold/55 uppercase">
-                            {name}
+                            {content.name}
                             <br />
                             {statusLabel(content, status)}
                         </div>

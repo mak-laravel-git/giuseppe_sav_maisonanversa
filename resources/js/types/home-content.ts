@@ -54,10 +54,11 @@ export type HomeContentPayload = {
         imageUrl: string | null;
     } | null;
     product: {
+        eyebrow: string;
         titleLine1: string;
         titleLine2: string;
         titleLine3: string;
-        fallbackIntro: string;
+        intro: string;
         ctaLabel: string;
         coverBrand: string;
         coverLocation: string;
@@ -68,8 +69,8 @@ export type HomeContentPayload = {
         piecesLine2: string;
         numberedLine1: string;
         numberedLine2: string;
-        fallbackName: string;
-        fallbackFeatures: string[];
+        name: string;
+        features: string[];
     } | null;
     register: {
         eyebrow: string;
