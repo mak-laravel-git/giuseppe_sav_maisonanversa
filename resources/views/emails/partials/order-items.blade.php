@@ -10,6 +10,9 @@
                 @if ($item->edition_number !== null)
                     <span style="color:#8A7D72;">— {{ __('Nº :number', ['number' => str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)]) }}</span>
                 @endif
+                @if ($item->displaySku() !== null)
+                    <span style="color:#8A7D72;">— {{ __('SKU') }}: {{ $item->displaySku() }}</span>
+                @endif
                 @if ($item->quantity > 1)
                     <span style="color:#8A7D72;">× {{ $item->quantity }}</span>
                 @endif

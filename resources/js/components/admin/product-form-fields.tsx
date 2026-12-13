@@ -43,6 +43,7 @@ export type ProductFormData = {
     edition_number_postfix: string;
     archive_edition_numbers: number[];
     stock_quantity: string;
+    sku: string;
     is_published: boolean;
     public_at: string;
     grants_founding_circle: boolean;
@@ -756,19 +757,46 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                         ) : null}
                     </div>
                 ) : (
-                    <div className="grid max-w-xs gap-2">
-                        <Label htmlFor="stock_quantity">{t('Stock')}</Label>
-                        <Input
-                            id="stock_quantity"
-                            type="number"
-                            min={0}
-                            value={data.stock_quantity}
-                            onChange={(event) =>
-                                setData('stock_quantity', event.target.value)
-                            }
-                            placeholder="0"
-                        />
-                        <InputError message={errors.stock_quantity} />
+                    <div className="grid gap-5 md:grid-cols-2">
+                        {!isBundle ? (
+                            <div className="grid max-w-xs gap-2">
+                                <Label htmlFor="stock_quantity">
+                                    {t('Stock')}
+                                </Label>
+                                <Input
+                                    id="stock_quantity"
+                                    type="number"
+                                    min={0}
+                                    value={data.stock_quantity}
+                                    onChange={(event) =>
+                                        setData(
+                                            'stock_quantity',
+                                            event.target.value,
+                                        )
+                                    }
+                                    placeholder="0"
+                                />
+                                <InputError message={errors.stock_quantity} />
+                            </div>
+                        ) : null}
+                        <div className="grid max-w-xs gap-2">
+                            <Label htmlFor="sku">{t('SKU')}</Label>
+                            <Input
+                                id="sku"
+                                value={data.sku}
+                                onChange={(event) =>
+                                    setData('sku', event.target.value)
+                                }
+                                placeholder={t('Optional')}
+                                maxLength={64}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {t(
+                                    'Optional. Must be unique across every product and option.',
+                                )}
+                            </p>
+                            <InputError message={errors.sku} />
+                        </div>
                     </div>
                 )}
             </AdminPanel>

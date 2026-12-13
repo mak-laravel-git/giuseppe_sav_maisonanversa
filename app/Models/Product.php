@@ -65,6 +65,7 @@ class Product extends Model
         'edition_number_postfix',
         'archive_edition_numbers',
         'stock_quantity',
+        'sku',
         'is_published',
         'public_at',
         'grants_founding_circle',
@@ -289,6 +290,7 @@ class Product extends Model
             ->map(fn (ProductVariant $variant): array => [
                 'id' => $variant->id,
                 'name' => $variant->label(),
+                'sku' => $variant->sku,
                 'amount' => $variant->unitAmount(),
                 'display_amount' => Money::format($variant->unitAmount()),
                 'in_stock' => $variant->stock_quantity > 0,
@@ -915,6 +917,7 @@ class Product extends Model
                 'productName' => '',
                 'deliveryLabel' => $deliveryLabel,
                 'productType' => $product?->type?->value ?? ProductType::LimitedEdition->value,
+                'sku' => null,
                 'variants' => [],
             ];
         }
@@ -931,6 +934,7 @@ class Product extends Model
             'productName' => $product->translated('name'),
             'deliveryLabel' => $deliveryLabel,
             'productType' => $product->type->value,
+            'sku' => $product->sku,
             'variants' => $priceLock === null ? $product->variantShare() : [],
         ];
     }

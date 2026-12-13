@@ -17,6 +17,7 @@ export type VariantRow = {
     name_fr: string;
     stock_quantity: string;
     amount: string;
+    sku: string;
 };
 
 const MAX_VARIANTS = 30;
@@ -69,7 +70,7 @@ export function ProductVariantsEditor({
         <AdminPanel
             title={t('Options')}
             description={t(
-                'Sizes, colours or other choices. Each option has its own stock and can have its own price. The buyer chooses one before the product goes in the bag.',
+                'Sizes, colours or other choices. Each option has its own stock and can have its own price and SKU. The buyer chooses one before the product goes in the bag.',
             )}
         >
             <form onSubmit={submit} className="space-y-5">
@@ -192,6 +193,23 @@ export function ProductVariantsEditor({
                                 message={error(`variants.${index}.amount`)}
                             />
                         </div>
+                        <div className="grid gap-2 sm:col-span-2">
+                            <Label htmlFor={`variant-${index}-sku`}>
+                                {t('SKU')}
+                            </Label>
+                            <Input
+                                id={`variant-${index}-sku`}
+                                value={row.sku}
+                                maxLength={64}
+                                placeholder={t('Optional')}
+                                onChange={(event) =>
+                                    setField(index, 'sku', event.target.value)
+                                }
+                            />
+                            <InputError
+                                message={error(`variants.${index}.sku`)}
+                            />
+                        </div>
                         <div className="flex items-end sm:col-span-2 sm:justify-end">
                             <Button
                                 type="button"
@@ -224,6 +242,7 @@ export function ProductVariantsEditor({
                                     name_fr: '',
                                     stock_quantity: '0',
                                     amount: '',
+                                    sku: '',
                                 },
                             ])
                         }

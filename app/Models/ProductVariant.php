@@ -10,9 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A free option of a stock product (a size, a colour, ...). It has its own stock
- * and, when set, its own price; without one it costs what the product costs. The
- * name is typed separately for each language: Dutch is required and is what a
- * language without its own name shows.
+ * and, when set, its own price; without one it costs what the product costs. An
+ * optional SKU is unique across the catalog when set. The name is typed separately
+ * for each language: Dutch is required and is what a language without its own name shows.
  */
 class ProductVariant extends Model
 {
@@ -32,6 +32,7 @@ class ProductVariant extends Model
         'name_fr',
         'stock_quantity',
         'amount',
+        'sku',
         'position',
     ];
 

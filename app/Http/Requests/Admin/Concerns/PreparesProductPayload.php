@@ -6,6 +6,9 @@ use App\Enums\PriceVisibility;
 use App\Enums\ProductSectionKey;
 use App\Enums\ProductStatus;
 use App\Enums\ProductType;
+use App\Models\Product;
+use App\Rules\UniqueCatalogSku;
+use App\Support\CatalogSku;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -41,6 +44,7 @@ trait PreparesProductPayload
             'meta_description' => $this->nullableTrimmed('meta_description'),
             'meta_keywords' => $this->nullableTrimmed('meta_keywords'),
             'expected_delivery_label' => $this->nullableTrimmed('expected_delivery_label'),
+            'sku' => CatalogSku::normalize($this->input('sku')),
             'remove_og_image' => $this->boolean('remove_og_image'),
             'archive_edition_numbers' => $this->parsedArchiveNumbers(),
             'ritual_product_ids' => array_values(array_filter(
@@ -95,6 +99,16 @@ trait PreparesProductPayload
                 'required_if:type,'.ProductType::Simple->value,
                 'integer',
                 'min:0',
+            ],
+            'sku' => [
+                'nullable',
+                'string',
+                'max:64',
+                new UniqueCatalogSku(
+                    ignoreProductId: $this->route('product') instanceof Product
+                        ? $this->route('product')->id
+                        : null,
+                ),
             ],
             'is_published' => ['required', 'boolean'],
             'public_at' => ['nullable', 'date'],

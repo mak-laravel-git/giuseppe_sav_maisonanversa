@@ -42,6 +42,7 @@ class OrderPresenter
             'label' => $label,
             'items' => $order->items->map(fn (OrderItem $item): array => [
                 'name' => $item->displayName(),
+                'sku' => $item->displaySku(),
                 'qty' => (int) $item->quantity,
                 'edition_number' => $item->edition_number !== null
                     ? str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)
@@ -186,6 +187,7 @@ class OrderPresenter
                 return [
                     'id' => $item->id,
                     'name' => $item->displayName(),
+                    'sku' => $item->displaySku(),
                     'qty' => $item->quantity,
                     'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
                     'unit_amount' => (string) $item->unit_amount,

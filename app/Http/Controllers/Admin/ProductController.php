@@ -29,6 +29,7 @@ use App\Models\ProductSectionItem;
 use App\Models\ProductVariant;
 use App\Models\Translation;
 use App\Services\Edition\EditionInventory;
+use App\Support\CatalogSku;
 use App\Support\Imagery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -1012,6 +1013,9 @@ class ProductController extends Controller
                 ? ($validated['archive_edition_numbers'] ?? [])
                 : [],
             'stock_quantity' => $type === ProductType::Simple ? $validated['stock_quantity'] : null,
+            'sku' => $type === ProductType::LimitedEdition
+                ? null
+                : (CatalogSku::normalize($validated['sku'] ?? null)),
             'is_published' => $validated['is_published'],
             'public_at' => $validated['public_at'] ?? null,
             'grants_founding_circle' => $validated['grants_founding_circle'],
@@ -1179,6 +1183,7 @@ class ProductController extends Controller
             'edition_number_postfix' => $product->edition_number_postfix ?? '',
             'archive_edition_numbers' => $product->archiveEditionNumberList(),
             'stock_quantity' => $product->stock_quantity,
+            'sku' => $product->sku ?? '',
             'is_published' => $product->is_published,
             'public_at' => $product->public_at?->format('Y-m-d\TH:i'),
             'grants_founding_circle' => $product->grants_founding_circle,
@@ -1208,6 +1213,7 @@ class ProductController extends Controller
                     'name_fr' => $variant->name_fr ?? '',
                     'stock_quantity' => (string) $variant->stock_quantity,
                     'amount' => $variant->amount !== null ? (string) $variant->amount : '',
+                    'sku' => $variant->sku ?? '',
                 ])
                 ->values()
                 ->all(),

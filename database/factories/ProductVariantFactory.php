@@ -21,6 +21,7 @@ class ProductVariantFactory extends Factory
             'name' => fake()->unique()->word(),
             'stock_quantity' => 5,
             'amount' => null,
+            'sku' => null,
             'position' => 0,
         ];
     }

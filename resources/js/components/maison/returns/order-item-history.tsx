@@ -48,6 +48,18 @@ export function OrderItemHistory({
                                     ? ` — Nº ${item.edition_number}`
                                     : ''}
                             </p>
+                            {item.sku ? (
+                                <p
+                                    className={cn(
+                                        'mt-1',
+                                        member
+                                            ? 'font-sans text-[11px] text-stone'
+                                            : 'text-xs text-muted-foreground',
+                                    )}
+                                >
+                                    {t('SKU')}: {item.sku}
+                                </p>
+                            ) : null}
                             <p
                                 className={cn(
                                     'mt-1',
@@ -78,6 +90,9 @@ export function OrderItemHistory({
                                                 key={`${child.name}-${index}`}
                                             >
                                                 {child.name} × {child.quantity}
+                                                {child.sku
+                                                    ? ` · ${t('SKU')}: ${child.sku}`
+                                                    : ''}
                                             </li>
                                         ),
                                     )}

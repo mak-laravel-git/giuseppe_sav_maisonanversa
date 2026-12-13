@@ -17,7 +17,8 @@ class ReturnLines
      *     unit_price: string,
      *     amount: string,
      *     edition_number: string|null,
-     *     bundle_contents: list<array{name: string, quantity: int}>,
+     *     sku: string|null,
+     *     bundle_contents: list<array{name: string, quantity: int, sku: string|null}>,
      *     is_bundle_child: bool
      * }>
      */
@@ -37,6 +38,7 @@ class ReturnLines
                         'unit_price' => Money::format('0.00').__(' €'),
                         'amount' => Money::format('0.00').__(' €'),
                         'edition_number' => null,
+                        'sku' => null,
                         'bundle_contents' => [],
                         'is_bundle_child' => true,
                     ];
@@ -53,6 +55,7 @@ class ReturnLines
 
                     $perSet = max(0, (int) ($row['quantity'] ?? 0));
                     $childName = trim((string) ($row['name'] ?? ''));
+                    $childSku = trim((string) ($row['sku'] ?? ''));
 
                     if ($perSet < 1 || $childName === '') {
                         continue;
@@ -61,6 +64,7 @@ class ReturnLines
                     $composition[] = [
                         'name' => $childName,
                         'quantity' => $perSet * $sets,
+                        'sku' => $childSku !== '' ? $childSku : null,
                     ];
                 }
 
@@ -70,6 +74,7 @@ class ReturnLines
                     'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
                     'amount' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),
                     'edition_number' => $item->editionPiece?->edition_number,
+                    'sku' => $item->orderItem?->displaySku(),
                     'bundle_contents' => $composition,
                     'is_bundle_child' => false,
                 ];

@@ -41,6 +41,7 @@ interface ProductDetails {
     edition_number_postfix: string;
     archive_edition_numbers: number[];
     stock_quantity: number | null;
+    sku?: string | null;
     is_published: boolean;
     grants_founding_circle: boolean;
     expected_delivery_label: string | null;
@@ -564,15 +565,29 @@ export default function ShowProduct({
                                 </p>
                             )
                         ) : (
-                            <Field
-                                label={t('Stock')}
-                                value={
-                                    product.stock_quantity != null
-                                        ? String(product.stock_quantity)
-                                        : t('None')
-                                }
-                            />
+                            <div className="grid gap-4">
+                                <Field
+                                    label={t('Stock')}
+                                    value={
+                                        product.stock_quantity != null
+                                            ? String(product.stock_quantity)
+                                            : t('None')
+                                    }
+                                />
+                                <Field
+                                    label={t('SKU')}
+                                    value={product.sku || t('None')}
+                                />
+                            </div>
                         )}
+                        {isBundle ? (
+                            <div className="mt-4">
+                                <Field
+                                    label={t('SKU')}
+                                    value={product.sku || t('None')}
+                                />
+                            </div>
+                        ) : null}
                     </AdminPanel>
 
                     {!isLimited ? (
