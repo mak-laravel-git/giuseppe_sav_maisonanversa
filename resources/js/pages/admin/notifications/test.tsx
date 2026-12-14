@@ -92,8 +92,8 @@ function initialForm(): FormState {
         target: 'self',
         email: '',
         type: 'info',
-        title: 'Testmelding',
-        message: 'Dit is een realtime testmelding van Maison Anversa.',
+        title: 'Test notification',
+        message: 'This is a real-time test notification from Maison Anversa.',
         link_url: '',
         link_label: '',
         mode: 'sync',
@@ -204,7 +204,7 @@ export default function NotificationTest({
                 type_label:
                     types.find((option) => option.value === form.type)?.label ??
                     null,
-                title: form.title || t('Testmelding'),
+                title: form.title || t('Test notification'),
                 message: form.message,
                 href: form.link_url || null,
                 link_label: form.link_label || null,

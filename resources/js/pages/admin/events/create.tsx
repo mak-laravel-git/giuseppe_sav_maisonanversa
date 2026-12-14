@@ -76,7 +76,7 @@ export default function CreateEvent() {
 CreateEvent.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Evenementen', href: eventsRoutes.index(wayfinderLocale()) },
-        { title: 'Aanmaken', href: eventsRoutes.create(wayfinderLocale()) },
+        { title: 'Events', href: eventsRoutes.index(wayfinderLocale()) },
+        { title: 'Create', href: eventsRoutes.create(wayfinderLocale()) },
     ],
 };

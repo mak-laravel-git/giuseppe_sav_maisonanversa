@@ -102,15 +102,15 @@ const SOURCEABLE_FIELDS: SourceableField[] = [
 ];
 
 const FIELD_LABELS: Record<SourceableField, string> = {
-    name: 'Naam',
-    street: 'Straat',
-    postal_code: 'Postcode',
-    city: 'Stad',
-    country: 'Land',
+    name: 'Name',
+    street: 'Street',
+    postal_code: 'Postal code',
+    city: 'City',
+    country: 'Country',
     lat: 'Latitude',
     lng: 'Longitude',
     website: 'Website',
-    phone: 'Telefoon',
+    phone: 'Phone',
     email: 'Email',
     instagram: 'Instagram',
     number_of_courts: 'Number of courts',
@@ -120,8 +120,8 @@ const FIELD_LABELS: Record<SourceableField, string> = {
     corner_pipeline_status: 'Pipeline status',
     corner_title: 'Corner title',
     corner_body: 'Corner text',
-    corner_location: 'Corner locatie',
-    sort_order: 'Volgorde',
+    corner_location: 'Corner location',
+    sort_order: 'Sort order',
 };
 
 function emptySources(): Record<SourceableField, FieldSource> {
@@ -697,7 +697,7 @@ function MergeDialog({
                                                 {survivor.name}
                                             </TableHead>
                                             <TableHead className="w-36">
-                                                {t('Keuze')}
+                                                {t('Choice')}
                                             </TableHead>
                                         </TableRow>
                                     </TableHeader>

@@ -164,6 +164,6 @@ EditLegalPage.layout = {
             title: "Legal Pages",
             href: legalPages.index(wayfinderLocale()),
         },
-        { title: 'Bewerken', href: '#' },
+        { title: 'Edit', href: '#' },
     ],
 };

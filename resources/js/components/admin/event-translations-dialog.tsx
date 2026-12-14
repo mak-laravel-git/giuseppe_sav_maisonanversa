@@ -143,7 +143,7 @@ export function EventTranslationsDialog({
                     <DialogTitle>{t('Translations')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Bewerk vertalingen per taal. Bron tekst wijzig je via Evenement bewerken; DeepL vertaalt vanuit die bron.',
+                            'Edit translations per language. Change the source text via Edit event; DeepL translates from that source.',
                         )}
                     </DialogDescription>
                 </DialogHeader>

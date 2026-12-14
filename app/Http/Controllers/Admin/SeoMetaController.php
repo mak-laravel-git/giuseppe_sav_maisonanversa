@@ -75,7 +75,7 @@ class SeoMetaController extends Controller
     {
         $seoMeta->update($request->validated());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('SEO-meta bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('SEO meta updated.')]);
 
         return redirect()->route('admin.seo-metas.show', [
             'locale' => $locale,

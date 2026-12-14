@@ -35,7 +35,7 @@ class CommunityPostController extends Controller
             'content' => $request->validated('content'),
         ]);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Bericht bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Message updated.')]);
 
         return back();
     }

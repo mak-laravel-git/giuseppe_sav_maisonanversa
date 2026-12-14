@@ -64,7 +64,7 @@ export default function EditRole({ role, permissions }: EditRoleProps) {
 EditRole.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Rollen', href: roles.index(wayfinderLocale()) },
-        { title: 'Bewerken', href: roles.index(wayfinderLocale()) },
+        { title: 'Roles', href: roles.index(wayfinderLocale()) },
+        { title: 'Edit', href: roles.index(wayfinderLocale()) },
     ],
 };

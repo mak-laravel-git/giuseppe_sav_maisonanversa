@@ -294,7 +294,7 @@ export default function EventShow({
                                                 tabIndex={0}
                                                 role="link"
                                                 aria-label={t(
-                                                    'Bekijk klant {{name}}',
+                                                    'View customer {{name}}',
                                                     { name: booking.name },
                                                 )}
                                                 onClick={openCustomer}
@@ -322,11 +322,9 @@ export default function EventShow({
                                                     >
                                                         <Link
                                                             href={href}
-                                                            title={t(
-                                                                'Bekijken',
-                                                            )}
+                                                            title={t('View')}
                                                             aria-label={t(
-                                                                'Bekijken',
+                                                                'View',
                                                             )}
                                                         >
                                                             <Eye className="h-4 w-4" />
@@ -358,7 +356,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 EventShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Evenementen', href: eventsRoutes.index(wayfinderLocale()) },
-        { title: 'Gegevens', href: eventsRoutes.index(wayfinderLocale()) },
+        { title: 'Events', href: eventsRoutes.index(wayfinderLocale()) },
+        { title: 'Details', href: eventsRoutes.index(wayfinderLocale()) },
     ],
 };

@@ -94,7 +94,7 @@ export default function ShowCustomer({ customer }: { customer: AdminUser }) {
 ShowCustomer.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Klanten', href: customers.index(wayfinderLocale()) },
-        { title: 'Profiel', href: customers.index(wayfinderLocale()) },
+        { title: 'Customers', href: customers.index(wayfinderLocale()) },
+        { title: 'Profile', href: customers.index(wayfinderLocale()) },
     ],
 };

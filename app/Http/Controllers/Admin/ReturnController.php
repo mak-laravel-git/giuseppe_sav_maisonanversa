@@ -80,7 +80,7 @@ class ReturnController extends Controller
     public function markReceived(Request $request, string $locale, OrderReturn $orderReturn, ReturnService $returns): RedirectResponse
     {
         $returns->markReceived($orderReturn, $request->user());
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Gemarkeerd als ontvangen.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Marked as received.')]);
 
         return back();
     }
@@ -122,7 +122,7 @@ class ReturnController extends Controller
             $data['refund_reason'],
         );
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Gedeeltelijke terugbetaling uitgevoerd.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Partial refund issued.')]);
 
         return back();
     }
@@ -134,7 +134,7 @@ class ReturnController extends Controller
         ]);
 
         $returns->decline($orderReturn, $request->user(), $data['refund_reason']);
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Retour afgewezen.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Return declined.')]);
 
         return back();
     }
@@ -146,7 +146,7 @@ class ReturnController extends Controller
         ]);
 
         $returns->addNote($orderReturn, $request->user(), $data['note']);
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Notitie toegevoegd.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Note added.')]);
 
         return back();
     }
@@ -159,7 +159,7 @@ class ReturnController extends Controller
         ]);
 
         $returns->addTracking($orderReturn, $request->user(), $data['carrier'], $data['tracking_number']);
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Tracking bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Tracking updated.')]);
 
         return back();
     }
@@ -176,7 +176,7 @@ class ReturnController extends Controller
             'return_deadline_at' => $data['return_deadline_at'],
         ])->save();
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Retourtermijn verlengd.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Return window extended.')]);
 
         return back();
     }

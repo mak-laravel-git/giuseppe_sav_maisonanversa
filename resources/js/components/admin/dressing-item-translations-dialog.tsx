@@ -148,7 +148,7 @@ export function DressingItemTranslationsDialog({
                     <DialogTitle>{t('Translations')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Bewerk vertalingen per taal. Bron tekst wijzig je via dit item bewerken; DeepL vertaalt vanuit die bron.',
+                            'Edit translations per language. Change the source text by editing this item; DeepL translates from that source.',
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -158,7 +158,7 @@ export function DressingItemTranslationsDialog({
                         <TriangleAlert className="h-4 w-4 text-primary" />
                         <AlertDescription className="text-muted-foreground">
                             {t(
-                                'Sommige vertalingen ontbreken nog. Sla het item opnieuw op of gebruik DeepL om ze te genereren.',
+                                'Some translations are still missing. Save the item again or use DeepL to generate them.',
                             )}
                         </AlertDescription>
                     </Alert>

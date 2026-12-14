@@ -43,6 +43,7 @@ import React, {
     useRef,
     useState,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 
 // Lightbox — only imported when actually used (tree-shaken when lightbox=false).
 import Lightbox from 'yet-another-react-lightbox';
@@ -452,6 +453,7 @@ function CircularProgress({
     theme = 'overlay',
     className,
 }: CircularProgressProps) {
+    const { t } = useTranslation();
     const r = (size - strokeWidth) / 2;
     const circ = 2 * Math.PI * r;
     const offset = circ - (Math.max(0, Math.min(100, value)) / 100) * circ;
@@ -469,7 +471,11 @@ function CircularProgress({
             aria-valuemin={0}
             aria-valuemax={100}
             aria-label={
-                indeterminate ? 'Uploading…' : `${Math.round(value)}% uploaded`
+                indeterminate
+                    ? t('Uploading…')
+                    : t('{{percent}}% uploaded', {
+                          percent: Math.round(value),
+                      })
             }
         >
             <svg
@@ -541,6 +547,7 @@ function AggregateProgressRow({
     onCancel,
     className,
 }: AggregateProgressRowProps) {
+    const { t } = useTranslation();
     const capped = Math.min(100, value);
 
     return (
@@ -562,10 +569,12 @@ function AggregateProgressRow({
                 <div className="mb-1.5 flex items-center justify-between">
                     <span className="text-xs font-medium text-foreground">
                         {indeterminate
-                            ? 'Uploading…'
+                            ? t('Uploading…')
                             : capped >= 100
-                              ? 'Upload complete — processing…'
-                              : `Uploading ${Math.round(capped)}%`}
+                              ? t('Upload complete — processing…')
+                              : t('Uploading {{percent}}%', {
+                                    percent: Math.round(capped),
+                                })}
                     </span>
                     {!indeterminate && capped >= 100 && (
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-green-500" />
@@ -592,7 +601,7 @@ function AggregateProgressRow({
                     className="h-7 shrink-0 px-2 text-xs text-muted-foreground hover:text-destructive"
                 >
                     <X className="mr-1 h-3.5 w-3.5" />
-                    Cancel
+                    {t('Cancel')}
                 </Button>
             )}
         </div>
@@ -641,6 +650,7 @@ function FileCard({
     fit = 'cover',
     classNames = {},
 }: FileCardProps) {
+    const { t } = useTranslation();
     const ext = resolveExtLabel(mime);
 
     const isUploading = loading || (progress !== undefined && progress < 100);
@@ -774,7 +784,7 @@ function FileCard({
                                 }}
                                 className="text-[11px] font-medium text-white/90 underline underline-offset-2 hover:text-white"
                             >
-                                Cancel
+                                {t('Cancel')}
                             </button>
                         )}
                     </div>
@@ -809,7 +819,7 @@ function FileCard({
                         'opacity-0 shadow-md transition-opacity group-hover:opacity-100',
                         classNames.removeButton,
                     )}
-                    aria-label={`Remove ${name}`}
+                    aria-label={t('Remove {{name}}', { name })}
                 >
                     <X className="h-3 w-3" />
                 </Button>
@@ -841,7 +851,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
             onReject,
             showRejections = true,
             lightbox = false, // ← default OFF
-            placeholder = 'Drag & drop or click to browse',
+            placeholder,
             hint,
             className,
             classNames = {},
@@ -849,6 +859,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
         },
         ref,
     ) {
+        const { t } = useTranslation();
         const [isDragging, setIsDragging] = useState(false);
         const [filePreviews, setFilePreviews] = useState<FilePreview[]>(() =>
             normalizeValueFiles(value).map(buildPreview),
@@ -1007,7 +1018,9 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                         rejected.push({
                             file,
                             reason: 'duplicate',
-                            message: `"${file.name}" is already selected.`,
+                            message: t('"{{file}}" is already selected.', {
+                                file: file.name,
+                            }),
                         });
                         continue;
                     }
@@ -1016,7 +1029,12 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                         rejected.push({
                             file,
                             reason: 'type',
-                            message: `"${file.name}" is not an accepted file type.`,
+                            message: t(
+                                '"{{file}}" is not an accepted file type.',
+                                {
+                                    file: file.name,
+                                },
+                            ),
                         });
                         continue;
                     }
@@ -1029,7 +1047,13 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                         rejected.push({
                             file,
                             reason: 'size',
-                            message: `"${file.name}" exceeds the ${maxSize} MB limit.`,
+                            message: t(
+                                '"{{file}}" exceeds the {{size}} MB limit.',
+                                {
+                                    file: file.name,
+                                    size: maxSize,
+                                },
+                            ),
                         });
                         continue;
                     }
@@ -1050,7 +1074,10 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                             rejected.push({
                                 file,
                                 reason: 'count',
-                                message: `Maximum ${maxFiles} files allowed — "${file.name}" was skipped.`,
+                                message: t(
+                                    'Maximum {{max}} files allowed — "{{file}}" was skipped.',
+                                    { max: maxFiles, file: file.name },
+                                ),
                             }),
                         );
                         valid = valid.slice(0, room);
@@ -1097,6 +1124,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                 dedupe,
                 onChange,
                 onReject,
+                t,
             ],
         );
 
@@ -1253,7 +1281,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
             <div
                 role="button"
                 tabIndex={disabled ? -1 : 0}
-                aria-label="Upload area – click or drag files here"
+                aria-label={t('Upload area – click or drag files here')}
                 onDragOver={handleDragOver}
                 onDragEnter={handleDragEnter}
                 onDragLeave={handleDragLeave}
@@ -1300,7 +1328,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                         aria-hidden="true"
                     />
                     <p className="text-sm font-medium text-foreground">
-                        {placeholder}
+                        {placeholder ?? t('Drag & drop or click to browse')}
                     </p>
                     {hint && (
                         <p className="text-xs text-muted-foreground">{hint}</p>
@@ -1308,9 +1336,13 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                     <p className="text-xs text-muted-foreground">
                         {[
                             typeof maxSize === 'number' && maxSize > 0
-                                ? `Max ${maxSize} MB per file`
+                                ? t('Max {{size}} MB per file', {
+                                      size: maxSize,
+                                  })
                                 : null,
-                            maxFiles ? `up to ${maxFiles} files` : null,
+                            maxFiles
+                                ? t('up to {{max}} files', { max: maxFiles })
+                                : null,
                             accept || null,
                         ]
                             .filter(Boolean)
@@ -1368,7 +1400,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                 >
                     {LightboxEl}
                     <FileCard
-                        name={f.name ?? f.path.split('/').pop() ?? 'File'}
+                        name={f.name ?? f.path.split('/').pop() ?? t('File')}
                         size={f.size}
                         preview={f.url}
                         type={ft}
@@ -1479,7 +1511,7 @@ const FileUpload = forwardRef<FileUploadHandle, FileUploadProps>(
                                     name={
                                         f.name ??
                                         f.path.split('/').pop() ??
-                                        'File'
+                                        t('File')
                                     }
                                     size={f.size}
                                     preview={f.url}

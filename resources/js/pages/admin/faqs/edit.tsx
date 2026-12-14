@@ -123,6 +123,6 @@ EditFaq.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'FAQ', href: faqs.index(wayfinderLocale()) },
-        { title: 'Bewerken', href: '#' },
+        { title: 'Edit', href: '#' },
     ],
 };

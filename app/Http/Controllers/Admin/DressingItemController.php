@@ -93,7 +93,7 @@ class DressingItemController extends Controller
 
         $item = DressingItem::query()->create($data);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Dressing item aangemaakt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Dressing item created.')]);
 
         return redirect()->route('admin.dressing-items.show', [
             'locale' => $locale,
@@ -145,7 +145,7 @@ class DressingItemController extends Controller
 
         $dressingItem->update($data);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Dressing item bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Dressing item updated.')]);
 
         return redirect()->route('admin.dressing-items.show', [
             'locale' => $locale,
@@ -215,7 +215,7 @@ class DressingItemController extends Controller
         $this->deleteImage($dressingItem);
         $dressingItem->delete();
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Dressing item verwijderd.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Dressing item deleted.')]);
 
         return redirect()->route('admin.dressing-items.index', ['locale' => $locale]);
     }

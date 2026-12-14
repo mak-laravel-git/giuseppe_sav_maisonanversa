@@ -48,7 +48,7 @@ export default function CreateCustomer() {
 CreateCustomer.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Klanten', href: customers.index(wayfinderLocale()) },
-        { title: 'Aanmaken', href: customers.create(wayfinderLocale()) },
+        { title: 'Customers', href: customers.index(wayfinderLocale()) },
+        { title: 'Create', href: customers.create(wayfinderLocale()) },
     ],
 };

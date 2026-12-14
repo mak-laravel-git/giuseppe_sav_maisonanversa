@@ -31,7 +31,7 @@ export default function AppointmentsShow({
 AppointmentsShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Afspraken', href: appointments.index(wayfinderLocale()) },
-        { title: 'Gegevens', href: '#' },
+        { title: 'Appointments', href: appointments.index(wayfinderLocale()) },
+        { title: 'Details', href: '#' },
     ],
 };

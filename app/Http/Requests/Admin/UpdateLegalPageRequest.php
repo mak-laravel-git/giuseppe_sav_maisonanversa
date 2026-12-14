@@ -41,7 +41,7 @@ class UpdateLegalPageRequest extends FormRequest
                 if (LegalHtml::isBlank($sanitized)) {
                     $validator->errors()->add(
                         'body',
-                        __('De inhoud is leeg of ongeldig na beveiligingscontrole.'),
+                        __('The content is empty or invalid after the security check.'),
                     );
 
                     return;

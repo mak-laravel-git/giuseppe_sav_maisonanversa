@@ -369,6 +369,6 @@ EditProduct.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Product', href: products.index(wayfinderLocale()) },
-        { title: 'Bewerken', href: products.index(wayfinderLocale()) },
+        { title: 'Edit', href: products.index(wayfinderLocale()) },
     ],
 };

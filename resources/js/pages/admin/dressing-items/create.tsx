@@ -70,11 +70,11 @@ CreateDressingItem.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Kleedkamer',
+            title: 'Dressing Room',
             href: dressingItems.index(wayfinderLocale()),
         },
         {
-            title: 'Aanmaken',
+            title: 'Create',
             href: dressingItems.create(wayfinderLocale()),
         },
     ],

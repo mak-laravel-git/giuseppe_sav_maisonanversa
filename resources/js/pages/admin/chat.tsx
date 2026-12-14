@@ -46,7 +46,7 @@ export default function AdminChatPage({
                 <AdminPageHeader
                     title={t('Chat')}
                     description={t(
-                        'Bekijk en beantwoord sessiechats. Bij een open sessie kunt u berichten versturen.',
+                        'View and reply to session chats. You can send messages while a session is open.',
                     )}
                     icon={MessagesSquare}
                 />
@@ -293,7 +293,7 @@ function AdminActiveSessionChat({
 
     const closedMessage = purgeLabel
         ? t(
-              'Deze chat is gesloten. Berichten worden op {{date}} verwijderd (30 dagen na afsluiting).',
+              'This chat is closed. Messages will be deleted on {{date}} (30 days after closing).',
               { date: purgeLabel },
           )
         : t(
@@ -340,7 +340,7 @@ function AdminChatEmptySelection() {
             </p>
             <p className="max-w-sm font-sans text-[12px] text-sand">
                 {t(
-                    'Kies links een sessie om de chat te openen. Bij een open sessie kunt u berichten versturen.',
+                    'Choose a session on the left to open its chat. You can send messages while a session is open.',
                 )}
             </p>
         </div>

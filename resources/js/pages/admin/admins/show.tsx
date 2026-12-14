@@ -91,7 +91,7 @@ export default function ShowAdmin({ user }: { user: AdminUser }) {
 ShowAdmin.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Beheerder', href: admins.index(wayfinderLocale()) },
-        { title: 'Profiel', href: admins.index(wayfinderLocale()) },
+        { title: 'Admin', href: admins.index(wayfinderLocale()) },
+        { title: 'Profile', href: admins.index(wayfinderLocale()) },
     ],
 };

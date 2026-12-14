@@ -74,7 +74,7 @@ class LegalPageController extends Controller
     {
         $legalPage->update($request->validated());
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Juridische pagina bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Legal page updated.')]);
 
         return redirect()->route('admin.legal-pages.show', [
             'locale' => $locale,

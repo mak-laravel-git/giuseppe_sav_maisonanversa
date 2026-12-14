@@ -241,9 +241,9 @@ ShowDressingItem.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Kleedkamer',
+            title: 'Dressing Room',
             href: dressingItems.index(wayfinderLocale()),
         },
-        { title: 'Gegevens', href: '#' },
+        { title: 'Details', href: '#' },
     ],
 };

@@ -142,7 +142,7 @@ export function PartnerClubTranslationsDialog({
                     <DialogTitle>{t('Translations')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Bewerk vertalingen per taal. Bron tekst wijzig je via de club bewerken; DeepL vertaalt vanuit die bron.',
+                            'Edit translations per language. Change the source text by editing the club; DeepL translates from that source.',
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -152,7 +152,7 @@ export function PartnerClubTranslationsDialog({
                         <TriangleAlert className="h-4 w-4 text-primary" />
                         <AlertDescription className="text-muted-foreground">
                             {t(
-                                'Sommige vertalingen ontbreken nog. Sla de club opnieuw op of gebruik DeepL om ze te genereren.',
+                                'Some translations are still missing. Save the club again or use DeepL to generate them.',
                             )}
                         </AlertDescription>
                     </Alert>

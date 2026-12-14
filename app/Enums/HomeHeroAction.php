@@ -24,7 +24,7 @@ enum HomeHeroAction: string
             self::Community => 'Community',
             self::ClubCorner => 'Club Corner',
             self::Journal => 'Journal',
-            self::MaisonPage => 'Maison-pagina',
+            self::MaisonPage => 'Maison page',
             self::Newsletter => 'Heritage Letter',
             self::External => 'External link',
             self::Hidden => 'Hidden',

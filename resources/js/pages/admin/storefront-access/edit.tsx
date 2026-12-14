@@ -179,7 +179,7 @@ StorefrontAccessEdit.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Storefront-toegang',
+            title: 'Storefront access',
             href: storefrontAccess.edit(wayfinderLocale()),
         },
     ],

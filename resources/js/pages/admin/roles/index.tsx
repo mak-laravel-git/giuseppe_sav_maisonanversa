@@ -169,7 +169,7 @@ export default function RolesIndex({
                                                                     }).url
                                                                 }
                                                                 title={t(
-                                                                    'Bewerken',
+                                                                    'Edit',
                                                                 )}
                                                             >
                                                                 <Pencil className="h-4 w-4" />
@@ -207,7 +207,7 @@ export default function RolesIndex({
                                                                     size="icon"
                                                                     className="text-muted-foreground hover:text-destructive"
                                                                     title={t(
-                                                                        'Verwijderen',
+                                                                        'Delete',
                                                                     )}
                                                                 >
                                                                     <Trash2 className="h-4 w-4" />
@@ -233,6 +233,6 @@ export default function RolesIndex({
 RolesIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Rollen', href: roles.index(wayfinderLocale()) },
+        { title: 'Roles', href: roles.index(wayfinderLocale()) },
     ],
 };

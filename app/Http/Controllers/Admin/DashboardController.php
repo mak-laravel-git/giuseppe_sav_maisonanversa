@@ -30,12 +30,12 @@ class DashboardController extends Controller
         return Inertia::render('dashboard', [
             'stats' => [
                 [
-                    'key' => 'Klanten',
+                    'key' => 'Customers',
                     'value' => (string) User::query()->where('type', UserType::Customer)->count(),
                     'hintKey' => 'Member accounts',
                 ],
                 [
-                    'key' => 'Beheerders',
+                    'key' => 'Admins',
                     'value' => (string) User::query()->where('type', UserType::Admin)->count(),
                     'hintKey' => 'Staff accounts',
                 ],
@@ -45,24 +45,24 @@ class DashboardController extends Controller
                     'hintKey' => 'Journal articles',
                 ],
                 [
-                    'key' => 'Openstaande bestellingen',
+                    'key' => 'Open orders',
                     'value' => (string) Order::query()
                         ->whereIn('status', [OrderStatus::Paid, OrderStatus::Processing])
                         ->count(),
-                    'hintKey' => 'Betaald, nog niet verzonden',
+                    'hintKey' => 'Paid, not yet shipped',
                 ],
                 [
-                    'key' => 'Ongeziene aanvragen',
+                    'key' => 'Unseen requests',
                     'value' => (string) Inquiry::query()
                         ->whereIn('type', [...InquiryType::appointmentInbox(), ...InquiryType::messagesInbox(), InquiryType::Feedback])
                         ->unseen()
                         ->count(),
-                    'hintKey' => 'Afspraken en feedback samen',
+                    'hintKey' => 'Appointments and feedback combined',
                 ],
                 [
-                    'key' => 'Openstaande meldingen',
+                    'key' => 'Open reports',
                     'value' => (string) CommunityReport::query()->where('status', 'open')->count(),
-                    'hintKey' => 'Nog niet afgehandelde communitymeldingen',
+                    'hintKey' => 'Community reports not yet handled',
                 ],
             ],
             'recentCustomers' => User::query()

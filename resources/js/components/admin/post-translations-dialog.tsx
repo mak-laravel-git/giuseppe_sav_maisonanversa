@@ -129,7 +129,7 @@ export function PostTranslationsDialog({
                     <DialogTitle>{t('Translations')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Bewerk vertalingen per taal. Bron tekst wijzig je via Edit post; DeepL vertaalt vanuit die bron.',
+                            'Edit translations per language. Change the source text via Edit post; DeepL translates from that source.',
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -139,7 +139,7 @@ export function PostTranslationsDialog({
                         <TriangleAlert className="h-4 w-4 text-primary" />
                         <AlertDescription className="text-muted-foreground">
                             {t(
-                                'Sommige vertalingen ontbreken nog. Sla het bericht opnieuw op of gebruik DeepL om ze te genereren.',
+                                'Some translations are still missing. Save the post again or use DeepL to generate them.',
                             )}
                         </AlertDescription>
                     </Alert>

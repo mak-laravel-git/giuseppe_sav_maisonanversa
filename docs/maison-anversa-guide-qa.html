@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maison Anversa - Operating Guide and QA Sheet</title><style>
+:root{--ivory:#f3ebe3;--card:#fbf8f4;--choc:#291c18;--soft:#6e5646;--line:#ddd0c2;--gold:#8d705a}
+*{box-sizing:border-box}body{margin:0;background:var(--ivory);color:var(--choc);font:15px/1.6 'Segoe UI',system-ui,sans-serif}
+header{background:var(--choc);color:var(--ivory);padding:28px 32px}h1,h2,h3{font-family:Baskerville,'Baskervville',Georgia,serif;font-weight:400;line-height:1.25}
+h1{margin:0;font-size:30px}header p{margin:6px 0 0;color:#ccb498}
+.wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:24px;max-width:1360px;margin:0 auto;padding:24px}
+nav{position:sticky;top:16px;align-self:start;background:var(--card);border:1px solid var(--line);padding:14px}
+nav a{display:block;color:var(--choc);text-decoration:none;padding:5px 0;font-size:14px}nav a:hover{text-decoration:underline}
+section{background:var(--card);border:1px solid var(--line);padding:22px 26px;margin-bottom:20px}
+h2{margin:0 0 10px;font-size:23px;border-bottom:2px solid var(--gold);padding-bottom:8px}h3{font-size:18px;margin:22px 0 8px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;margin:8px 0;font-size:14px}th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}th{background:#ede3d8}
+code{background:#ede3d8;padding:1px 5px;border-radius:3px;word-break:break-word}.note{color:var(--soft)}
+ul.check{list-style:none;padding:0}ul.check li{padding:6px 0;border-bottom:1px solid var(--line)}ul.check label{display:flex;gap:10px}
+.tag{display:inline-block;padding:1px 8px;border-radius:3px;font-size:12px;white-space:nowrap}.tag.ok{background:#dcead6;color:#234d1c}.tag.warn{background:#f6e6bf;color:#6b4a00}.tag.no{background:#f3d3cd;color:#7d1f11}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}.flow span{border:1px solid var(--gold);padding:5px 12px;background:var(--ivory)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}select,button,textarea{font:inherit;border:1px solid var(--gold);background:#fff;color:var(--choc);padding:5px 8px;border-radius:3px}button{cursor:pointer}
+#qat td:nth-child(1){white-space:nowrap}#qat td:nth-child(5){min-width:220px}#qat select,#qat textarea{width:100%}#qat textarea{margin-top:6px}
+tr[data-s="Pass"]{background:#eef6ea}tr[data-s="Fail"]{background:#fbe7e3}tr[data-s="Blocked"]{background:#fbf1d6}tr[hidden]{display:none}
+#summary{font-weight:600;margin:6px 0}
+@media(max-width:860px){.wrap{display:block;padding:12px}nav{position:static;margin-bottom:16px}section{padding:16px}}
+@media print{nav,.bar{display:none}.wrap{display:block;padding:0}body{background:#fff;font-size:11px}section{border:0;padding:0}#qat td:nth-child(5){min-width:110px}}
+</style></head>
+<body><header><h1>Maison Anversa · Operating Guide &amp; QA Sheet</h1><p>Checked against branch phase-1 and the client briefings · 14 December 2026</p></header>
+<div class="wrap"><nav aria-label="Contents"><a href="#blockers">1. Fix these before you start QA</a><a href="#brevo">2. Brevo: what you need to do</a><a href="#setup">3. How to run it for testing</a><a href="#map">4. What the website has</a><a href="#operate">5. How to operate it</a><a href="#brief">6. Client briefings compared with the code</a><a href="#qa">7. QA sheet</a></nav>
+<main><section id="blockers"><h2>1. Fix these before you start QA</h2>
+<p>Found in your local setup on 14 December 2026. Several tests will fail until these are fixed.</p>
+<div class="scroll"><table><thead><tr><th>#</th><th>Problem</th><th>What happens</th><th>Fix</th></tr></thead><tbody><tr><td>1</td><td><b>Brevo rejects your IP address</b> (401 "unrecognised IP address" in failed jobs)</td><td>No contact, list or order is synced to Brevo.</td><td>Brevo > Security > Authorised IPs: add the IP from the error, or switch IP blocking off. See section 2.</td></tr><tr><td>2</td><td><b>Heritage Nº 001 price visibility is "Price on request"</b></td><td>Customers and guests cannot buy the racket. Admins still see the price, so it looks fine to you.</td><td>Admin > Product > Price > Price visibility > Everyone.</td></tr><tr><td>3</td><td><b>Return address is empty</b></td><td>Customers see only "Maison Anversa · Returns · Antwerp, Belgium", with no street.</td><td>Admin > Site settings > Returns. Ask the client for the full address.</td></tr><tr><td>4</td><td><b>No team address for new orders and returns</b> (no notification emails, ORDER_ADMIN_EMAIL empty)</td><td>Alerts go to the no-reply sender address.</td><td>Admin > Notification emails, or set ORDER_ADMIN_EMAIL.</td></tr><tr><td>5</td><td><b>BREVO_LIST_WAITLIST is missing</b></td><td>"Notify me" signups never reach Brevo (only a log line).</td><td>Create the list in Brevo and put its ID in .env.</td></tr><tr><td>6</td><td><b>REVERB_APP_KEY is empty</b></td><td>Live notifications fail ("Pusher error: Not found" in failed jobs).</td><td>Copy the REVERB_* values from the Reverb server, then restart.</td></tr><tr><td>7</td><td><b>Test text in live fields</b>: product hero subtitle and extended description; WhatsApp 32400000000; main email is a personal address</td><td>Would look broken to the client.</td><td>Clean in Admin > Product and Admin > Site settings.</td></tr><tr><td>8</td><td><b>Stripe uses test keys</b></td><td>Correct for QA. Must be changed to live keys for launch.</td><td>See section 6.</td></tr></tbody></table></div>
+<p class="note">After changing .env run <code>php artisan config:clear</code> and restart the queue worker.</p></section><section id="brevo"><h2>2. Brevo: what you need to do</h2>
+<p>Brevo does two jobs: it <b>sends every email</b> (SMTP) and it <b>keeps contact lists</b> (API). Email design and text live in the website code, so you do <b>not</b> need to build email templates in Brevo.</p>
+<h3>2.1 Checklist</h3>
+<ul class="check">
+<li><label><input type="checkbox" data-k="brevo-0"> <span><b>Authorised IPs.</b> Brevo > Security > Authorised IPs. Add your computer IP for testing and the production server IP before launch.</span></label></li><li><label><input type="checkbox" data-k="brevo-1"> <span><b>Domain.</b> Senders, Domains &amp; Dedicated IPs > Domains: authenticate maisonanversa.com (Brevo code, DKIM, DMARC DNS records).</span></label></li><li><label><input type="checkbox" data-k="brevo-2"> <span><b>Sender.</b> Add and verify no-reply@maisonanversa.com (the MAIL_FROM_ADDRESS).</span></label></li><li><label><input type="checkbox" data-k="brevo-3"> <span><b>SMTP key.</b> SMTP &amp; API > SMTP: put login and key in MAIL_USERNAME and MAIL_PASSWORD, with MAIL_MAILER=smtp, MAIL_HOST=smtp-relay.brevo.com, MAIL_PORT=587. (The BREVO_SMTP_* lines in .env.example are not used by the mailer.)</span></label></li><li><label><input type="checkbox" data-k="brevo-4"> <span><b>API key.</b> SMTP &amp; API > API keys: put it in BREVO_API_KEY. Never commit it.</span></label></li><li><label><input type="checkbox" data-k="brevo-5"> <span><b>Contact attributes.</b> Create the attributes in table 2.2 with exactly these names.</span></label></li><li><label><input type="checkbox" data-k="brevo-6"> <span><b>Heritage Letter list.</b> Create it and put the ID in BREVO_LIST_HERITAGE_LETTER (local is 8; check that list 8 exists).</span></label></li><li><label><input type="checkbox" data-k="brevo-7"> <span><b>Waiting list.</b> Create it and put the ID in BREVO_LIST_WAITLIST.</span></label></li><li><label><input type="checkbox" data-k="brevo-8"> <span><b>Product lists.</b> Do nothing. The site creates one list per product at the first paid order, in a folder "Products" (or the folder in BREVO_LIST_FOLDER_ID). A list you make by hand is not used.</span></label></li><li><label><input type="checkbox" data-k="brevo-9"> <span><b>Welcome email: pick one.</b> BREVO_WELCOME_VIA=local: the website sends it (current setting). BREVO_WELCOME_VIA=brevo: you must build a Brevo automation "contact added to Heritage Letter list", otherwise nobody gets a welcome.</span></label></li><li><label><input type="checkbox" data-k="brevo-10"> <span><b>Newsletters.</b> Write and send them inside Brevo. The website has no campaign editor.</span></label></li><li><label><input type="checkbox" data-k="brevo-11"> <span><b>Plan limit.</b> Check the daily sending limit of the client plan is enough for launch day.</span></label></li><li><label><input type="checkbox" data-k="brevo-12"> <span><b>Retry old failures.</b> <code>php artisan queue:failed</code>, then <code>php artisan queue:retry &lt;id&gt;</code> for the two Brevo jobs.</span></label></li><li><label><input type="checkbox" data-k="brevo-13"> <span><b>Before launch.</b> Delete only test contacts and test lists. Keep real subscribers and consent records. The client will add a Brevo user for you; do not ask for login codes by email.</span></label></li>
+</ul>
+<h3>2.2 Contact attributes</h3>
+<div class="scroll"><table><thead><tr><th>Attribute</th><th>Type</th><th>Filled when</th><th>Value</th></tr></thead><tbody><tr><td>FIRSTNAME</td><td>Text (usually exists)</td><td>Newsletter join, paid order</td><td>Name</td></tr><tr><td>SMS</td><td>Phone (exists)</td><td>Paid order with phone</td><td>Phone number; skipped if Brevo refuses it</td></tr><tr><td>LANGUAGE</td><td>Text</td><td>Newsletter, waiting list</td><td>NL / EN / FR</td></tr><tr><td>HERITAGE_LETTER</td><td>Boolean</td><td>Newsletter</td><td>Topic on/off</td></tr><tr><td>PRODUCT_UPDATES</td><td>Boolean</td><td>Newsletter</td><td>Topic on/off</td></tr><tr><td>EVENTS</td><td>Boolean</td><td>Newsletter</td><td>Topic on/off</td></tr><tr><td>PRODUCT</td><td>Text</td><td>Paid order</td><td>Product names in the order language</td></tr><tr><td>NOTE</td><td>Text</td><td>Paid order</td><td>Order reference · products · gift message</td></tr><tr><td>WAITLIST_PRODUCT</td><td>Text</td><td>Notify me</td><td>Products the person waits for</td></tr></tbody></table></div>
+<h3>2.3 Good to know</h3>
+<ul><li>If someone unsubscribes <i>inside Brevo</i>, the website is not told (there is no Brevo webhook).</li><li>With local welcome, the welcome email is sent only after the Brevo sync works.</li><li>BREVO_LIST_ORDERS is still in .env but the code no longer uses it.</li><li>To see whether an email really left: Brevo > Transactional > Email > Logs.</li></ul></section><section id="setup"><h2>3. How to run it for testing</h2>
+<ol><li><code>composer run dev</code> starts the web server, queue worker, scheduler and Vite.</li><li>Start the separate Reverb server (live notifications and chat).</li><li><code>stripe listen --forward-to http://127.0.0.1:8000/stripe/webhook</code> and put the printed whsec_ value in STRIPE_WEBHOOK_SECRET.</li><li>Open <code>http://127.0.0.1:8000/nl</code>. For admin use <code>/en/admin/dashboard</code>, so button names match this guide.</li><li>Use 3 browsers or profiles: admin, customer, private window (guest).</li></ol>
+<div class="scroll"><table><thead><tr><th>Stripe test card</th><th>Result</th></tr></thead><tbody><tr><td>4242 4242 4242 4242</td><td>Success</td></tr><tr><td>4000 0000 0000 0002</td><td>Declined</td></tr><tr><td>4000 0025 0000 3155</td><td>Asks for 3-D Secure</td></tr></tbody></table></div>
+<p>Any future expiry date, any CVC.</p>
+<h3>Who can do what</h3>
+<div class="scroll"><table><thead><tr><th>User</th><th>Can do</th></tr></thead><tbody><tr><td>Guest</td><td>Browse, bag, checkout, guest return by email link, newsletter, contact, notify me</td></tr><tr><td>Customer</td><td>All of the above plus orders, cancel, return, sessions, chat, community</td></tr><tr><td>Founding Circle</td><td>Customer plus passport, register listing, early access, member-only prices</td></tr><tr><td>Admin / Super admin</td><td>Admin area. Admins always see prices.</td></tr></tbody></table></div></section><section id="map"><h2>4. What the website has</h2>
+<h3>Public pages (add /nl, /en or /fr in front)</h3>
+<div class="scroll"><table><thead><tr><th>Page</th><th>Address</th></tr></thead><tbody><tr><td>Home, opening, register</td><td>/</td></tr><tr><td>The house</td><td>/huis</td></tr><tr><td>Our story</td><td>/story</td></tr><tr><td>Shop and product page</td><td>/products, /products/{name}</td></tr><tr><td>Bag and checkout</td><td>/cart</td></tr><tr><td>Returns</td><td>/returns (also /nl/retour, /fr/retours)</td></tr><tr><td>Founding Circle and register</td><td>/circle, /founding-circle/register</td></tr><tr><td>Community, sessions, events, clubs</td><td>/community, /community/sessions, /community/events, /community/clubs</td></tr><tr><td>Dressing Room, Journal</td><td>/dressing, /journal</td></tr><tr><td>Club Corner, Contact</td><td>/corner, /contact</td></tr><tr><td>Legal</td><td>/terms, /privacy, /shipping, /care, /withdrawal</td></tr></tbody></table></div>
+<h3>Member area (/member)</h3>
+<p>Dashboard, notifications, chat, orders (view, cancel, return), passport and PDF, Founding Circle, My Heritage, register listing, Heritage Letter, email preferences, profile, security.</p>
+<h3>Admin menu</h3>
+<div class="scroll"><table><thead><tr><th>Group</th><th>Menu items</th></tr></thead><tbody><tr><td>Overview</td><td>Dashboard, Notifications, Reverb Server</td></tr><tr><td>People</td><td>Admin, Customers</td></tr><tr><td>Commerce</td><td>Orders, Returns, Product, Edition inventory</td></tr><tr><td>Community</td><td>Events, Founding Circle, Clubs, Sessions, Chat, Community</td></tr><tr><td>Content</td><td>FAQ, Contact messages, Appointments, Feedback, Dressing Room, Heritage Letter, Journal</td></tr><tr><td>Website</td><td>Home hero, Home content, Opening offer, Our story, Contact page, Bag texts, Site settings, Notification emails, Storefront access, SEO Meta, Legal Pages</td></tr><tr><td>Account</td><td>Profile &amp; Security</td></tr><tr><td>Not in the menu</td><td>Roles and Permissions: open /en/admin/roles and /en/admin/permissions</td></tr></tbody></table></div></section><section id="operate"><h2>5. How to operate it</h2>
+<h3>5.1 Products</h3>
+<ol><li>Admin > <b>Product</b> > <b>Add product</b>.</li><li><b>Basics:</b> name, slug ("Generate slug from name"), Type, Catalog status, texts, SEO.</li><li><b>Price:</b> amount, Price visibility, expected delivery, whether it grants Founding Circle access, stock or edition size, SKU, "Complete the ritual" suggestions.</li><li><b>Media:</b> primary image and gallery (max 12).</li><li><b>Sections</b> and <b>FAQ:</b> the content of the product page.</li><li><b>Publish:</b> review, choose Published, optionally "Public from".</li><li>Later: open the product > <b>Edit</b>. <b>Each tab is saved separately.</b> Options, set contents and add-ons have their own Save buttons.</li></ol>
+<div class="scroll"><table><thead><tr><th>Setting</th><th>Choices</th><th>Meaning</th></tr></thead><tbody><tr><td>Type</td><td>Simple stock</td><td>Counted stock; can have options (colour, size) with own stock and price</td></tr><tr><td>Type</td><td>Set (bundle)</td><td>One line made of other products; stock comes from them</td></tr><tr><td>Type</td><td>Limited edition</td><td>Numbered pieces; buyer picks a number</td></tr><tr><td>Catalog status</td><td>Available / Coming soon / Archived</td><td>Only Available can be bought. Coming soon shows Notify me</td></tr><tr><td>Publication</td><td>Published / Draft</td><td>Draft is invisible</td></tr><tr><td>Price visibility</td><td>Everyone / Logged-in members / Founding Circle only / Price on request / Hide price</td><td>Who cannot see the price cannot buy</td></tr></tbody></table></div>
+<p><b>Notify me:</b> open a product > Actions > Notify me. When it is Published, Available and open to everyone, press <b>Send availability email</b>. Export gives a CSV.</p>
+
+<h3>5.2 Shop switches (Admin > Storefront access)</h3>
+<p>Enable purchases, Enable registration, Edition number hold time (default 15 minutes). The .env switches MAISON_CHECKOUT_ENABLED and MAISON_REGISTRATION_ENABLED must also be true.</p>
+
+<h3>5.3 Bag and checkout</h3>
+<ul><li>Guests and members can buy. A guest bag is kept up to 30 days; a member bag is saved in the account.</li><li>A limited number is held while it is in the bag, with a countdown.</li><li>Stock, price and numbers are checked again at payment. One order, one Stripe payment, one shipment.</li><li>Unpaid orders are released after 35 minutes. Maximum 10 of one stock product.</li><li>Gift option: message on the order, packing slip without prices.</li></ul>
+
+<h3>5.4 Orders</h3>
+<p>Admin > <b>Orders</b> > open an order. Every status change needs a <b>message for the buyer</b>, which is emailed.</p>
+<div class="scroll"><table><thead><tr><th>Button</th><th>Allowed when status is</th><th>Effect</th></tr></thead><tbody><tr><td>Mark as processing</td><td>Paid</td><td>Status only</td></tr><tr><td>Mark as shipped</td><td>Paid or Processing</td><td>Starts the delivery estimate (shipped + 5 days)</td></tr><tr><td>Mark as delivered</td><td>Shipped</td><td>Sets delivery date; 14-day return period starts</td></tr><tr><td>Mark as canceled</td><td>Incomplete (unpaid)</td><td>Releases stock</td></tr><tr><td>Mark as refunded</td><td>Paid, Processing, Shipped, Delivered</td><td>Full Stripe refund, stock released</td></tr></tbody></table></div>
+<p>Also: <b>Delivered on</b> (correct the date by hand) and <b>Packing slip</b>.</p>
+
+<h3>5.5 Cancel and return</h3>
+<div class="flow"><span>Requested</span><i>→</i><span>Approved</span><i>→</i><span>In transit</span><i>→</i><span>Received</span><i>→</i><span>Refunded / Partially refunded</span></div>
+<p><b>Before shipping:</b> member presses <b>Cancel order</b> and gets a full refund. No return is needed.</p>
+<p><b>Customer (member):</b> Account > Orders > Return items > choose items and quantity > reason (optional; damaged needs 1-3 photos) > tick confirm > Confirm return. After approval the customer sends the parcel within 14 days and adds tracking.</p>
+<p><b>Guest:</b> /returns > order number + email > a secure link is emailed (valid 48 hours).</p>
+<p><b>Admin > Returns > open the return:</b></p>
+<div class="scroll"><table><thead><tr><th>Button</th><th>Available when</th><th>What it does</th><th>Email</th></tr></thead><tbody><tr><td>Approve return</td><td>Requested</td><td>Customer may ship. For set items you type the refund amount here</td><td>Approved</td></tr><tr><td>Cancel</td><td>Requested</td><td>Closes the return</td><td>-</td></tr><tr><td>Save tracking</td><td>Approved, In transit</td><td>Sets In transit (do this if the customer sent none)</td><td>-</td></tr><tr><td>Mark as received</td><td>In transit</td><td>Parcel arrived</td><td>R2</td></tr><tr><td>Complete refund</td><td>In transit, Received</td><td>Stripe refund, items back in stock, number freed</td><td>R3</td></tr><tr><td>Partial refund (goodwill)</td><td>In transit, Received</td><td>Amount + reason; no restock; number kept</td><td>R4</td></tr><tr><td>Decline</td><td>Any open status</td><td>Reason required; number restored</td><td>R4</td></tr><tr><td>Extend deadline</td><td>On a return page</td><td>Changes the return deadline of that order</td><td>-</td></tr><tr><td>Add note</td><td>Always</td><td>Internal log</td><td>-</td></tr></tbody></table></div>
+<p>R1 (request received) goes to the customer and A1 to the team as soon as the return is submitted.</p>
+<p><b>Founding number:</b> requested = Returning (public: Reserved) · full refund = Available, name removed · partial, declined or cancelled = stays with the owner.</p>
+
+<h3>5.6 Founding Circle and register</h3>
+<ul><li>Buying the Founding Edition makes the buyer a member; the number shows as Reserved.</li><li>Delivery date + 14 days: a daily job sets it to Inscribed, shows the name and emails once.</li><li>Admin > Founding Circle: view members, assign or remove. Name register: search, assign number, hide / show again, export CSV.</li></ul>
+
+<h3>5.7 Heritage Letter, messages and alerts</h3>
+<ul><li><b>Heritage Letter:</b> list, filter and export subscribers. Three topics; all off = unsubscribed.</li><li><b>Contact messages:</b> mark New / Answered, filter by subject. Appointments and Feedback have their own menus.</li><li><b>Notification emails:</b> who gets contact, press, feedback, Club Corner, order and return alerts. Use Send test email.</li></ul>
+
+<h3>5.8 Community</h3>
+<ul><li>Sessions: members create, join, leave, chat, enter scores. Admin can cancel a session, remove a player, remove chat messages.</li><li>Events: admin creates and sets status; members RSVP.</li><li>Clubs: add, approve/reject, merge, publish, import (download the template first), export Excel/CSV.</li><li>Community: publish official posts, hide posts, resolve reports.</li></ul>
+
+<h3>5.9 Website content</h3>
+<p>Home hero, Home content, Our story, Contact page, Opening offer, Bag texts, FAQ, Journal, Dressing Room, Legal pages, SEO and Site settings each have their own admin page. Write Dutch first; DeepL fills EN and FR through the queue; correct them in the Translations dialog.</p>
+
+<h3>5.10 Automatic jobs</h3>
+<div class="scroll"><table><thead><tr><th>Job</th><th>How often</th></tr></thead><tbody><tr><td>Release expired number holds</td><td>every minute</td></tr><tr><td>Cancel unpaid orders, clean imports and exports</td><td>every 5 minutes</td></tr><tr><td>Session reminders, open-spot alerts, match cards</td><td>every 15 minutes</td></tr><tr><td>Session chat digest</td><td>every 30 minutes</td></tr><tr><td>Guest bag clean-up</td><td>hourly</td></tr><tr><td>30-day follow-up email, return digest, register inscription, SEO, pruning</td><td>daily</td></tr></tbody></table></div>
+<p>Nothing on this list happens if the scheduler is not running.</p></section><section id="brief"><h2>6. Client briefings compared with the code</h2>
+<p><span class="tag ok">Found in code</span> means the feature exists. It does not mean it passed testing; that is what section 7 is for.</p>
+<div class="scroll"><table><thead><tr><th>Briefing item</th><th>State</th><th>Note</th></tr></thead><tbody><tr><td>Customer returns (14 days, emails, admin)</td><td><span class="tag ok">Found in code</span></td><td>Extra "Approve" step before the customer can add tracking. Not in the briefing; tell the client.</td></tr><tr><td>"Admin can extend the deadline for one order"</td><td><span class="tag warn">Partly</span></td><td>Only from an existing return page. After the period ends, with no return yet, there is no button.</td></tr><tr><td>Set return refunded in proportion to separate prices</td><td><span class="tag warn">Different</span></td><td>Admin types the amount.</td></tr><tr><td>R4 "simply reply to this email"</td><td><span class="tag warn">Problem</span></td><td>The return emails set no reply-to, so replies go to the sender (no-reply@).</td></tr><tr><td>Returnable by guests</td><td><span class="tag ok">Found in code</span></td><td>Guests cannot cancel before shipping by themselves.</td></tr><tr><td>Register statuses and inscription email</td><td><span class="tag ok">Found in code</span></td><td></td></tr><tr><td>Shopping bag, gift, suggestions, countdown, GA4 events</td><td><span class="tag ok">Found in code</span></td><td></td></tr><tr><td>Product "Read more" + keep hand-made translations</td><td><span class="tag ok">Found in code</span></td><td>Test carefully (your local note says translation did not work).</td></tr><tr><td>Contact page and form</td><td><span class="tag ok">Found in code</span></td><td></td></tr><tr><td>Sessions, share, chat, match card, homepage block</td><td><span class="tag ok">Found in code</span></td><td></td></tr><tr><td>Opening door and lit house</td><td><span class="tag ok">Found in code</span></td><td>Speed targets need a manual Lighthouse test.</td></tr><tr><td>Founding Edition wording everywhere</td><td><span class="tag warn">Check</span></td><td>Also check texts typed in the admin. Client asked for a list of changed places.</td></tr><tr><td>Shipping and Care copy</td><td><span class="tag warn">Check</span></td><td>The copy PDF says "contact page" for returns; the later returns briefing says My account. Compare and confirm.</td></tr><tr><td>"Our Story" video blocks</td><td><span class="tag no">Not done</span></td><td>Skipped for now; still open scope.</td></tr><tr><td>Add-ons on the limited edition</td><td><span class="tag ok">Decided: no</span></td><td></td></tr></tbody></table></div>
+<h3>Automated tests (run on 14 December 2026)</h3>
+<p>2,224 tests: 2,209 passed, <b>6 failed</b>. No code was changed for this guide.</p>
+<div class="scroll"><table><thead><tr><th>Failing test</th><th>Cause</th><th>Matters for QA?</th></tr></thead><tbody><tr><td>Admin sidebar permission check</td><td>The Orders menu item shows for dashboard.view, but the page needs orders.manage</td><td><span class="tag warn">Yes</span> for limited staff</td></tr><tr><td>Admin sidebar lists Roles and Permissions</td><td>Those two items are not in the menu</td><td><span class="tag warn">Yes</span> decide if wanted</td></tr><tr><td>Account reset covers every user link</td><td>data_exports.user_id is not handled by the account reset command</td><td><span class="tag warn">Yes</span> before using that command</td></tr><tr><td>No page-level dark class</td><td>chat-members-button.tsx adds one</td><td>Check the chat screen colours</td></tr><tr><td>Homepage sessions placement</td><td>Test still expects the old story block code; the order on the page is right</td><td>Probably an old test</td></tr><tr><td>Image list has 17 images</td><td>There are 18 now</td><td>Probably an old test</td></tr></tbody></table></div>
+<p class="note">Running the tests also deleted three committed files in storage/framework/testing. They were restored.</p>
+
+<h3>Launch checklist (from the client notes)</h3>
+<ul class="check">
+<li><label><input type="checkbox" data-k="launch-0"> <span>Stripe live keys; live webhook https://maisonanversa.com/stripe/webhook with the 13 events in docs/stripe-webhook-production.md.</span></label></li><li><label><input type="checkbox" data-k="launch-1"> <span>Turn on Apple Pay and Google Pay in Stripe and verify the domain.</span></label></li><li><label><input type="checkbox" data-k="launch-2"> <span>Google Analytics: set ANALYTICS_MEASUREMENT_ID; set 14 months data retention inside GA4.</span></label></li><li><label><input type="checkbox" data-k="launch-3"> <span>DeepL Pro key: replace DEEPL_API_KEY and remove the free host.</span></label></li><li><label><input type="checkbox" data-k="launch-4"> <span>Production: queue worker and scheduler running; MAIL, BREVO and REVERB variables set; server IP authorised in Brevo.</span></label></li><li><label><input type="checkbox" data-k="launch-5"> <span>Turn registration off before go-live (not while testing).</span></label></li><li><label><input type="checkbox" data-k="launch-6"> <span>Delete test accounts only after the client confirms that the real admin login is a different account.</span></label></li><li><label><input type="checkbox" data-k="launch-7"> <span>Nº 001 is shown as Maison Archive and is not for sale.</span></label></li><li><label><input type="checkbox" data-k="launch-8"> <span>Send the client: list of wording changes, short video of purchase to inscription and of a return, recordings of session emails.</span></label></li>
+</ul></section><section id="qa"><h2>7. QA sheet</h2>
+<p>144 test cases. P1 = must pass before launch. Your status and notes are saved in this browser only, so press <b>Export results</b> to keep a copy.</p>
+<div class="bar">
+  <select id="fArea"><option value="">All areas</option><option>Setup</option><option>Account</option><option>Product (admin)</option><option>Edition / Register</option><option>Bag &amp; checkout</option><option>Orders (admin)</option><option>Cancel before shipping</option><option>Returns</option><option>Founding Circle</option><option>Notify me</option><option>Heritage Letter / Brevo</option><option>Contact &amp; inquiries</option><option>Community</option><option>Content (admin)</option><option>Admin &amp; security</option><option>Site-wide</option><option>Known test failures</option></select>
+  <select id="fPri"><option value="">All priorities</option><option>P1</option><option>P2</option><option>P3</option></select>
+  <select id="fStat"><option value="">All statuses</option><option value="open">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+  <button id="export" type="button">Export results (CSV)</button>
+  <button id="print" type="button">Print</button>
+  <button id="reset" type="button">Clear my results</button>
+</div>
+<div id="summary" aria-live="polite"></div>
+<div class="scroll"><table id="qat"><thead><tr><th>ID</th><th>Area / priority</th><th>Test</th><th>Expected result</th><th>Status and notes</th></tr></thead><tbody>
+<tr data-id="QA-001" data-area="Setup" data-pri="P1">
+<td>QA-001</td><td>Setup<br><span class="tag no">P1</span></td>
+<td><b>Background workers are running</b><br>Run composer run dev. Start the Reverb server. Run stripe listen.</td><td>Server, queue, schedule and Vite all run without errors.</td>
+<td><select class="st" aria-label="Status QA-001"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-001"></textarea></td></tr><tr data-id="QA-002" data-area="Setup" data-pri="P1">
+<td>QA-002</td><td>Setup<br><span class="tag no">P1</span></td>
+<td><b>Brevo accepts this server</b><br>Fix authorised IPs in Brevo, then retry the failed Brevo jobs (section 2).</td><td>No new 401 error in failed jobs.</td>
+<td><select class="st" aria-label="Status QA-002"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-002"></textarea></td></tr><tr data-id="QA-003" data-area="Setup" data-pri="P1">
+<td>QA-003</td><td>Setup<br><span class="tag no">P1</span></td>
+<td><b>Stripe webhook arrives</b><br>Make one test payment. Watch the stripe listen window.</td><td>checkout.session.completed shows [200].</td>
+<td><select class="st" aria-label="Status QA-003"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-003"></textarea></td></tr><tr data-id="QA-004" data-area="Setup" data-pri="P1">
+<td>QA-004</td><td>Setup<br><span class="tag no">P1</span></td>
+<td><b>Heritage Nº 001 price is visible</b><br>Admin &gt; Product &gt; Heritage Nº 001 &gt; Price &gt; Price visibility = Everyone. Check in a private window.</td><td>Guest sees €249 and the reserve button.</td>
+<td><select class="st" aria-label="Status QA-004"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-004"></textarea></td></tr><tr data-id="QA-005" data-area="Setup" data-pri="P1">
+<td>QA-005</td><td>Setup<br><span class="tag no">P1</span></td>
+<td><b>Return address is set</b><br>Admin &gt; Site settings &gt; Returns &gt; Return address + Return window 14.</td><td>Return page and return emails show the full street address.</td>
+<td><select class="st" aria-label="Status QA-005"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-005"></textarea></td></tr><tr data-id="QA-006" data-area="Setup" data-pri="P1">
+<td>QA-006</td><td>Setup<br><span class="tag no">P1</span></td>
+<td><b>Team inboxes are set</b><br>Admin &gt; Notification emails &gt; Add email, tick New orders and Returns. Use Send test email.</td><td>Test email arrives.</td>
+<td><select class="st" aria-label="Status QA-006"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-006"></textarea></td></tr><tr data-id="QA-007" data-area="Account" data-pri="P1">
+<td>QA-007</td><td>Account<br><span class="tag no">P1</span></td>
+<td><b>Register a new customer</b><br>Open the site as guest, open the account window, register.</td><td>Account created; verification email arrives; member area opens after verifying.</td>
+<td><select class="st" aria-label="Status QA-007"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-007"></textarea></td></tr><tr data-id="QA-008" data-area="Account" data-pri="P1">
+<td>QA-008</td><td>Account<br><span class="tag no">P1</span></td>
+<td><b>Log in and log out</b><br>Log in with the new customer, then log out.</td><td>Both work; member pages ask for login after logout.</td>
+<td><select class="st" aria-label="Status QA-008"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-008"></textarea></td></tr><tr data-id="QA-009" data-area="Account" data-pri="P2">
+<td>QA-009</td><td>Account<br><span class="tag warn">P2</span></td>
+<td><b>Forgot password (code by email)</b><br>Use Forgot password, enter the code from the email, set a new password.</td><td>Login works with the new password only.</td>
+<td><select class="st" aria-label="Status QA-009"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-009"></textarea></td></tr><tr data-id="QA-010" data-area="Account" data-pri="P2">
+<td>QA-010</td><td>Account<br><span class="tag warn">P2</span></td>
+<td><b>Edit profile</b><br>Member &gt; Profile &amp; account. Change name, language.</td><td>Saved and shown after reload.</td>
+<td><select class="st" aria-label="Status QA-010"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-010"></textarea></td></tr><tr data-id="QA-011" data-area="Account" data-pri="P3">
+<td>QA-011</td><td>Account<br><span class="tag ok">P3</span></td>
+<td><b>Two-factor login</b><br>Member &gt; Security, turn on two-factor, log in again.</td><td>A code is asked at login.</td>
+<td><select class="st" aria-label="Status QA-011"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-011"></textarea></td></tr><tr data-id="QA-012" data-area="Account" data-pri="P2">
+<td>QA-012</td><td>Account<br><span class="tag warn">P2</span></td>
+<td><b>Deactivate account</b><br>Use a throwaway account: Profile &gt; deactivate.</td><td>Cannot log in afterwards.</td>
+<td><select class="st" aria-label="Status QA-012"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-012"></textarea></td></tr><tr data-id="QA-013" data-area="Account" data-pri="P2">
+<td>QA-013</td><td>Account<br><span class="tag warn">P2</span></td>
+<td><b>Registration switch</b><br>Admin &gt; Storefront access &gt; Enable registration off.</td><td>No new sign-up possible; existing logins work. Turn it back on.</td>
+<td><select class="st" aria-label="Status QA-013"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-013"></textarea></td></tr><tr data-id="QA-014" data-area="Product (admin)" data-pri="P1">
+<td>QA-014</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Create a simple product</b><br>Admin &gt; Product &gt; Add product. Type Simple stock. Fill Basics, Price, Media, Sections, FAQ, Publish.</td><td>Product appears in admin list and on /nl/products.</td>
+<td><select class="st" aria-label="Status QA-014"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-014"></textarea></td></tr><tr data-id="QA-015" data-area="Product (admin)" data-pri="P1">
+<td>QA-015</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Draft product is hidden</b><br>Leave a product as Draft.</td><td>Not in the shop and its URL does not open for a guest.</td>
+<td><select class="st" aria-label="Status QA-015"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-015"></textarea></td></tr><tr data-id="QA-016" data-area="Product (admin)" data-pri="P1">
+<td>QA-016</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Coming soon</b><br>Set Catalog status = Coming soon.</td><td>Shows Coming soon and Notify me; cannot be added to bag.</td>
+<td><select class="st" aria-label="Status QA-016"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-016"></textarea></td></tr><tr data-id="QA-017" data-area="Product (admin)" data-pri="P2">
+<td>QA-017</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Archived</b><br>Set Catalog status = Archived.</td><td>Cannot be bought.</td>
+<td><select class="st" aria-label="Status QA-017"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-017"></textarea></td></tr><tr data-id="QA-018" data-area="Product (admin)" data-pri="P1">
+<td>QA-018</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Options (colour / size)</b><br>On a simple product add 2 options with own stock and one own price; Save options.</td><td>Buyer must choose an option; price and stock follow the option.</td>
+<td><select class="st" aria-label="Status QA-018"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-018"></textarea></td></tr><tr data-id="QA-019" data-area="Product (admin)" data-pri="P1">
+<td>QA-019</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Stock limit</b><br>Set stock 2, try to buy 3.</td><td>Message &quot;Only 2 of … left&quot;; no overselling.</td>
+<td><select class="st" aria-label="Status QA-019"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-019"></textarea></td></tr><tr data-id="QA-020" data-area="Product (admin)" data-pri="P2">
+<td>QA-020</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Sold out</b><br>Set stock 0.</td><td>Shows Sold out; cannot be added.</td>
+<td><select class="st" aria-label="Status QA-020"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-020"></textarea></td></tr><tr data-id="QA-021" data-area="Product (admin)" data-pri="P1">
+<td>QA-021</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Set (bundle)</b><br>Create Type Set; add 2 products in Set contents; Save set contents.</td><td>Product page lists what is included; buying it reduces stock of each child.</td>
+<td><select class="st" aria-label="Status QA-021"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-021"></textarea></td></tr><tr data-id="QA-022" data-area="Product (admin)" data-pri="P2">
+<td>QA-022</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Optional add-ons</b><br>On a simple product add an add-on; tick it on the product page.</td><td>Add-on goes into the bag as its own line. (Not used on the limited edition.)</td>
+<td><select class="st" aria-label="Status QA-022"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-022"></textarea></td></tr><tr data-id="QA-023" data-area="Product (admin)" data-pri="P2">
+<td>QA-023</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Complete the ritual</b><br>Choose up to 2 suggestions on the product (Price step).</td><td>Suggestions show in the bag panel.</td>
+<td><select class="st" aria-label="Status QA-023"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-023"></textarea></td></tr><tr data-id="QA-024" data-area="Product (admin)" data-pri="P1">
+<td>QA-024</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Price visibility: 5 levels</b><br>Test Everyone, Logged-in members, Founding Circle only, Price on request, Hide price. Check as guest, member, circle member.</td><td>Only allowed users see the price and can buy. Admins always see it, so do not test this as admin.</td>
+<td><select class="st" aria-label="Status QA-024"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-024"></textarea></td></tr><tr data-id="QA-025" data-area="Product (admin)" data-pri="P2">
+<td>QA-025</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Public from (early access)</b><br>Set Public from = 48 hours from now.</td><td>Only Founding Circle and staff see/buy it until then.</td>
+<td><select class="st" aria-label="Status QA-025"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-025"></textarea></td></tr><tr data-id="QA-026" data-area="Product (admin)" data-pri="P2">
+<td>QA-026</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Product FAQ and sections</b><br>Add FAQ questions and page sections, hide one section.</td><td>Visible items show on the product page; hidden one does not.</td>
+<td><select class="st" aria-label="Status QA-026"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-026"></textarea></td></tr><tr data-id="QA-027" data-area="Product (admin)" data-pri="P2">
+<td>QA-027</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Read more (extended description)</b><br>Fill Extended description with ## subheadings; save.</td><td>&quot;Lees meer&quot; link opens and closes; no link when the field is empty.</td>
+<td><select class="st" aria-label="Status QA-027"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-027"></textarea></td></tr><tr data-id="QA-028" data-area="Product (admin)" data-pri="P1">
+<td>QA-028</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Translations are not overwritten</b><br>Translate, correct one EN field by hand, save the Dutch product again without changing that text.</td><td>Your hand-made translation stays.</td>
+<td><select class="st" aria-label="Status QA-028"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-028"></textarea></td></tr><tr data-id="QA-029" data-area="Product (admin)" data-pri="P1">
+<td>QA-029</td><td>Product (admin)<br><span class="tag no">P1</span></td>
+<td><b>Translation after source change</b><br>Change the Dutch extended description and save; wait for the queue.</td><td>EN and FR update, except fields you corrected by hand (check what happens to those and note it).</td>
+<td><select class="st" aria-label="Status QA-029"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-029"></textarea></td></tr><tr data-id="QA-030" data-area="Product (admin)" data-pri="P2">
+<td>QA-030</td><td>Product (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Image upload</b><br>Upload primary image, gallery (max 12), OG image.</td><td>Images show on product page and share preview.</td>
+<td><select class="st" aria-label="Status QA-030"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-030"></textarea></td></tr><tr data-id="QA-031" data-area="Product (admin)" data-pri="P3">
+<td>QA-031</td><td>Product (admin)<br><span class="tag ok">P3</span></td>
+<td><b>Delete a product</b><br>Delete an unsold test product, then try one that has orders.</td><td>Unsold is deleted (its Brevo list too); sold one is refused.</td>
+<td><select class="st" aria-label="Status QA-031"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-031"></textarea></td></tr><tr data-id="QA-032" data-area="Edition / Register" data-pri="P1">
+<td>QA-032</td><td>Edition / Register<br><span class="tag no">P1</span></td>
+<td><b>Edition inventory</b><br>Admin &gt; Edition inventory. Filter by status.</td><td>100 numbers; Nº 001 is archive and not for sale.</td>
+<td><select class="st" aria-label="Status QA-032"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-032"></textarea></td></tr><tr data-id="QA-033" data-area="Edition / Register" data-pri="P1">
+<td>QA-033</td><td>Edition / Register<br><span class="tag no">P1</span></td>
+<td><b>Number is held in the bag</b><br>Add Nº 005 to bag. Look at the product page in another browser.</td><td>Countdown shows; other visitor cannot choose 005.</td>
+<td><select class="st" aria-label="Status QA-033"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-033"></textarea></td></tr><tr data-id="QA-034" data-area="Edition / Register" data-pri="P1">
+<td>QA-034</td><td>Edition / Register<br><span class="tag no">P1</span></td>
+<td><b>Hold expires</b><br>Admin &gt; Storefront access &gt; hold time 1 minute, wait 2 minutes (scheduler on).</td><td>Number is available again; bag asks to choose again. Put hold back to 15.</td>
+<td><select class="st" aria-label="Status QA-034"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-034"></textarea></td></tr><tr data-id="QA-035" data-area="Edition / Register" data-pri="P1">
+<td>QA-035</td><td>Edition / Register<br><span class="tag no">P1</span></td>
+<td><b>Two buyers, same number</b><br>Two browsers try the same number.</td><td>Only one succeeds; the other gets a clear message.</td>
+<td><select class="st" aria-label="Status QA-035"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-035"></textarea></td></tr><tr data-id="QA-036" data-area="Edition / Register" data-pri="P2">
+<td>QA-036</td><td>Edition / Register<br><span class="tag warn">P2</span></td>
+<td><b>Founding Edition wording</b><br>Read banner, product page, home, FAQ, meta titles in NL/EN/FR.</td><td>&quot;Limited to 100&quot; always appears together with &quot;Founding Edition&quot;.</td>
+<td><select class="st" aria-label="Status QA-036"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-036"></textarea></td></tr><tr data-id="QA-037" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-037</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Guest buys one product</b><br>Private window: add to bag &gt; Checkout &gt; fill details &gt; pay with 4242 4242 4242 4242.</td><td>Success page; order in admin; confirmation email; bag is empty.</td>
+<td><select class="st" aria-label="Status QA-037"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-037"></textarea></td></tr><tr data-id="QA-038" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-038</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Member buys several items</b><br>Bag with racket (number) + simple product + set. Pay once.</td><td>One order with all lines, one payment, correct total incl. VAT.</td>
+<td><select class="st" aria-label="Status QA-038"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-038"></textarea></td></tr><tr data-id="QA-039" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-039</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Declined card</b><br>Pay with 4000 0000 0000 0002.</td><td>No paid order; bag still there.</td>
+<td><select class="st" aria-label="Status QA-039"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-039"></textarea></td></tr><tr data-id="QA-040" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-040</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Back from Stripe without paying</b><br>Press back / cancel on Stripe, then checkout again.</td><td>No double stock or number hold.</td>
+<td><select class="st" aria-label="Status QA-040"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-040"></textarea></td></tr><tr data-id="QA-041" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-041</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Unpaid order is released</b><br>Start checkout, do not pay, wait 35+ minutes.</td><td>Order is cancelled; stock and number are back on sale.</td>
+<td><select class="st" aria-label="Status QA-041"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-041"></textarea></td></tr><tr data-id="QA-042" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-042</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>3-D Secure card</b><br>Pay with 4000 0025 0000 3155.</td><td>Authentication window, then success.</td>
+<td><select class="st" aria-label="Status QA-042"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-042"></textarea></td></tr><tr data-id="QA-043" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-043</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Bancontact</b><br>Choose Bancontact on Stripe (test mode).</td><td>Authorise works; order becomes paid.</td>
+<td><select class="st" aria-label="Status QA-043"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-043"></textarea></td></tr><tr data-id="QA-044" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-044</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Gift option</b><br>Tick &quot;This is a gift&quot;, write a message.</td><td>Message shows on the admin order; packing slip has no prices.</td>
+<td><select class="st" aria-label="Status QA-044"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-044"></textarea></td></tr><tr data-id="QA-045" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-045</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Guest bag is kept</b><br>Add items as guest, close and reopen the browser.</td><td>Bag is still there (kept up to 30 days).</td>
+<td><select class="st" aria-label="Status QA-045"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-045"></textarea></td></tr><tr data-id="QA-046" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-046</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Guest bag joins the account</b><br>Add as guest, then log in.</td><td>Items are in the member bag.</td>
+<td><select class="st" aria-label="Status QA-046"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-046"></textarea></td></tr><tr data-id="QA-047" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-047</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Guest claims an account</b><br>After a guest purchase open the invitation email.</td><td>Account can be created and shows the order.</td>
+<td><select class="st" aria-label="Status QA-047"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-047"></textarea></td></tr><tr data-id="QA-048" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-048</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Purchases switch</b><br>Admin &gt; Storefront access &gt; Enable purchases off.</td><td>Bag icon and all buy buttons hidden; checkout blocked. Turn back on.</td>
+<td><select class="st" aria-label="Status QA-048"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-048"></textarea></td></tr><tr data-id="QA-049" data-area="Bag &amp; checkout" data-pri="P1">
+<td>QA-049</td><td>Bag &amp; checkout<br><span class="tag no">P1</span></td>
+<td><b>Price changed after adding to bag</b><br>Add to bag, change price in admin, checkout.</td><td>Buyer is told / new price is used; never a silent wrong amount.</td>
+<td><select class="st" aria-label="Status QA-049"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-049"></textarea></td></tr><tr data-id="QA-050" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-050</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Country limit</b><br>Try a delivery country outside the EU list.</td><td>Not selectable / rejected.</td>
+<td><select class="st" aria-label="Status QA-050"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-050"></textarea></td></tr><tr data-id="QA-051" data-area="Bag &amp; checkout" data-pri="P2">
+<td>QA-051</td><td>Bag &amp; checkout<br><span class="tag warn">P2</span></td>
+<td><b>Terms box required</b><br>Checkout without ticking Terms &amp; Return Policy.</td><td>Cannot pay.</td>
+<td><select class="st" aria-label="Status QA-051"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-051"></textarea></td></tr><tr data-id="QA-052" data-area="Orders (admin)" data-pri="P1">
+<td>QA-052</td><td>Orders (admin)<br><span class="tag no">P1</span></td>
+<td><b>Paid order appears</b><br>Admin &gt; Orders.</td><td>Status Paid, payment details and Stripe ids shown; admin email received.</td>
+<td><select class="st" aria-label="Status QA-052"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-052"></textarea></td></tr><tr data-id="QA-053" data-area="Orders (admin)" data-pri="P1">
+<td>QA-053</td><td>Orders (admin)<br><span class="tag no">P1</span></td>
+<td><b>Processing &gt; Shipped &gt; Delivered</b><br>Open order, Mark as processing / shipped / delivered; write a message each time.</td><td>Status and timeline update; buyer gets an email each time.</td>
+<td><select class="st" aria-label="Status QA-053"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-053"></textarea></td></tr><tr data-id="QA-054" data-area="Orders (admin)" data-pri="P2">
+<td>QA-054</td><td>Orders (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Message is required</b><br>Try a status change with an empty message.</td><td>Refused with a message.</td>
+<td><select class="st" aria-label="Status QA-054"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-054"></textarea></td></tr><tr data-id="QA-055" data-area="Orders (admin)" data-pri="P2">
+<td>QA-055</td><td>Orders (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Delivery date by hand</b><br>Set &quot;Delivered on&quot; and Save.</td><td>Return deadline on the order follows this date.</td>
+<td><select class="st" aria-label="Status QA-055"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-055"></textarea></td></tr><tr data-id="QA-056" data-area="Orders (admin)" data-pri="P2">
+<td>QA-056</td><td>Orders (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Packing slip</b><br>Open Packing slip for a normal and a gift order.</td><td>Correct items and numbers; gift slip has no prices.</td>
+<td><select class="st" aria-label="Status QA-056"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-056"></textarea></td></tr><tr data-id="QA-057" data-area="Orders (admin)" data-pri="P1">
+<td>QA-057</td><td>Orders (admin)<br><span class="tag no">P1</span></td>
+<td><b>Full refund from the order</b><br>Paid order: Mark as refunded + message.</td><td>Money refunded in Stripe; stock/number free; buyer emailed.</td>
+<td><select class="st" aria-label="Status QA-057"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-057"></textarea></td></tr><tr data-id="QA-058" data-area="Orders (admin)" data-pri="P2">
+<td>QA-058</td><td>Orders (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Cancel an incomplete order</b><br>Mark as canceled on an Incomplete order.</td><td>Stock/number released.</td>
+<td><select class="st" aria-label="Status QA-058"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-058"></textarea></td></tr><tr data-id="QA-059" data-area="Orders (admin)" data-pri="P2">
+<td>QA-059</td><td>Orders (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Refund made in Stripe Dashboard</b><br>Refund the full payment inside Stripe.</td><td>Site order becomes Refunded once; stock restored once.</td>
+<td><select class="st" aria-label="Status QA-059"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-059"></textarea></td></tr><tr data-id="QA-060" data-area="Cancel before shipping" data-pri="P1">
+<td>QA-060</td><td>Cancel before shipping<br><span class="tag no">P1</span></td>
+<td><b>Member cancels a paid order</b><br>Member &gt; Orders &gt; open unshipped order &gt; Cancel order.</td><td>Full refund; stock/number free; no return needed.</td>
+<td><select class="st" aria-label="Status QA-060"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-060"></textarea></td></tr><tr data-id="QA-061" data-area="Cancel before shipping" data-pri="P1">
+<td>QA-061</td><td>Cancel before shipping<br><span class="tag no">P1</span></td>
+<td><b>No cancel after shipping</b><br>Open a shipped order.</td><td>No Cancel button; Return items instead.</td>
+<td><select class="st" aria-label="Status QA-061"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-061"></textarea></td></tr><tr data-id="QA-062" data-area="Cancel before shipping" data-pri="P2">
+<td>QA-062</td><td>Cancel before shipping<br><span class="tag warn">P2</span></td>
+<td><b>Guest wants to cancel</b><br>Guest order, not shipped.</td><td>There is no self-cancel for guests: admin uses Mark as refunded. Confirm client accepts this.</td>
+<td><select class="st" aria-label="Status QA-062"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-062"></textarea></td></tr><tr data-id="QA-063" data-area="Returns" data-pri="P1">
+<td>QA-063</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Return button within 14 days</b><br>Order Delivered today. Member &gt; Orders.</td><td>Return items + &quot;Return possible until&quot; = delivery date + 14.</td>
+<td><select class="st" aria-label="Status QA-063"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-063"></textarea></td></tr><tr data-id="QA-064" data-area="Returns" data-pri="P1">
+<td>QA-064</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Period ended</b><br>Set Delivered on = 15 days ago.</td><td>Button gone; &quot;return period has ended&quot; + contact link.</td>
+<td><select class="st" aria-label="Status QA-064"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-064"></textarea></td></tr><tr data-id="QA-065" data-area="Returns" data-pri="P1">
+<td>QA-065</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Return wizard</b><br>Items &gt; Reason &gt; Confirm. Submit.</td><td>Number MA-R-000x; status Requested; customer email R1; team email A1.</td>
+<td><select class="st" aria-label="Status QA-065"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-065"></textarea></td></tr><tr data-id="QA-066" data-area="Returns" data-pri="P1">
+<td>QA-066</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Damaged reason needs photos</b><br>Choose damaged; try without photo, then with 1-3, then 4.</td><td>Needs 1 to 3 photos; we pay return shipping.</td>
+<td><select class="st" aria-label="Status QA-066"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-066"></textarea></td></tr><tr data-id="QA-067" data-area="Returns" data-pri="P1">
+<td>QA-067</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Admin approves</b><br>Admin &gt; Returns &gt; open &gt; Approve return.</td><td>Status Approved; customer gets approval email; tracking now possible.</td>
+<td><select class="st" aria-label="Status QA-067"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-067"></textarea></td></tr><tr data-id="QA-068" data-area="Returns" data-pri="P1">
+<td>QA-068</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Customer adds tracking</b><br>Open the return, add carrier + number.</td><td>Status In transit.</td>
+<td><select class="st" aria-label="Status QA-068"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-068"></textarea></td></tr><tr data-id="QA-069" data-area="Returns" data-pri="P1">
+<td>QA-069</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Admin adds tracking for customer</b><br>Customer sent no tracking: admin fills Carrier + Tracking number &gt; Save tracking.</td><td>Status In transit (needed before Mark as received).</td>
+<td><select class="st" aria-label="Status QA-069"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-069"></textarea></td></tr><tr data-id="QA-070" data-area="Returns" data-pri="P1">
+<td>QA-070</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Mark as received</b><br>Press Mark as received.</td><td>Status Received; email R2.</td>
+<td><select class="st" aria-label="Status QA-070"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-070"></textarea></td></tr><tr data-id="QA-071" data-area="Returns" data-pri="P1">
+<td>QA-071</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Full refund</b><br>Complete refund.</td><td>Stripe refund with right amount; email R3; stock/number back.</td>
+<td><select class="st" aria-label="Status QA-071"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-071"></textarea></td></tr><tr data-id="QA-072" data-area="Returns" data-pri="P1">
+<td>QA-072</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Partial (goodwill) refund</b><br>Enter amount + reason.</td><td>That amount refunded; no restock; racket keeps its number; email R4.</td>
+<td><select class="st" aria-label="Status QA-072"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-072"></textarea></td></tr><tr data-id="QA-073" data-area="Returns" data-pri="P1">
+<td>QA-073</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Decline</b><br>Decline with a reason.</td><td>Status Declined; email R4; number back to Reserved.</td>
+<td><select class="st" aria-label="Status QA-073"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-073"></textarea></td></tr><tr data-id="QA-074" data-area="Returns" data-pri="P2">
+<td>QA-074</td><td>Returns<br><span class="tag warn">P2</span></td>
+<td><b>Customer withdraws</b><br>Cancel return while status is Requested.</td><td>Status Canceled; no refund; button returns.</td>
+<td><select class="st" aria-label="Status QA-074"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-074"></textarea></td></tr><tr data-id="QA-075" data-area="Returns" data-pri="P1">
+<td>QA-075</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Partial items</b><br>Order with 3 items: return 1. Later return another.</td><td>Only chosen item refunded/restocked; returned one cannot be chosen again.</td>
+<td><select class="st" aria-label="Status QA-075"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-075"></textarea></td></tr><tr data-id="QA-076" data-area="Returns" data-pri="P1">
+<td>QA-076</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Set child return</b><br>Return one item from a Set.</td><td>Admin must type the refund amount on approve; only that child is restocked.</td>
+<td><select class="st" aria-label="Status QA-076"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-076"></textarea></td></tr><tr data-id="QA-077" data-area="Returns" data-pri="P1">
+<td>QA-077</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Accessory only, racket kept</b><br>Return only the accessory from an order with the racket.</td><td>Racket number is NOT shown as returning.</td>
+<td><select class="st" aria-label="Status QA-077"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-077"></textarea></td></tr><tr data-id="QA-078" data-area="Returns" data-pri="P1">
+<td>QA-078</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Guest return</b><br>Open /nl/returns logged out &gt; order number + email &gt; open emailed link.</td><td>Return form opens; link works for 48 hours only.</td>
+<td><select class="st" aria-label="Status QA-078"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-078"></textarea></td></tr><tr data-id="QA-079" data-area="Returns" data-pri="P2">
+<td>QA-079</td><td>Returns<br><span class="tag warn">P2</span></td>
+<td><b>Guest link for account order</b><br>Use an account order number in the guest form.</td><td>No guest link is issued.</td>
+<td><select class="st" aria-label="Status QA-079"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-079"></textarea></td></tr><tr data-id="QA-080" data-area="Returns" data-pri="P2">
+<td>QA-080</td><td>Returns<br><span class="tag warn">P2</span></td>
+<td><b>Extend deadline</b><br>On an existing return page set a new deadline.</td><td>Order deadline changes. Note: an order with no return cannot be extended from the admin.</td>
+<td><select class="st" aria-label="Status QA-080"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-080"></textarea></td></tr><tr data-id="QA-081" data-area="Returns" data-pri="P2">
+<td>QA-081</td><td>Returns<br><span class="tag warn">P2</span></td>
+<td><b>Admin note and log</b><br>Add note.</td><td>Note in the log with time and user.</td>
+<td><select class="st" aria-label="Status QA-081"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-081"></textarea></td></tr><tr data-id="QA-082" data-area="Returns" data-pri="P2">
+<td>QA-082</td><td>Returns<br><span class="tag warn">P2</span></td>
+<td><b>Return emails in 3 languages</b><br>Repeat R1-R4 for NL, EN, FR orders.</td><td>Correct language and amounts.</td>
+<td><select class="st" aria-label="Status QA-082"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-082"></textarea></td></tr><tr data-id="QA-083" data-area="Returns" data-pri="P1">
+<td>QA-083</td><td>Returns<br><span class="tag no">P1</span></td>
+<td><b>Reply to R4 email</b><br>Press reply on the decision email.</td><td>Reply reaches a real inbox. (Code sets no reply-to: expected to FAIL while sender is no-reply@.)</td>
+<td><select class="st" aria-label="Status QA-083"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-083"></textarea></td></tr><tr data-id="QA-084" data-area="Returns" data-pri="P3">
+<td>QA-084</td><td>Returns<br><span class="tag ok">P3</span></td>
+<td><b>Daily return digest</b><br>Run php artisan returns:send-admin-digest with a return due within 3 days.</td><td>Team gets the digest.</td>
+<td><select class="st" aria-label="Status QA-084"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-084"></textarea></td></tr><tr data-id="QA-085" data-area="Founding Circle" data-pri="P1">
+<td>QA-085</td><td>Founding Circle<br><span class="tag no">P1</span></td>
+<td><b>Buyer joins the Circle</b><br>Buy the racket with a member account.</td><td>Member gets Founding Circle menu, passport, number; register shows Reserved.</td>
+<td><select class="st" aria-label="Status QA-085"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-085"></textarea></td></tr><tr data-id="QA-086" data-area="Founding Circle" data-pri="P1">
+<td>QA-086</td><td>Founding Circle<br><span class="tag no">P1</span></td>
+<td><b>Becomes Inscribed</b><br>Delivered on = 15 days ago, run php artisan founding-circle:promote-inscriptions.</td><td>Name shows on public register; inscription email once, in buyer language.</td>
+<td><select class="st" aria-label="Status QA-086"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-086"></textarea></td></tr><tr data-id="QA-087" data-area="Founding Circle" data-pri="P2">
+<td>QA-087</td><td>Founding Circle<br><span class="tag warn">P2</span></td>
+<td><b>Listing privacy</b><br>Member &gt; Register listing: change visibility.</td><td>Public register shows full / initials / private as chosen.</td>
+<td><select class="st" aria-label="Status QA-087"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-087"></textarea></td></tr><tr data-id="QA-088" data-area="Founding Circle" data-pri="P1">
+<td>QA-088</td><td>Founding Circle<br><span class="tag no">P1</span></td>
+<td><b>Return frees the number</b><br>Full refund of the racket.</td><td>Number Available; name removed.</td>
+<td><select class="st" aria-label="Status QA-088"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-088"></textarea></td></tr><tr data-id="QA-089" data-area="Founding Circle" data-pri="P2">
+<td>QA-089</td><td>Founding Circle<br><span class="tag warn">P2</span></td>
+<td><b>Assign / remove by admin</b><br>Admin &gt; Founding Circle: assign a customer, then remove.</td><td>Register and member area follow.</td>
+<td><select class="st" aria-label="Status QA-089"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-089"></textarea></td></tr><tr data-id="QA-090" data-area="Founding Circle" data-pri="P2">
+<td>QA-090</td><td>Founding Circle<br><span class="tag warn">P2</span></td>
+<td><b>Register export</b><br>Name register &gt; Export CSV.</td><td>File opens with correct rows.</td>
+<td><select class="st" aria-label="Status QA-090"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-090"></textarea></td></tr><tr data-id="QA-091" data-area="Founding Circle" data-pri="P2">
+<td>QA-091</td><td>Founding Circle<br><span class="tag warn">P2</span></td>
+<td><b>Passport PDF and verify link</b><br>Member &gt; passport &gt; download; open the verify link/QR.</td><td>PDF correct; verify page confirms the number.</td>
+<td><select class="st" aria-label="Status QA-091"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-091"></textarea></td></tr><tr data-id="QA-092" data-area="Notify me" data-pri="P1">
+<td>QA-092</td><td>Notify me<br><span class="tag no">P1</span></td>
+<td><b>Sign up on coming soon</b><br>Enter email on a Coming soon product.</td><td>Confirmation email; team alert; Brevo waiting list gets the contact.</td>
+<td><select class="st" aria-label="Status QA-092"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-092"></textarea></td></tr><tr data-id="QA-093" data-area="Notify me" data-pri="P2">
+<td>QA-093</td><td>Notify me<br><span class="tag warn">P2</span></td>
+<td><b>Sign up twice</b><br>Same email again.</td><td>No second row, no second email.</td>
+<td><select class="st" aria-label="Status QA-093"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-093"></textarea></td></tr><tr data-id="QA-094" data-area="Notify me" data-pri="P2">
+<td>QA-094</td><td>Notify me<br><span class="tag warn">P2</span></td>
+<td><b>Unsubscribe</b><br>Click unsubscribe link in the email.</td><td>Signup removed; contact leaves the waiting list.</td>
+<td><select class="st" aria-label="Status QA-094"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-094"></textarea></td></tr><tr data-id="QA-095" data-area="Notify me" data-pri="P1">
+<td>QA-095</td><td>Notify me<br><span class="tag no">P1</span></td>
+<td><b>Send availability email</b><br>Set product Published + Active + open to everyone; Notify me page &gt; Send availability email.</td><td>Each person gets one email, once.</td>
+<td><select class="st" aria-label="Status QA-095"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-095"></textarea></td></tr><tr data-id="QA-096" data-area="Notify me" data-pri="P3">
+<td>QA-096</td><td>Notify me<br><span class="tag ok">P3</span></td>
+<td><b>Export signups</b><br>Press Export.</td><td>CSV downloads.</td>
+<td><select class="st" aria-label="Status QA-096"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-096"></textarea></td></tr><tr data-id="QA-097" data-area="Heritage Letter / Brevo" data-pri="P1">
+<td>QA-097</td><td>Heritage Letter / Brevo<br><span class="tag no">P1</span></td>
+<td><b>Join from the site</b><br>Sign up in the footer/header form.</td><td>Admin &gt; Heritage Letter shows it as synced; Brevo list has the contact with LANGUAGE and topics.</td>
+<td><select class="st" aria-label="Status QA-097"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-097"></textarea></td></tr><tr data-id="QA-098" data-area="Heritage Letter / Brevo" data-pri="P1">
+<td>QA-098</td><td>Heritage Letter / Brevo<br><span class="tag no">P1</span></td>
+<td><b>Welcome email</b><br>Join with a new address.</td><td>Exactly one welcome email.</td>
+<td><select class="st" aria-label="Status QA-098"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-098"></textarea></td></tr><tr data-id="QA-099" data-area="Heritage Letter / Brevo" data-pri="P2">
+<td>QA-099</td><td>Heritage Letter / Brevo<br><span class="tag warn">P2</span></td>
+<td><b>Topic preferences</b><br>Member &gt; Email preferences: switch topics off one by one.</td><td>Brevo attributes change; all off removes from the list.</td>
+<td><select class="st" aria-label="Status QA-099"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-099"></textarea></td></tr><tr data-id="QA-100" data-area="Heritage Letter / Brevo" data-pri="P2">
+<td>QA-100</td><td>Heritage Letter / Brevo<br><span class="tag warn">P2</span></td>
+<td><b>Unsubscribe link</b><br>Click unsubscribe in the welcome email.</td><td>Unsubscribed on the site and removed from the Brevo list.</td>
+<td><select class="st" aria-label="Status QA-100"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-100"></textarea></td></tr><tr data-id="QA-101" data-area="Heritage Letter / Brevo" data-pri="P1">
+<td>QA-101</td><td>Heritage Letter / Brevo<br><span class="tag no">P1</span></td>
+<td><b>First paid order creates a product list</b><br>Pay for a product never sold before.</td><td>New list (Dutch product name) in Brevo folder Products; contact has FIRSTNAME, PRODUCT, NOTE, SMS.</td>
+<td><select class="st" aria-label="Status QA-101"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-101"></textarea></td></tr><tr data-id="QA-102" data-area="Heritage Letter / Brevo" data-pri="P2">
+<td>QA-102</td><td>Heritage Letter / Brevo<br><span class="tag warn">P2</span></td>
+<td><b>Second order reuses the list</b><br>Buy the same product again.</td><td>No duplicate list.</td>
+<td><select class="st" aria-label="Status QA-102"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-102"></textarea></td></tr><tr data-id="QA-103" data-area="Heritage Letter / Brevo" data-pri="P2">
+<td>QA-103</td><td>Heritage Letter / Brevo<br><span class="tag warn">P2</span></td>
+<td><b>Bad phone number</b><br>Order with phone 123.</td><td>Contact still saved, without SMS.</td>
+<td><select class="st" aria-label="Status QA-103"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-103"></textarea></td></tr><tr data-id="QA-104" data-area="Heritage Letter / Brevo" data-pri="P2">
+<td>QA-104</td><td>Heritage Letter / Brevo<br><span class="tag warn">P2</span></td>
+<td><b>Buyer not added to newsletter</b><br>Buy without joining the Heritage Letter.</td><td>Buyer is not on the Heritage Letter list.</td>
+<td><select class="st" aria-label="Status QA-104"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-104"></textarea></td></tr><tr data-id="QA-105" data-area="Heritage Letter / Brevo" data-pri="P3">
+<td>QA-105</td><td>Heritage Letter / Brevo<br><span class="tag ok">P3</span></td>
+<td><b>Export subscribers</b><br>Admin &gt; Heritage Letter &gt; Export.</td><td>File downloads.</td>
+<td><select class="st" aria-label="Status QA-105"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-105"></textarea></td></tr><tr data-id="QA-106" data-area="Contact &amp; inquiries" data-pri="P1">
+<td>QA-106</td><td>Contact &amp; inquiries<br><span class="tag no">P1</span></td>
+<td><b>Write to the House</b><br>Contact page &gt; fill form (also as logged-in user).</td><td>Thank-you without reload; visitor confirmation; team email with reply-to visitor; saved in Admin &gt; Contact messages.</td>
+<td><select class="st" aria-label="Status QA-106"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-106"></textarea></td></tr><tr data-id="QA-107" data-area="Contact &amp; inquiries" data-pri="P2">
+<td>QA-107</td><td>Contact &amp; inquiries<br><span class="tag warn">P2</span></td>
+<td><b>Press topic</b><br>Choose Press.</td><td>Goes to the press address.</td>
+<td><select class="st" aria-label="Status QA-107"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-107"></textarea></td></tr><tr data-id="QA-108" data-area="Contact &amp; inquiries" data-pri="P2">
+<td>QA-108</td><td>Contact &amp; inquiries<br><span class="tag warn">P2</span></td>
+<td><b>Direct link</b><br>Open /nl/contact#schrijf.</td><td>Form is open.</td>
+<td><select class="st" aria-label="Status QA-108"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-108"></textarea></td></tr><tr data-id="QA-109" data-area="Contact &amp; inquiries" data-pri="P2">
+<td>QA-109</td><td>Contact &amp; inquiries<br><span class="tag warn">P2</span></td>
+<td><b>Errors and limit</b><br>Empty / short message; then send 3 times in a day.</td><td>Errors next to fields in the right language; limit message.</td>
+<td><select class="st" aria-label="Status QA-109"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-109"></textarea></td></tr><tr data-id="QA-110" data-area="Contact &amp; inquiries" data-pri="P2">
+<td>QA-110</td><td>Contact &amp; inquiries<br><span class="tag warn">P2</span></td>
+<td><b>Answered status</b><br>Admin marks New &gt; Answered; filter by subject.</td><td>Saved and filter works.</td>
+<td><select class="st" aria-label="Status QA-110"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-110"></textarea></td></tr><tr data-id="QA-111" data-area="Contact &amp; inquiries" data-pri="P2">
+<td>QA-111</td><td>Contact &amp; inquiries<br><span class="tag warn">P2</span></td>
+<td><b>Appointment / feedback forms</b><br>Send one of each.</td><td>Appear in Admin &gt; Appointments / Feedback.</td>
+<td><select class="st" aria-label="Status QA-111"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-111"></textarea></td></tr><tr data-id="QA-112" data-area="Contact &amp; inquiries" data-pri="P2">
+<td>QA-112</td><td>Contact &amp; inquiries<br><span class="tag warn">P2</span></td>
+<td><b>Club Corner request</b><br>Club Corner page form.</td><td>Team email and saved request.</td>
+<td><select class="st" aria-label="Status QA-112"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-112"></textarea></td></tr><tr data-id="QA-113" data-area="Community" data-pri="P1">
+<td>QA-113</td><td>Community<br><span class="tag no">P1</span></td>
+<td><b>Create a session</b><br>Member &gt; Sessions &gt; Plan a session.</td><td>Session listed; host shown.</td>
+<td><select class="st" aria-label="Status QA-113"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-113"></textarea></td></tr><tr data-id="QA-114" data-area="Community" data-pri="P1">
+<td>QA-114</td><td>Community<br><span class="tag no">P1</span></td>
+<td><b>Join and leave</b><br>Second member joins, then leaves.</td><td>Organiser gets bell + email; free places update; joiner gets .ics.</td>
+<td><select class="st" aria-label="Status QA-114"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-114"></textarea></td></tr><tr data-id="QA-115" data-area="Community" data-pri="P1">
+<td>QA-115</td><td>Community<br><span class="tag no">P1</span></td>
+<td><b>Session full</b><br>Fill all 4 places.</td><td>&quot;Full&quot; email with all players to everyone.</td>
+<td><select class="st" aria-label="Status QA-115"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-115"></textarea></td></tr><tr data-id="QA-116" data-area="Community" data-pri="P2">
+<td>QA-116</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Cancel session</b><br>Organiser cancels.</td><td>All players get cancellation email.</td>
+<td><select class="st" aria-label="Status QA-116"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-116"></textarea></td></tr><tr data-id="QA-117" data-area="Community" data-pri="P2">
+<td>QA-117</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Share link as non-member</b><br>Share, open in private window, register.</td><td>Preview shows only first names/initials; after sign-up returns to the session.</td>
+<td><select class="st" aria-label="Status QA-117"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-117"></textarea></td></tr><tr data-id="QA-118" data-area="Community" data-pri="P2">
+<td>QA-118</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Session chat</b><br>Players chat; report a message; admin removes it.</td><td>Only players see it; email digest batched; removal works.</td>
+<td><select class="st" aria-label="Status QA-118"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-118"></textarea></td></tr><tr data-id="QA-119" data-area="Community" data-pri="P2">
+<td>QA-119</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Reminder and open-spots alert</b><br>Session tomorrow; run sessions:send-reminders and sessions:send-open-spots-alerts.</td><td>Emails arrive once.</td>
+<td><select class="st" aria-label="Status QA-119"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-119"></textarea></td></tr><tr data-id="QA-120" data-area="Community" data-pri="P2">
+<td>QA-120</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Score and match card</b><br>After a session, enter score, approve it, run sessions:send-match-cards.</td><td>Players get the card (Story and Post), can download/share.</td>
+<td><select class="st" aria-label="Status QA-120"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-120"></textarea></td></tr><tr data-id="QA-121" data-area="Community" data-pri="P2">
+<td>QA-121</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Homepage sessions block</b><br>Check guest and member view, empty state, mobile.</td><td>Next 3 open sessions; guests see initials only.</td>
+<td><select class="st" aria-label="Status QA-121"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-121"></textarea></td></tr><tr data-id="QA-122" data-area="Community" data-pri="P2">
+<td>QA-122</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Events RSVP</b><br>Admin creates an event; member RSVPs and cancels.</td><td>Attendee count changes; confirmation email.</td>
+<td><select class="st" aria-label="Status QA-122"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-122"></textarea></td></tr><tr data-id="QA-123" data-area="Community" data-pri="P2">
+<td>QA-123</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Community posts</b><br>Post, comment, like, report; admin hides.</td><td>Works; hidden post disappears.</td>
+<td><select class="st" aria-label="Status QA-123"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-123"></textarea></td></tr><tr data-id="QA-124" data-area="Community" data-pri="P2">
+<td>QA-124</td><td>Community<br><span class="tag warn">P2</span></td>
+<td><b>Clubs: add, approve, import, export</b><br>Admin &gt; Clubs. Use Download template, import, publish, export.</td><td>Rows created; errors downloadable; export opens.</td>
+<td><select class="st" aria-label="Status QA-124"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-124"></textarea></td></tr><tr data-id="QA-125" data-area="Community" data-pri="P3">
+<td>QA-125</td><td>Community<br><span class="tag ok">P3</span></td>
+<td><b>Live notifications</b><br>Trigger a notification while the member page is open.</td><td>Bell updates without reload (needs Reverb).</td>
+<td><select class="st" aria-label="Status QA-125"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-125"></textarea></td></tr><tr data-id="QA-126" data-area="Content (admin)" data-pri="P2">
+<td>QA-126</td><td>Content (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Home hero and home content</b><br>Edit text and image, save, open home in 3 languages.</td><td>Changes visible.</td>
+<td><select class="st" aria-label="Status QA-126"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-126"></textarea></td></tr><tr data-id="QA-127" data-area="Content (admin)" data-pri="P2">
+<td>QA-127</td><td>Content (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Our story and contact page text</b><br>Edit and translate.</td><td>Changes visible in 3 languages.</td>
+<td><select class="st" aria-label="Status QA-127"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-127"></textarea></td></tr><tr data-id="QA-128" data-area="Content (admin)" data-pri="P2">
+<td>QA-128</td><td>Content (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Opening offer</b><br>Admin &gt; Opening offer &gt; add a product, set Active.</td><td>Shows on the opening.</td>
+<td><select class="st" aria-label="Status QA-128"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-128"></textarea></td></tr><tr data-id="QA-129" data-area="Content (admin)" data-pri="P3">
+<td>QA-129</td><td>Content (admin)<br><span class="tag ok">P3</span></td>
+<td><b>Bag texts</b><br>Change a text in Admin &gt; Bag texts.</td><td>Bag panel shows it.</td>
+<td><select class="st" aria-label="Status QA-129"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-129"></textarea></td></tr><tr data-id="QA-130" data-area="Content (admin)" data-pri="P2">
+<td>QA-130</td><td>Content (admin)<br><span class="tag warn">P2</span></td>
+<td><b>FAQ, Journal, Dressing Room</b><br>Create, publish, unpublish, delete.</td><td>Public pages follow.</td>
+<td><select class="st" aria-label="Status QA-130"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-130"></textarea></td></tr><tr data-id="QA-131" data-area="Content (admin)" data-pri="P1">
+<td>QA-131</td><td>Content (admin)<br><span class="tag no">P1</span></td>
+<td><b>Legal pages vs client copy</b><br>Compare Shipping &amp; Returns and Care &amp; Warranty (NL/EN/FR) with the client PDF.</td><td>Same text; return route says My account &gt; Orders.</td>
+<td><select class="st" aria-label="Status QA-131"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-131"></textarea></td></tr><tr data-id="QA-132" data-area="Content (admin)" data-pri="P2">
+<td>QA-132</td><td>Content (admin)<br><span class="tag warn">P2</span></td>
+<td><b>SEO fields</b><br>Edit SEO meta; view page source and /sitemap.xml.</td><td>Title, description and sitemap correct.</td>
+<td><select class="st" aria-label="Status QA-132"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-132"></textarea></td></tr><tr data-id="QA-133" data-area="Content (admin)" data-pri="P2">
+<td>QA-133</td><td>Content (admin)<br><span class="tag warn">P2</span></td>
+<td><b>Site settings</b><br>Change phone, emails, WhatsApp, Instagram, VAT.</td><td>Shown across the site and on new orders.</td>
+<td><select class="st" aria-label="Status QA-133"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-133"></textarea></td></tr><tr data-id="QA-134" data-area="Admin &amp; security" data-pri="P1">
+<td>QA-134</td><td>Admin &amp; security<br><span class="tag no">P1</span></td>
+<td><b>Customer cannot open admin</b><br>Log in as customer and open /nl/admin/dashboard.</td><td>Blocked.</td>
+<td><select class="st" aria-label="Status QA-134"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-134"></textarea></td></tr><tr data-id="QA-135" data-area="Admin &amp; security" data-pri="P1">
+<td>QA-135</td><td>Admin &amp; security<br><span class="tag no">P1</span></td>
+<td><b>Member cannot open another order</b><br>Change the order id in the URL.</td><td>Blocked.</td>
+<td><select class="st" aria-label="Status QA-135"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-135"></textarea></td></tr><tr data-id="QA-136" data-area="Admin &amp; security" data-pri="P2">
+<td>QA-136</td><td>Admin &amp; security<br><span class="tag warn">P2</span></td>
+<td><b>Admins and customers</b><br>Create, edit, suspend.</td><td>Suspended user cannot log in.</td>
+<td><select class="st" aria-label="Status QA-136"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-136"></textarea></td></tr><tr data-id="QA-137" data-area="Admin &amp; security" data-pri="P3">
+<td>QA-137</td><td>Admin &amp; security<br><span class="tag ok">P3</span></td>
+<td><b>Servers page</b><br>Admin &gt; Reverb Server &gt; run checks.</td><td>Status shown (needs Coolify settings in production).</td>
+<td><select class="st" aria-label="Status QA-137"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-137"></textarea></td></tr><tr data-id="QA-138" data-area="Site-wide" data-pri="P1">
+<td>QA-138</td><td>Site-wide<br><span class="tag no">P1</span></td>
+<td><b>Languages</b><br>Click through main flows in NL, EN, FR.</td><td>No untranslated or cut-off text.</td>
+<td><select class="st" aria-label="Status QA-138"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-138"></textarea></td></tr><tr data-id="QA-139" data-area="Site-wide" data-pri="P1">
+<td>QA-139</td><td>Site-wide<br><span class="tag no">P1</span></td>
+<td><b>Mobile</b><br>390 px width: home, product, bag, checkout, returns.</td><td>No horizontal scroll; buttons easy to tap.</td>
+<td><select class="st" aria-label="Status QA-139"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-139"></textarea></td></tr><tr data-id="QA-140" data-area="Site-wide" data-pri="P2">
+<td>QA-140</td><td>Site-wide<br><span class="tag warn">P2</span></td>
+<td><b>Opening and lit house</b><br>First visit, second visit, reduced motion, ?light=evening.</td><td>Animation once per session; rooms link correctly; fast load.</td>
+<td><select class="st" aria-label="Status QA-140"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-140"></textarea></td></tr><tr data-id="QA-141" data-area="Site-wide" data-pri="P1">
+<td>QA-141</td><td>Site-wide<br><span class="tag no">P1</span></td>
+<td><b>Cookie consent and analytics</b><br>Choose Necessary only, then Analytics (with a GA ID set).</td><td>GA loads only with consent; add_to_cart, begin_checkout, purchase are sent.</td>
+<td><select class="st" aria-label="Status QA-141"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-141"></textarea></td></tr><tr data-id="QA-142" data-area="Site-wide" data-pri="P2">
+<td>QA-142</td><td>Site-wide<br><span class="tag warn">P2</span></td>
+<td><b>Browsers</b><br>Chrome, Safari iOS, Firefox.</td><td>Same behaviour.</td>
+<td><select class="st" aria-label="Status QA-142"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-142"></textarea></td></tr><tr data-id="QA-143" data-area="Known test failures" data-pri="P2">
+<td>QA-143</td><td>Known test failures<br><span class="tag warn">P2</span></td>
+<td><b>Limited staff and the Orders menu</b><br>Give a staff user dashboard.view only (needs MAISON_ADMIN_TYPE_GRANTS_ALL_PERMISSIONS=false), then click Orders.</td><td>Orders is hidden, or opens. (Expected to FAIL now: link shows but access is refused.)</td>
+<td><select class="st" aria-label="Status QA-143"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-143"></textarea></td></tr><tr data-id="QA-144" data-area="Known test failures" data-pri="P3">
+<td>QA-144</td><td>Known test failures<br><span class="tag ok">P3</span></td>
+<td><b>Chat members button colours</b><br>Open a session chat and the members button.</td><td>Colours match the rest of the page.</td>
+<td><select class="st" aria-label="Status QA-144"><option value="">Not tested</option><option>Pass</option><option>Fail</option><option>Blocked</option><option>NA</option></select>
+<textarea class="nt" rows="2" placeholder="Notes" aria-label="Notes QA-144"></textarea></td></tr>
+</tbody></table></div></section></main></div>
+<script>
+const KEY='ma-qa-v1';
+let store={};try{store=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch(e){}};
+const trs=[...document.querySelectorAll('#qat tbody tr')];
+const $=id=>document.getElementById(id);
+function refresh(){
+  const c={Pass:0,Fail:0,Blocked:0,NA:0,'':0};
+  trs.forEach(tr=>{const s=tr.querySelector('.st').value;tr.dataset.s=s;c[s]++;
+    tr.hidden=($('fArea').value&&tr.dataset.area!==$('fArea').value)||($('fPri').value&&tr.dataset.pri!==$('fPri').value)||($('fStat').value&&($('fStat').value==='open'?s!=='':s!==$('fStat').value));});
+  $('summary').textContent='Tested '+(trs.length-c[''])+' of '+trs.length+' · Pass '+c.Pass+' · Fail '+c.Fail+' · Blocked '+c.Blocked+' · Not applicable '+c.NA;
+}
+trs.forEach(tr=>{const id=tr.dataset.id,st=tr.querySelector('.st'),nt=tr.querySelector('.nt');
+  st.value=(store[id]||{}).s||'';nt.value=(store[id]||{}).n||'';
+  const keep=()=>{store[id]={s:st.value,n:nt.value};save()};
+  st.addEventListener('change',()=>{keep();refresh()});nt.addEventListener('input',keep);});
+document.querySelectorAll('input[data-k]').forEach(b=>{b.checked=!!store[b.dataset.k];b.addEventListener('change',()=>{store[b.dataset.k]=b.checked;save()})});
+['fArea','fPri','fStat'].forEach(id=>$(id).addEventListener('change',refresh));
+$('print').addEventListener('click',()=>window.print());
+$('reset').addEventListener('click',()=>{if(confirm('Clear all your statuses, notes and ticks?')){localStorage.removeItem(KEY);location.reload()}});
+$('export').addEventListener('click',()=>{
+  const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replaceAll('"','""')+'"'};
+  const out=[['ID','Area','Priority','Test','Expected result','Status','Notes']].concat(trs.map(tr=>{const d=tr.children;return [tr.dataset.id,tr.dataset.area,tr.dataset.pri,d[2].innerText.replace(/\n/g,' - '),d[3].innerText,tr.querySelector('.st').value||'Not tested',tr.querySelector('.nt').value]}));
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+out.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));
+  a.download='maison-anversa-qa-results.csv';a.click();URL.revokeObjectURL(a.href);
+});
+refresh();
+</script></body></html>

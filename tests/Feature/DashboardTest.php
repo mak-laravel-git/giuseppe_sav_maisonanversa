@@ -33,13 +33,13 @@ test('authenticated staff can visit the admin dashboard', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('dashboard')
             ->has('stats', 6)
-            ->where('stats.0.key', 'Klanten')
+            ->where('stats.0.key', 'Customers')
             ->where('stats.0.hintKey', 'Member accounts')
-            ->where('stats.1.key', 'Beheerders')
+            ->where('stats.1.key', 'Admins')
             ->where('stats.2.key', 'Journal')
-            ->where('stats.3.key', 'Openstaande bestellingen')
-            ->where('stats.4.key', 'Ongeziene aanvragen')
-            ->where('stats.5.key', 'Openstaande meldingen')
+            ->where('stats.3.key', 'Open orders')
+            ->where('stats.4.key', 'Unseen requests')
+            ->where('stats.5.key', 'Open reports')
             ->has('recentCustomers')
             ->has('nextCommunityEvent')
             ->where('staffName', $user->name)
@@ -118,7 +118,7 @@ test('admin dashboard is reachable under each maison locale', function (string $
         ->assertInertia(fn (Assert $page) => $page
             ->component('dashboard')
             ->where('locale', $locale)
-            ->where('stats.0.key', 'Klanten')
+            ->where('stats.0.key', 'Customers')
         );
 })->with(['nl', 'en', 'fr']);
 

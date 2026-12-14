@@ -157,6 +157,6 @@ EditSeoMeta.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'SEO Meta', href: seoMetas.index(wayfinderLocale()) },
-        { title: 'Bewerken', href: '#' },
+        { title: 'Edit', href: '#' },
     ],
 };

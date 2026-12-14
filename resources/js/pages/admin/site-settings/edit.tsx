@@ -283,7 +283,7 @@ SiteSettingsEdit.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Site-instellingen',
+            title: 'Site settings',
             href: siteSettings.edit(wayfinderLocale()),
         },
     ],

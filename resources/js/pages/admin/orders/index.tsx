@@ -403,7 +403,7 @@ OrdersIndex.layout = {
             href: dashboard(wayfinderLocale()),
         },
         {
-            title: 'Bestellingen',
+            title: 'Orders',
             href: ordersRoutes.index(wayfinderLocale()),
         },
     ],

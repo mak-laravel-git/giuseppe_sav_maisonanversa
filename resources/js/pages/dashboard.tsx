@@ -173,10 +173,10 @@ export default function Dashboard({
 
                         <Card>
                             <CardHeader>
-                                <CardTitle>{t('Volgende evenement')}</CardTitle>
+                                <CardTitle>{t('Next event')}</CardTitle>
                                 <CardDescription>
                                     {t(
-                                        'Het eerstvolgende geplande communityevenement.',
+                                        'The next scheduled community event.',
                                     )}
                                 </CardDescription>
                             </CardHeader>
@@ -198,7 +198,7 @@ export default function Dashboard({
                                     </div>
                                 ) : (
                                     <p className="text-sm text-muted-foreground">
-                                        {t('Geen aankomend evenement.')}
+                                        {t('No upcoming event.')}
                                     </p>
                                 )}
                             </CardContent>

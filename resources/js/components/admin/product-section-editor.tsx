@@ -20,9 +20,9 @@ import { emptySectionItem } from '@/types/admin-product';
 
 const ITEM_FIELD_LABELS: Record<string, string> = {
     number_label: 'Number',
-    icon: 'Icoon',
+    icon: 'Icon',
     title: 'Title',
-    body: 'Tekst',
+    body: 'Text',
 };
 
 const ADMIN_ICON_PICKER_CLASS_NAMES = {

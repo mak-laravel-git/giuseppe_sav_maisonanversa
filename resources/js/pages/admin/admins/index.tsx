@@ -225,7 +225,7 @@ export default function AdminsIndex({
                                                                     },
                                                                 )}
                                                                 title={t(
-                                                                    'Bekijken',
+                                                                    'View',
                                                                 )}
                                                             >
                                                                 <Eye className="h-4 w-4" />
@@ -250,7 +250,7 @@ export default function AdminsIndex({
                                                                         },
                                                                     )}
                                                                     title={t(
-                                                                        'Bewerken',
+                                                                        'Edit',
                                                                     )}
                                                                 >
                                                                     <Pencil className="h-4 w-4" />
@@ -311,6 +311,6 @@ function StatCard({
 AdminsIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Beheerder', href: admins.index(wayfinderLocale()) },
+        { title: 'Admin', href: admins.index(wayfinderLocale()) },
     ],
 };

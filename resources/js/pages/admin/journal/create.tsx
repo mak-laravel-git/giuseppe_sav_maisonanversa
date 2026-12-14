@@ -76,6 +76,6 @@ CreateJournalArticle.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Journal', href: journalRoutes.index(wayfinderLocale()) },
-        { title: 'Aanmaken', href: journalRoutes.create(wayfinderLocale()) },
+        { title: 'Create', href: journalRoutes.create(wayfinderLocale()) },
     ],
 };

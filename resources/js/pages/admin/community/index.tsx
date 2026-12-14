@@ -68,6 +68,15 @@ interface CommunityFilters {
     type: string;
 }
 
+/** Post and report status codes, shown as translated labels. */
+const STATUS_LABELS: Record<string, string> = {
+    published: 'Published',
+    hidden: 'Hidden',
+    open: 'Unresolved',
+    resolved: 'Resolved',
+    dismissed: 'Dismissed',
+};
+
 function emptyPaginated(): Paginated<CommunityPostRow> {
     return {
         data: [],
@@ -254,7 +263,7 @@ export default function CommunityIndex({
                             id="community-search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder={t('Zoek op auteur of inhoud…')}
+                            placeholder={t('Search by author or content…')}
                             className="w-full pl-9"
                             aria-label={t('Search')}
                         />
@@ -353,7 +362,7 @@ export default function CommunityIndex({
                                                 {post.is_truncated ? '…' : ''}
                                             </span>
                                         </TableCell>
-                                        <TableCell>{t(post.status)}</TableCell>
+                                        <TableCell>{t(STATUS_LABELS[post.status] ?? post.status)}</TableCell>
                                         <TableCell className="text-right">
                                             <div className="flex flex-wrap justify-end gap-2">
                                                 {post.can_edit ? (
@@ -411,7 +420,7 @@ export default function CommunityIndex({
                             <Table>
                                 <TableHeader>
                                     <TableRow className="bg-muted/50 hover:bg-muted/50">
-                                        <TableHead>{t('Melder')}</TableHead>
+                                        <TableHead>{t('Reporter')}</TableHead>
                                         <TableHead>{t('Reason')}</TableHead>
                                         <TableHead>{t('Status')}</TableHead>
                                         <TableHead className="text-right">
@@ -430,7 +439,7 @@ export default function CommunityIndex({
                                             </TableCell>
                                             <TableCell>
                                                 <Badge variant="secondary">
-                                                    {t(item.status)}
+                                                    {t(STATUS_LABELS[item.status] ?? item.status)}
                                                 </Badge>
                                             </TableCell>
                                             <TableCell className="space-x-2 text-right">
@@ -480,6 +489,6 @@ export default function CommunityIndex({
 CommunityIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Gemeenschap', href: community.index(wayfinderLocale()) },
+        { title: 'Community', href: community.index(wayfinderLocale()) },
     ],
 };

@@ -16,14 +16,14 @@ import { wayfinderLocale } from '@/lib/wayfinder-defaults';
 import type { InquiryDetails, InquiryRouteHelpers } from '@/types/inquiry';
 
 const META_LABELS: Record<string, string> = {
-    datum: 'Datum',
+    datum: 'Date',
     moment: 'Preferred time',
-    soort: 'Soort',
+    soort: 'Kind',
     ervaring: 'Your experience',
     club_name: 'Club',
-    location: 'Locatie',
+    location: 'Location',
     courts: 'Courts',
-    format: 'Formaat',
+    format: 'Format',
     order_number: 'Order number',
 };
 

@@ -51,7 +51,7 @@ export default function CreateRole({
 CreateRole.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Rollen', href: roles.index(wayfinderLocale()) },
-        { title: 'Aanmaken', href: roles.create(wayfinderLocale()) },
+        { title: 'Roles', href: roles.index(wayfinderLocale()) },
+        { title: 'Create', href: roles.create(wayfinderLocale()) },
     ],
 };

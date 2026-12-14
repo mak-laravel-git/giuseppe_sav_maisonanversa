@@ -88,6 +88,6 @@ CreateOpeningOffer.layout = {
             title: 'Opening offer',
             href: openingOffers.index(wayfinderLocale()),
         },
-        { title: 'Aanmaken', href: openingOffers.create(wayfinderLocale()) },
+        { title: 'Create', href: openingOffers.create(wayfinderLocale()) },
     ],
 };

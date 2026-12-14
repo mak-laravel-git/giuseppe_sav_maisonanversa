@@ -245,7 +245,7 @@ export default function ShowProduct({
                 <AdminPageHeader
                     title={display.name}
                     description={t(
-                        'Bekijk kerngegevens van dit catalogusproduct.',
+                        'View the key details of this catalogue product.',
                     )}
                     icon={Package}
                 >
@@ -326,7 +326,7 @@ export default function ShowProduct({
                     <AdminPanel
                         title={t('Basic details')}
                         description={t(
-                            'Zoals bezoekers dit product in de huidige taal zien.',
+                            'As visitors see this product in the current language.',
                         )}
                     >
                         <div className="mb-5 flex flex-wrap gap-2">
@@ -707,7 +707,7 @@ export default function ShowProduct({
                     <AdminPanel
                         title={t('Page sections')}
                         description={t(
-                            'Overzicht van de secties op de publieke productpagina. Bewerk de inhoud via het tabblad Secties.',
+                            'Overview of the sections on the public product page. Edit their content on the Sections tab.',
                         )}
                     >
                         {product.sections.length > 0 ? (
@@ -791,7 +791,7 @@ export default function ShowProduct({
                             </div>
                         ) : (
                             <p className="text-sm text-muted-foreground">
-                                {t('Nog geen secties voor dit product.')}
+                                {t('No sections for this product yet.')}
                             </p>
                         )}
                     </AdminPanel>
@@ -927,6 +927,6 @@ ShowProduct.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Product', href: products.index(wayfinderLocale()) },
-        { title: 'Bekijken', href: products.index(wayfinderLocale()) },
+        { title: 'View', href: products.index(wayfinderLocale()) },
     ],
 };

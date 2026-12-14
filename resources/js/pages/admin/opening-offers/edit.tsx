@@ -107,6 +107,6 @@ EditOpeningOffer.layout = {
             title: 'Opening offer',
             href: openingOffers.index(wayfinderLocale()),
         },
-        { title: 'Bewerken', href: '#' },
+        { title: 'Edit', href: '#' },
     ],
 };

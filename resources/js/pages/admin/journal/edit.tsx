@@ -110,6 +110,6 @@ EditJournalArticle.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Journal', href: journalRoutes.index(wayfinderLocale()) },
-        { title: 'Bewerken', href: journalRoutes.index(wayfinderLocale()) },
+        { title: 'Edit', href: journalRoutes.index(wayfinderLocale()) },
     ],
 };

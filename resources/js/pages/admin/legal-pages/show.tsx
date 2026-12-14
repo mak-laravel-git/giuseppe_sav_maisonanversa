@@ -179,6 +179,6 @@ ShowLegalPage.layout = {
             title: "Legal Pages",
             href: legalPages.index(wayfinderLocale()),
         },
-        { title: 'Voorbeeld', href: '#' },
+        { title: 'Preview', href: '#' },
     ],
 };

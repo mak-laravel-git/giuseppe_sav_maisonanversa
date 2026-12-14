@@ -164,6 +164,6 @@ export default function PermissionsIndex({
 PermissionsIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Rechten', href: permissions.index(wayfinderLocale()) },
+        { title: 'Permissions', href: permissions.index(wayfinderLocale()) },
     ],
 };

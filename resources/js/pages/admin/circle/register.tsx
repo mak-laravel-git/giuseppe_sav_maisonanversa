@@ -299,7 +299,7 @@ export default function CircleRegister({
                                                                     }
                                                                 >
                                                                     {t(
-                                                                        'Markeer als retour',
+                                                                        'Mark as return',
                                                                     )}
                                                                 </Button>
                                                             )}
@@ -417,16 +417,16 @@ export default function CircleRegister({
 
 function stateLabel(state: AdminPlace['state']): string {
     if (state === 'archive') {
-        return 'Niet te koop';
+        return 'Not for sale';
     }
 
     if (state === 'available') {
-        return 'Beschikbaar';
+        return 'Available';
     }
 
     if (state === 'reserved' || state === 'returning') {
         return 'Reserved';
     }
 
-    return 'Ingeschreven';
+    return 'Registered';
 }

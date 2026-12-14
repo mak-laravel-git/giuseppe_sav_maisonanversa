@@ -87,6 +87,6 @@ CreateFaq.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'FAQ', href: faqs.index(wayfinderLocale()) },
-        { title: 'Aanmaken', href: faqs.create(wayfinderLocale()) },
+        { title: 'Create', href: faqs.create(wayfinderLocale()) },
     ],
 };

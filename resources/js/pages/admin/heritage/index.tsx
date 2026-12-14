@@ -92,10 +92,10 @@ function translateInventoryStatus(
     t: (key: string) => string,
 ): string {
     const statusMap: Record<string, string> = {
-        archive: 'Archief',
-        available: 'Beschikbaar',
+        archive: 'Archive',
+        available: 'Available',
         reserved: 'Reserved',
-        allocated: 'Toegewezen',
+        allocated: 'Allocated',
     };
 
     return t(statusMap[status] ?? status);
