@@ -1208,7 +1208,7 @@
     "Hero eyebrow": "Sur-titre du hero",
     "Hero subtitle": "Sous-titre du hero",
     "Hidden": "Masqué",
-    "Hidden (price on request)": "Masqué (prix sur demande)",
+    "Hide price": "Masquer le prix",
     "Hide": "Masquer",
     "Hide \"The House\" card": "Masquer la carte « La Maison »",
     "Hide password": "Masquer le mot de passe",
@@ -3526,5 +3526,9 @@
     "✓ Signed up for this event": "✓ Inscrit à cet événement",
     "📍 Padel Club Antwerp · Antwerp": "📍 Padel Club Anvers · Anvers",
     "📍 Padel One Brussels · Brussels": "📍 Padel One Brussels · Bruxelles",
-    "Optional. Shown on the product page and in the bag when this option is chosen.": "Facultatif. Affichée sur la page produit et dans le panier lorsque cette option est choisie."
+    "Optional. Shown on the product page and in the bag when this option is chosen.": "Facultatif. Affichée sur la page produit et dans le panier lorsque cette option est choisie.",
+    "This return cannot be approved.": "Ce retour ne peut pas être approuvé.",
+    "Enter the refund amount for the selected set items.": "Saisissez le montant à rembourser pour les articles du coffret sélectionnés.",
+    "Set a refund amount before completing this return.": "Définissez un montant de remboursement avant de clôturer ce retour.",
+    "Include everything that came with it: box, Heritage Passport, cards and accessories. Put your return number on the parcel.": "Joignez tout ce qui était fourni : boîte, Heritage Passport, cartes et accessoires. Indiquez votre numéro de retour sur le colis."
 }

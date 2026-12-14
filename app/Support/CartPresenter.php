@@ -139,8 +139,8 @@ class CartPresenter
             if ($seen !== null) {
                 $notices[] = __('The price of :product changed from :old to :new.', [
                     'product' => $product->translated('name'),
-                    'old' => Money::format((string) $seen),
-                    'new' => Money::format($current),
+                    'old' => '€ '.Money::format((string) $seen),
+                    'new' => '€ '.Money::format($current),
                 ]);
             }
 

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Maison;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Maison\StoreProductNotifyRequest;
+use App\Jobs\SyncNotifyRequestsToBrevo;
 use App\Models\Product;
 use App\Models\ProductNotifyRequest;
 use App\Services\ProductNotify\ProductNotifySignup;
@@ -50,7 +51,12 @@ class ProductNotifyController extends Controller
      */
     public function unsubscribe(string $locale, string $notifyRequest): Response
     {
-        ProductNotifyRequest::query()->whereKey($notifyRequest)->delete();
+        $withdrawn = ProductNotifyRequest::query()->whereKey($notifyRequest)->first();
+
+        if ($withdrawn !== null) {
+            $withdrawn->delete();
+            SyncNotifyRequestsToBrevo::dispatch($withdrawn->email);
+        }
 
         return Inertia::render('maison/product-notify-unsubscribed');
     }

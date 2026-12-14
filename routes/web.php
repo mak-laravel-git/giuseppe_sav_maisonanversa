@@ -716,6 +716,10 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::put('dressing-items/{dressingItem}', 'update')->name('dressing-items.update')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::put('dressing-items/{dressingItem}/translations', 'updateTranslations')->name('dressing-items.translations.update')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
+                Route::post('dressing-items/{dressingItem}/translate', 'translate')->name('dressing-items.translate')
+                    ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
                 Route::delete('dressing-items/{dressingItem}', 'destroy')->name('dressing-items.destroy')
                     ->middleware('permission:'.PermissionEnum::HERITAGE_VIEW->value);
             });

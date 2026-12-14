@@ -30,7 +30,7 @@ test('product page uses dynamic content and faq props', function () {
             ->where('product.sections.4.key', 'craft')
             ->has('product.sections.4.items', 4)
             ->where('product.sections.5.key', 'trust')
-            ->has('product.sections.5.items', 4)
+            ->has('product.sections.5.items', 6)
             ->has('product.faqs')
             ->has('related'));
 });

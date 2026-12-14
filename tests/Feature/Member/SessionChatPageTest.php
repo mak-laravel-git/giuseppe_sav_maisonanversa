@@ -95,10 +95,10 @@ test('the chat stays readable after the session is cancelled', function () {
             ->whereNotNull('messages_purge_at'));
 });
 
-test('sessions past the seven-day retention window leave the chat list', function () {
+test('sessions past the thirty-day retention window leave the chat list', function () {
     $purged = CommunitySession::factory()->create([
         'host_id' => $this->host->id,
-        'starts_at' => now()->subDays(10),
+        'starts_at' => now()->subDays(40),
         'cancelled_at' => null,
     ]);
     $purged->refresh();
@@ -125,7 +125,7 @@ test('sessions past the seven-day retention window leave the chat list', functio
 test('opening a purged session chat redirects to the inbox', function () {
     $purged = CommunitySession::factory()->create([
         'host_id' => $this->host->id,
-        'starts_at' => now()->subDays(10),
+        'starts_at' => now()->subDays(40),
         'cancelled_at' => null,
     ]);
     $purged->refresh();

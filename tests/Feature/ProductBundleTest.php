@@ -22,29 +22,6 @@ beforeEach(function () {
     $this->seed([PermissionSeeder::class, RoleSeeder::class]);
 });
 
-/** @return array{0: Product, 1: Product, 2: Product} */
-function bundleWithChildren(): array
-{
-    $bag = Product::factory()->create(['name' => 'Bag', 'amount' => '80.00', 'stock_quantity' => 5, 'stripe_price_id' => 'price_bag']);
-    $strap = Product::factory()->create(['name' => 'Strap', 'amount' => '20.00', 'stock_quantity' => 4, 'stripe_price_id' => 'price_strap']);
-    $set = Product::factory()->bundle()->create(['name' => 'Travel Set', 'amount' => '90.00', 'stripe_price_id' => 'price_set']);
-
-    ProductBundleItem::factory()->create([
-        'bundle_product_id' => $set->id,
-        'child_product_id' => $bag->id,
-        'quantity' => 1,
-        'position' => 0,
-    ]);
-    ProductBundleItem::factory()->create([
-        'bundle_product_id' => $set->id,
-        'child_product_id' => $strap->id,
-        'quantity' => 2,
-        'position' => 1,
-    ]);
-
-    return [$set, $bag, $strap];
-}
-
 function bundleStripe(): void
 {
     test()->mock(ProductCheckout::class, function (MockInterface $mock): void {
@@ -172,15 +149,15 @@ test('order presenter and packing composition use the frozen set snapshot', func
     ]);
 
     expect($item->fresh()->bundleComposition())->toBe([
-        ['name' => 'Bag', 'quantity' => 2],
-        ['name' => 'Strap', 'quantity' => 4],
+        ['name' => 'Bag', 'quantity' => 2, 'sku' => null],
+        ['name' => 'Strap', 'quantity' => 4, 'sku' => null],
     ]);
 
     $detail = app(OrderPresenter::class)->detail($order->fresh());
 
     expect($detail['items'][0]['bundle_contents'])->toBe([
-        ['name' => 'Bag', 'quantity' => 2],
-        ['name' => 'Strap', 'quantity' => 4],
+        ['name' => 'Bag', 'quantity' => 2, 'sku' => null],
+        ['name' => 'Strap', 'quantity' => 4, 'sku' => null],
     ]);
 });
 

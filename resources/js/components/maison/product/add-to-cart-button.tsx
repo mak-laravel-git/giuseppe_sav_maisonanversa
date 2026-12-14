@@ -25,7 +25,10 @@ export function AddToCartButton({
     blockedReason = null,
     variantId,
     onVariantChange,
+    primary = false,
 }: {
+    /** The only way to buy on this page, so it is drawn as the main button. */
+    primary?: boolean;
     checkout?: OrderProductContext;
     addons?: BagAddonSelection[];
     blockedReason?: string | null;
@@ -129,7 +132,7 @@ export function AddToCartButton({
                                 value={variant.id}
                                 disabled={!variant.in_stock}
                             >
-                                {variant.name} · {variant.display_amount}
+                                {variant.name} · € {variant.display_amount}
                                 {variant.in_stock ? '' : ` (${t('Sold out')})`}
                             </option>
                         ))}
@@ -154,7 +157,7 @@ export function AddToCartButton({
                 </p>
             ) : null}
             <MaisonButton
-                variant="outlineChoc"
+                variant={primary ? 'filled' : 'outlineChoc'}
                 block
                 disabled={processing}
                 onClick={start}

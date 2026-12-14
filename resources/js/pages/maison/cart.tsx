@@ -202,10 +202,10 @@ function CartContents({ cart }: { cart: CartPageData }) {
                     <span className="mr-3 font-sans text-[10px] tracking-[0.22em] text-stone uppercase">
                         {t('Total')}
                     </span>
-                    {cart.display_total}
+                    € {cart.display_total}
                 </p>
                 <p className="text-right font-sans text-[10px] text-choc3">
-                    {t('Incl. VAT')} {cart.vat.display_amount} (
+                    {t('Incl. VAT')} € {cart.vat.display_amount} (
                     {Number(cart.vat.rate)}%)
                 </p>
             </div>
@@ -407,7 +407,7 @@ function CartContents({ cart }: { cart: CartPageData }) {
                 >
                     {form.processing
                         ? t('Working...')
-                        : `${t('Go to payment —')} ${cart.display_total}`}
+                        : `${t('Go to payment —')} € ${cart.display_total}`}
                 </MaisonButton>
 
                 <p className={modalNoteClassName}>
@@ -504,7 +504,7 @@ function CartLineRow({
                     </MaisonLink>
                     <p className="shrink-0 font-serif text-lg text-choc">
                         {line.price_lock === null
-                            ? line.display_line_amount
+                            ? `€ ${line.display_line_amount}`
                             : priceLockLabel(t, line.price_lock)}
                     </p>
                 </div>
@@ -530,7 +530,7 @@ function CartLineRow({
 
                 {line.price_lock === null && !line.is_limited ? (
                     <p className="mt-1 font-sans text-[11px] text-choc3">
-                        {line.display_unit_amount} · {t('each')}
+                        € {line.display_unit_amount} · {t('each')}
                     </p>
                 ) : null}
 

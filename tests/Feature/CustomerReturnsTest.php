@@ -565,3 +565,35 @@ test('complete refund can override the amount and still restock', function () {
         ->and((string) $return->fresh()->refund_amount)->toBe('200.00')
         ->and(EditionPiece::query()->find($order->edition_piece_id)?->status)->toBe(EditionPieceStatus::Available);
 });
+
+test('completing a whole-order return sends Stripe the amount staff chose', function (?string $override, array $sentAmount) {
+    Queue::fake();
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 47);
+    $order->update(['status' => OrderStatus::Delivered, 'shipped_at' => now()->subDays(3), 'delivered_at' => now()->subDay(), 'delivered_on' => now()->subDay()->toDateString()]);
+
+    $service = app(ReturnService::class);
+    $return = $service->request($order, $user, null, null, true);
+    $admin = User::factory()->admin()->create();
+    $service->approve($return->fresh(), $admin);
+    $service->addTracking($return->fresh(), $user, 'Bpost', 'AMOUNT');
+
+    $refunds = Mockery::mock(RefundService::class);
+    $refunds->shouldReceive('create')
+        ->once()
+        ->with(['payment_intent' => 'pi_test_return_47', ...$sentAmount], ['idempotency_key' => 'return-full-'.$return->id])
+        ->andReturn((object) ['id' => 're_amount']);
+    $stripe = Mockery::mock(StripeClient::class);
+    $stripe->refunds = $refunds;
+    app()->bind(StripeClient::class, fn () => $stripe);
+
+    app(ReturnService::class)->refundFull($return->fresh(), $admin, $override);
+
+    expect($order->fresh()->status)->toBe(OrderStatus::Refunded)
+        ->and((string) $return->fresh()->refund_amount)->toBe($override ?? '249.00')
+        ->and(EditionPiece::query()->find($order->edition_piece_id)?->status)->toBe(EditionPieceStatus::Available)
+        ->and(FoundingCircleRegisterEntry::query()->where('user_id', $user->id)->exists())->toBeFalse();
+})->with([
+    'lowered' => ['200.00', ['amount' => 20000]],
+    'left as is' => [null, []],
+]);

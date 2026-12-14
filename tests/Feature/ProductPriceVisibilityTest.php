@@ -48,6 +48,8 @@ test('the price lock depends on the visibility level and the viewer', function (
     'circle only, circle member' => [PriceVisibility::FoundingCircle, 'circle', null],
     'hidden, circle member' => [PriceVisibility::Hidden, 'circle', 'on_request'],
     'hidden, staff' => [PriceVisibility::Hidden, 'staff', null],
+    'no price, circle member' => [PriceVisibility::NoPrice, 'circle', 'no_price'],
+    'no price, staff' => [PriceVisibility::NoPrice, 'staff', null],
 ]);
 
 test('a locked price is nowhere in the product page a guest receives', function () {
@@ -66,6 +68,24 @@ test('a locked price is nowhere in the product page a guest receives', function 
             ->where('productCheckout.amount', '')
             ->where('productCheckout.displayAmount', '')
             ->where('productCheckout.priceLock', 'login'));
+});
+
+test('a product with its price switched off sends no amount and no "on request" notice', function () {
+    $product = Product::factory()->create([
+        'price_visibility' => PriceVisibility::NoPrice,
+        'amount' => '987.65',
+    ]);
+
+    $this->actingAs(User::factory()->create())
+        ->get(localized('maison.products.show', ['product' => $product->slug]))
+        ->assertOk()
+        ->assertDontSee('987.65')
+        ->assertDontSee('987,65')
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('product.amount', '')
+            ->where('product.price_lock', 'no_price')
+            ->where('productCheckout.amount', '')
+            ->where('productCheckout.priceLock', 'no_price'));
 });
 
 test('a member sees a members-only price on the product page', function () {
@@ -116,6 +136,7 @@ test('checkout rejects a buyer who may not see the price', function (PriceVisibi
 })->with([
     'circle only' => PriceVisibility::FoundingCircle,
     'hidden' => PriceVisibility::Hidden,
+    'no price' => PriceVisibility::NoPrice,
 ]);
 
 test('a member can check out a members-only product', function () {
@@ -135,7 +156,7 @@ test('a member can check out a members-only product', function () {
     ]))->assertRedirect('https://checkout.stripe.com/c/pay/test_members');
 });
 
-test('staff set the price visibility from the product form', function () {
+test('staff set the price visibility from the product form', function (PriceVisibility $visibility) {
     $admin = User::factory()->admin()->create();
     $admin->assignRole(RoleEnum::SUPER_ADMIN->value);
     $admin->syncTypeFromRoles();
@@ -154,9 +175,12 @@ test('staff set the price visibility from the product form', function () {
         ->assertSessionHasErrors('price_visibility');
 
     $this->actingAs($admin)
-        ->post(route('admin.products.store'), [...$payload, 'price_visibility' => 'founding_circle'])
+        ->post(route('admin.products.store'), [...$payload, 'price_visibility' => $visibility->value])
         ->assertSessionHasNoErrors();
 
     expect(Product::query()->where('slug', 'quiet-piece')->firstOrFail()->price_visibility)
-        ->toBe(PriceVisibility::FoundingCircle);
-});
+        ->toBe($visibility);
+})->with([
+    'circle only' => PriceVisibility::FoundingCircle,
+    'no price' => PriceVisibility::NoPrice,
+]);

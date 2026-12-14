@@ -491,8 +491,9 @@ class ReturnService
     }
 
     /**
-     * A return of the whole order is refunded in full as it always was. A return of
-     * some of the items refunds just their money and puts just those items back.
+     * A return of the whole order closes the order; a return of some of the items
+     * puts just those items back. Either way the money paid back is the amount on
+     * the return, which staff may have lowered.
      *
      * @return array{order: Order, stripe_refund_id: string|null}
      */
@@ -516,7 +517,17 @@ class ReturnService
         );
 
         if ($coversWholeOrder) {
-            return $this->fulfillment->refund($order, null, 'return-full-'.$return->id);
+            $key = 'return-full-'.$return->id;
+
+            if ($return->expected_refund_amount === null) {
+                return $this->fulfillment->refund($order, null, $key);
+            }
+
+            return $this->fulfillment->refundAndClose(
+                $order,
+                $this->calculator->toCents((string) $return->expected_refund_amount),
+                $key,
+            );
         }
 
         $cents = $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->items

@@ -10,7 +10,7 @@ export type RegistrationShared = {
 };
 
 /** Why the viewer may not see a price; the amount is empty when set. */
-export type PriceLock = 'login' | 'founding_circle' | 'on_request';
+export type PriceLock = 'login' | 'founding_circle' | 'on_request' | 'no_price';
 
 /** One option (size, colour, ...) of a stock product. */
 export type CheckoutVariant = {

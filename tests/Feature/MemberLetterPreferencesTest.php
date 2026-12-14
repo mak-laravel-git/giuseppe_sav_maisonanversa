@@ -33,7 +33,8 @@ test('members can save letter preferences and join the list', function () {
     expect($subscriber)->not->toBeNull()
         ->and($subscriber->user_id)->toBe($user->id)
         ->and($subscriber->name)->toBe('Ada Lovelace')
-        ->and($subscriber->locale)->toBe('en')
+        // Browsing /nl stores nl as the member's language, and the letter follows it.
+        ->and($subscriber->locale)->toBe('nl')
         ->and($subscriber->source)->toBe(SubscriberSource::Member)
         ->and($subscriber->status)->toBe(SubscriberStatus::Subscribed)
         ->and($subscriber->topicPreferences())->toBe([
@@ -216,7 +217,7 @@ test('changing a member email rebinds the subscriber row', function () {
 
     $this->actingAs($user)
         ->patch(localized('member.profile.update'), [
-            'name' => $user->name,
+            'first_name' => 'Ada',
             'email' => 'new@example.com',
             'gender' => $user->gender->value,
         ])
@@ -264,7 +265,7 @@ test('changing to an email that already has a subscriber merges the rows', funct
 
     $this->actingAs($user)
         ->patch(localized('member.profile.update'), [
-            'name' => $user->name,
+            'first_name' => 'Ada',
             'email' => 'to@example.com',
             'gender' => $user->gender->value,
         ])

@@ -48,6 +48,13 @@ export function ProductDetail({
         ? foundingRegister.remaining_count
         : edition.available;
     const canReserve = !isSoldOut && !isComingSoon && priceLock === null;
+    const productType = checkout?.productType ?? 'limited_edition';
+    const isLimitedEdition = productType === 'limited_edition';
+    const availabilityLabel = isComingSoon
+        ? t('Coming soon')
+        : isSoldOut
+          ? t('Sold out')
+          : t('Available');
     // On sale, but this visitor may not see the price yet.
     const lockedOnSale = !isSoldOut && !isComingSoon ? priceLock : null;
     const specs = productSectionItems(product.sections, 'specs');
@@ -83,6 +90,13 @@ export function ProductDetail({
             });
     }, [availableAddons, selectedAddonIds, addonVariants]);
 
+    // Buying directly takes one product as it is. A set, a product with options
+    // and ticked add-ons all have to go through the bag.
+    const canBuyDirectly =
+        productType !== 'bundle' &&
+        (checkout?.variants ?? []).length === 0 &&
+        selectedAddons.length === 0;
+
     const addonsNeedOption = selectedAddons.some((addon) => {
         const source = availableAddons.find(
             (item) => item.id === addon.productId,
@@ -114,7 +128,7 @@ export function ProductDetail({
                         <p className="mb-1.5 font-serif text-[clamp(28px,3.5vw,48px)] leading-[1.1] font-medium [&_em]:text-gold [&_em]:italic">
                             {product.name}
                         </p>
-                        {priceLock ? (
+                        {priceLock === 'no_price' ? null : priceLock ? (
                             <p className="mb-2 font-serif text-[24px] leading-tight font-light text-choc">
                                 {priceLockLabel(t, priceLock)}
                             </p>
@@ -129,8 +143,9 @@ export function ProductDetail({
                                 className="size-1.5 shrink-0 rounded-full bg-gold"
                             />
                             <p className="font-sans text-[9px] tracking-[0.2em] text-stone uppercase">
-                                {numbersAvailable} {t('Numbers still')}{' '}
-                                {t('available')}
+                                {isLimitedEdition
+                                    ? `${numbersAvailable} ${t('Numbers still')} ${t('available')}`
+                                    : availabilityLabel}
                                 {deliveryLabel ? <> · {deliveryLabel}</> : null}
                             </p>
                         </div>
@@ -210,6 +225,7 @@ export function ProductDetail({
                                                             {addon.name}
                                                         </span>
                                                         <span className="font-sans text-[12px] text-stone">
+                                                            €{' '}
                                                             {
                                                                 addon.display_amount
                                                             }
@@ -265,7 +281,7 @@ export function ProductDetail({
                                                                     {
                                                                         variant.name
                                                                     }{' '}
-                                                                    ·{' '}
+                                                                    · €{' '}
                                                                     {
                                                                         variant.display_amount
                                                                     }
@@ -329,7 +345,7 @@ export function ProductDetail({
 
                         {canReserve ? (
                             <>
-                                {(checkout?.variants ?? []).length > 0 ? null : (
+                                {canBuyDirectly ? (
                                     <MaisonButton
                                         variant="filled"
                                         block
@@ -337,9 +353,11 @@ export function ProductDetail({
                                         onClick={() => openPurchase(checkout)}
                                         className="mb-3"
                                     >
-                                        {`${t('Reserve Your Number —')} ${priceLabel}`}
+                                        {isLimitedEdition
+                                            ? `${t('Reserve Your Number —')} ${priceLabel}`
+                                            : `${t('Order now')} — ${priceLabel}`}
                                     </MaisonButton>
-                                )}
+                                ) : null}
                                 {purchasesPaused ? (
                                     <p className="mb-3 text-center font-sans text-[10px] tracking-[0.12em] text-choc3">
                                         {t(
@@ -348,6 +366,7 @@ export function ProductDetail({
                                     </p>
                                 ) : (
                                     <AddToCartButton
+                                        primary={!canBuyDirectly}
                                         checkout={checkout}
                                         addons={selectedAddons}
                                         variantId={variantId}

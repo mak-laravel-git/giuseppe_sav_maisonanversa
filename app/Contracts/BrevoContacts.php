@@ -19,6 +19,19 @@ interface BrevoContacts
     public function unsubscribeHeritageLetterContact(NewsletterSubscriber $subscriber): void;
 
     /**
+     * Put a "notify me" address on the waiting list, with the products it asked about.
+     * Does not touch the Heritage Letter list.
+     *
+     * @param  list<string>  $productNames
+     */
+    public function upsertWaitlistContact(string $email, string $locale, array $productNames): void;
+
+    /**
+     * Take an address off the waiting list. The contact itself stays in Brevo.
+     */
+    public function removeWaitlistContact(string $email): void;
+
+    /**
      * Upsert a paid-order buyer onto the product's own list only.
      * Does not touch the Heritage Letter list or the orders list.
      */

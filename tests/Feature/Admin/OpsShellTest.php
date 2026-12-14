@@ -214,7 +214,7 @@ test('staff can refund a paid order via stripe and restore simple stock', functi
     $refunds = Mockery::mock(RefundService::class);
     $refunds->shouldReceive('create')
         ->once()
-        ->with(['payment_intent' => 'pi_refund_simple'])
+        ->with(['payment_intent' => 'pi_refund_simple'], [])
         ->andReturn((object) ['id' => 're_test_1']);
 
     $stripe = Mockery::mock(StripeClient::class);
@@ -245,7 +245,7 @@ test('staff can refund a paid limited edition order and release the piece', func
     $refunds = Mockery::mock(RefundService::class);
     $refunds->shouldReceive('create')
         ->once()
-        ->with(['payment_intent' => 'pi_refund_edition'])
+        ->with(['payment_intent' => 'pi_refund_edition'], [])
         ->andReturn((object) ['id' => 're_test_2']);
 
     $stripe = Mockery::mock(StripeClient::class);
