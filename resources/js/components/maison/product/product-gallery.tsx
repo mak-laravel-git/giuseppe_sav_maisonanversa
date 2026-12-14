@@ -126,17 +126,30 @@ function scrollThumbIntoStrip(
 export function ProductGallery({
     gallery = [],
     productName,
+    featured = null,
 }: {
     gallery?: string[];
     productName?: string;
+    /** The chosen option's photo: shown first while that option is chosen. */
+    featured?: string | null;
 }) {
     const { t } = useTranslation();
     const resolvedProductName = productName ?? t('Heritage Nº 001');
-    const slides = useMemo(
-        () => (gallery.length > 0 ? gallery : [...DEFAULT_GALLERY]),
-        [gallery],
-    );
+    const slides = useMemo(() => {
+        const photos: string[] =
+            gallery.length > 0 ? gallery : [...DEFAULT_GALLERY];
+
+        return featured
+            ? [featured, ...photos.filter((photo) => photo !== featured)]
+            : photos;
+    }, [gallery, featured]);
     const [active, setActive] = useState(0);
+    const [shownFeatured, setShownFeatured] = useState(featured);
+
+    if (featured !== shownFeatured) {
+        setShownFeatured(featured);
+        setActive(0);
+    }
     const [zoomEnabled, setZoomEnabled] = useState(false);
     const [zooming, setZooming] = useState(false);
     const [origin, setOrigin] = useState({ x: 50, y: 50 });

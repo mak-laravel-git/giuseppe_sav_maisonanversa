@@ -296,7 +296,7 @@ class ProductController extends Controller
             }
 
             if (! $product->isSimple()) {
-                $product->variants()->delete();
+                $product->variants()->get()->each->delete();
                 // Leaving Simple: drop this product from every set and add-on link
                 // that pointed at it, so composition never keeps a non-Simple child.
                 $affectedBundleIds = $product->bundleMemberships()->pluck('bundle_product_id')->unique()->all();
@@ -792,6 +792,7 @@ class ProductController extends Controller
         }
 
         $product->editionPieces()->delete();
+        $product->variants()->get()->each->delete();
         $product->delete();
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Product deleted.')]);
@@ -1279,6 +1280,7 @@ class ProductController extends Controller
                     'stock_quantity' => (string) $variant->stock_quantity,
                     'amount' => $variant->amount !== null ? (string) $variant->amount : '',
                     'sku' => $variant->sku ?? '',
+                    'existing_image' => $this->existingMediaFile($variant->image_path),
                 ])
                 ->values()
                 ->all(),

@@ -7,12 +7,16 @@ use Database\Factories\ProductVariantFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * A free option of a stock product (a size, a colour, ...). It has its own stock
  * and, when set, its own price; without one it costs what the product costs. An
  * optional SKU is unique across the catalog when set. The name is typed separately
  * for each language: Dutch is required and is what a language without its own name shows.
+ * An optional photo stands in for the product's while the option is chosen; its file
+ * goes when it is replaced or the option is deleted through the model.
  */
 class ProductVariant extends Model
 {
@@ -33,8 +37,27 @@ class ProductVariant extends Model
         'stock_quantity',
         'amount',
         'sku',
+        'image_path',
         'position',
     ];
+
+    protected static function booted(): void
+    {
+        static::updated(function (ProductVariant $variant): void {
+            if ($variant->wasChanged('image_path')) {
+                self::deleteImage($variant->getPrevious()['image_path'] ?? null);
+            }
+        });
+
+        static::deleted(fn (ProductVariant $variant) => self::deleteImage($variant->image_path));
+    }
+
+    private static function deleteImage(?string $path): void
+    {
+        if (filled($path)) {
+            DB::afterCommit(fn () => Storage::disk('public')->delete($path));
+        }
+    }
 
     /**
      * @return array<string, string>
@@ -69,6 +92,11 @@ class ProductVariant extends Model
         };
 
         return filled($named) ? (string) $named : (string) $this->name;
+    }
+
+    public function imageUrl(): ?string
+    {
+        return filled($this->image_path) ? Storage::disk('public')->url($this->image_path) : null;
     }
 
     /**

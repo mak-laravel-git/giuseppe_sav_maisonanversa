@@ -56,6 +56,10 @@ export function ProductDetail({
     const availableAddons = (product.addons ?? []).filter(
         (addon) => addon.in_stock && addon.price_lock === null,
     );
+    const [variantId, setVariantId] = useState<number | null>(null);
+    const variantPhoto =
+        checkout?.variants?.find((variant) => variant.id === variantId)
+            ?.image_url ?? null;
     const [selectedAddonIds, setSelectedAddonIds] = useState<number[]>([]);
     const [addonVariants, setAddonVariants] = useState<
         Record<number, number | null>
@@ -98,6 +102,7 @@ export function ProductDetail({
                     <ProductGallery
                         gallery={product.gallery}
                         productName={product.name}
+                        featured={variantPhoto}
                     />
 
                     <div>
@@ -345,6 +350,8 @@ export function ProductDetail({
                                     <AddToCartButton
                                         checkout={checkout}
                                         addons={selectedAddons}
+                                        variantId={variantId}
+                                        onVariantChange={setVariantId}
                                         blockedReason={
                                             addonsNeedOption
                                                 ? t(

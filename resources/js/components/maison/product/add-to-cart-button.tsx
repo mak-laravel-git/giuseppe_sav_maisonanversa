@@ -23,16 +23,20 @@ export function AddToCartButton({
     checkout,
     addons = [],
     blockedReason = null,
+    variantId,
+    onVariantChange,
 }: {
     checkout?: OrderProductContext;
     addons?: BagAddonSelection[];
     blockedReason?: string | null;
+    /** The chosen option is held by the page, which also shows its photo. */
+    variantId: number | null;
+    onVariantChange: (variantId: number | null) => void;
 }) {
     const { t } = useTranslation();
     const { auth, checkout: sharedCheckout } = usePage().props;
     const { add, processing, error } = useAddToBag();
     const [picking, setPicking] = useState(false);
-    const [variantId, setVariantId] = useState<number | null>(null);
     const [choiceError, setChoiceError] = useState(false);
     const [blockedVisible, setBlockedVisible] = useState(false);
 
@@ -110,7 +114,7 @@ export function AddToCartButton({
                         value={variantId ?? ''}
                         onChange={(event) => {
                             setChoiceError(false);
-                            setVariantId(
+                            onVariantChange(
                                 event.target.value === ''
                                     ? null
                                     : Number(event.target.value),

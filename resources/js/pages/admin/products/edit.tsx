@@ -23,7 +23,7 @@ import type {
     SimpleProductCandidate,
 } from '@/components/admin/product-bundle-editor';
 import { ProductVariantsEditor } from '@/components/admin/product-variants-editor';
-import type { VariantRow } from '@/components/admin/product-variants-editor';
+import type { SavedVariantRow } from '@/components/admin/product-variants-editor';
 import type { ExistingFile } from '@/components/file-upload';
 import { Button } from '@/components/ui/button';
 import { wayfinderLocale } from '@/lib/wayfinder-defaults';
@@ -70,7 +70,7 @@ interface CatalogProduct {
     gallery_images: ExistingFile[];
     sections: ProductSectionFormData[];
     faqs: ProductFaqFormData[];
-    variants: VariantRow[];
+    variants: SavedVariantRow[];
     bundle_items: BundleItemRow[];
     addon_links: AddonLinkRow[];
 }

@@ -13,8 +13,8 @@ use Inertia\Inertia;
 
 /**
  * The free options (size, colour, ...) of a stock product: each with its own
- * stock and, when it should cost something else, its own price. The list is saved
- * as a whole, in the order shown.
+ * stock and, when it should cost something else, its own price and photo. The
+ * list is saved as a whole, in the order shown.
  */
 class ProductVariantController extends Controller
 {
@@ -46,6 +46,12 @@ class ProductVariantController extends Controller
                     'position' => $position,
                 ];
 
+                if (isset($row['image'])) {
+                    $values['image_path'] = $row['image']->store('products/variants', 'public');
+                } elseif ($row['remove_image'] ?? false) {
+                    $values['image_path'] = null;
+                }
+
                 $variant = $id !== null
                     ? tap($existing->get($id))->update($values)
                     : $locked->variants()->create($values);
@@ -53,7 +59,7 @@ class ProductVariantController extends Controller
                 $keep[] = $variant->id;
             }
 
-            $locked->variants()->whereNotIn('id', $keep)->delete();
+            $locked->variants()->whereNotIn('id', $keep)->get()->each->delete();
         });
 
         $inventory->bust($product);
