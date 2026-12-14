@@ -27,6 +27,20 @@ class NullBrevoContacts implements BrevoContacts
         ]);
     }
 
+    public function upsertWaitlistContact(string $email, string $locale, array $productNames): void
+    {
+        Log::info('Brevo waiting list upsert skipped (no API key).', [
+            'email' => $email,
+        ]);
+    }
+
+    public function removeWaitlistContact(string $email): void
+    {
+        Log::info('Brevo waiting list removal skipped (no API key).', [
+            'email' => $email,
+        ]);
+    }
+
     public function upsertOrderContact(Order $order): void
     {
         Log::info('Brevo order contact upsert skipped (no API key).', [

@@ -146,7 +146,7 @@ export function HomePreorder({
                     </Reveal>
 
                     <Reveal className="border border-gold/20 bg-white/3 p-10">
-                        {priceLock ? (
+                        {priceLock === 'no_price' ? null : priceLock ? (
                             <p className="mb-2 font-serif text-[26px] leading-tight font-light text-cream">
                                 {priceLockLabel(t, priceLock)}
                             </p>

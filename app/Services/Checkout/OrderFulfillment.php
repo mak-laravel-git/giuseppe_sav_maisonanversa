@@ -214,6 +214,31 @@ class OrderFulfillment
     }
 
     /**
+     * Ends the whole order: all stock, numbers and the register place go back,
+     * while no more than the given amount is paid back. An amount that covers
+     * everything still owed is an ordinary full refund.
+     *
+     * @return array{order: Order, stripe_refund_id: string|null}
+     *
+     * @throws ApiErrorException
+     */
+    public function refundAndClose(Order $order, int $amountCents, ?string $idempotencyKey = null): array
+    {
+        $stillOwed = (int) round(((float) $order->amount) * 100) - $this->refundedByReturns($order);
+
+        if ($order->status === OrderStatus::Refunded || $amountCents >= $stillOwed) {
+            return $this->refund($order, null, $idempotencyKey);
+        }
+
+        $stripeRefundId = $this->refund($order, $amountCents, $idempotencyKey)['stripe_refund_id'];
+
+        return [
+            'order' => $this->markRefunded($order),
+            'stripe_refund_id' => $stripeRefundId,
+        ];
+    }
+
+    /**
      * Refunds the money of the items in a return and puts those items back: stock
      * to the shelf, a numbered piece to Available. The rest of the order stays
      * paid and with the buyer. Once every unit has come back the order is Refunded.

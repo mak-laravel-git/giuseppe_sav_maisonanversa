@@ -36,7 +36,12 @@ export type ProductFormData = {
     status: 'active' | 'coming_soon' | 'archived';
     sort_order: string;
     amount: string;
-    price_visibility: 'public' | 'members' | 'founding_circle' | 'hidden';
+    price_visibility:
+        | 'public'
+        | 'members'
+        | 'founding_circle'
+        | 'hidden'
+        | 'no_price';
     ritual_product_ids: string[];
     edition_total: string;
     edition_number_prefix: string;
@@ -528,7 +533,10 @@ export function ProductPricingFields({ data, errors, setData }: SharedProps) {
                                     {t('Founding Circle only')}
                                 </SelectItem>
                                 <SelectItem value="hidden">
-                                    {t('Hidden (price on request)')}
+                                    {t('Price on request')}
+                                </SelectItem>
+                                <SelectItem value="no_price">
+                                    {t('Hide price')}
                                 </SelectItem>
                             </SelectContent>
                         </Select>

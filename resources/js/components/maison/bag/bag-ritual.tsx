@@ -107,7 +107,7 @@ export function BagRitual({
                             </p>
                             {suggestion.display_amount ? (
                                 <p className="font-sans text-[11px] text-choc3">
-                                    {suggestion.display_amount}
+                                    € {suggestion.display_amount}
                                 </p>
                             ) : null}
                         </div>

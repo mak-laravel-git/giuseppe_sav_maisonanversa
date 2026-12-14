@@ -80,6 +80,58 @@ class HttpBrevoContacts implements BrevoContacts
             ->throw();
     }
 
+    public function upsertWaitlistContact(string $email, string $locale, array $productNames): void
+    {
+        $listId = (int) config('services.brevo.list_waitlist');
+
+        if ($listId <= 0) {
+            Log::info('Brevo waiting list upsert skipped (no list id).', [
+                'email' => $email,
+            ]);
+
+            return;
+        }
+
+        // Attributes belong to the contact, not the list, so this one has its own
+        // name and never overwrites the PRODUCT a buyer was given.
+        $this->postContact((string) config('services.brevo.api_key'), [
+            'email' => $email,
+            'attributes' => [
+                'LANGUAGE' => strtoupper($locale),
+                'WAITLIST_PRODUCT' => implode(', ', $productNames),
+            ],
+            'listIds' => [$listId],
+            'updateEnabled' => true,
+        ]);
+    }
+
+    public function removeWaitlistContact(string $email): void
+    {
+        $listId = (int) config('services.brevo.list_waitlist');
+
+        if ($listId <= 0) {
+            return;
+        }
+
+        $response = Http::withHeaders($this->brevoHeaders((string) config('services.brevo.api_key')))
+            ->timeout(15)
+            ->post('https://api.brevo.com/v3/contacts/lists/'.$listId.'/contacts/remove', [
+                'emails' => [$email],
+            ]);
+
+        // Brevo answers 400 for an address that is not on the list, which is the
+        // state wanted anyway.
+        if ($response->status() === 400) {
+            Log::info('Brevo waiting list removal had nothing to remove.', [
+                'email' => $email,
+            ]);
+
+            return;
+        }
+
+        $response->throw();
+    }
+
     public function upsertOrderContact(Order $order): void
     {
         $apiKey = (string) config('services.brevo.api_key');

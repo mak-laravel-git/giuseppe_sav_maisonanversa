@@ -58,7 +58,7 @@ test('an edition number cannot be held while the product is not purchasable', fu
 })->with([
     'coming soon' => [['status' => ProductStatus::ComingSoon]],
     'archived' => [['status' => ProductStatus::Archived]],
-    'early access, not a member' => [['public_at' => '2999-01-01 00:00:00']],
+    'early access, not a member' => [['public_at' => '2037-01-01 00:00:00']],
 ]);
 
 test('the shared checkout context says whether the founding product is on sale', function (ProductStatus $status, bool $purchasable) {

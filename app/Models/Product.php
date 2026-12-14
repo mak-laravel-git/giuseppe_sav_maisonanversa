@@ -380,7 +380,7 @@ class Product extends Model
      * Why the viewer may not see the price, or null when they may. Staff always
      * see it.
      *
-     * @return 'login'|'founding_circle'|'on_request'|null
+     * @return 'login'|'founding_circle'|'on_request'|'no_price'|null
      */
     public function priceLockFor(?User $user): ?string
     {
@@ -393,6 +393,7 @@ class Product extends Model
             PriceVisibility::Members => $user === null ? 'login' : null,
             PriceVisibility::FoundingCircle => $user?->isFoundingCircle() ? null : 'founding_circle',
             PriceVisibility::Hidden => 'on_request',
+            PriceVisibility::NoPrice => 'no_price',
         };
     }
 
@@ -547,7 +548,7 @@ class Product extends Model
      *     sections: array<int, array<string, mixed>>,
      *     faqs: array<int, array{id: int, question: string, answer: string}>,
      *     amount: string,
-     *     price_lock: 'login'|'founding_circle'|'on_request'|null,
+     *     price_lock: 'login'|'founding_circle'|'on_request'|'no_price'|null,
      *     currency: string,
      *     expected_delivery_label: string,
      *     edition_total: int|null

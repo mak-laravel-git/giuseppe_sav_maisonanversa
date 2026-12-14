@@ -4,6 +4,7 @@ namespace App\Services\ProductNotify;
 
 use App\Enums\SubscriberSource;
 use App\Jobs\SendProductNotifyRequestAlerts;
+use App\Jobs\SyncNotifyRequestsToBrevo;
 use App\Mail\ProductNotifyConfirmation;
 use App\Models\Product;
 use App\Models\ProductNotifyRequest;
@@ -38,6 +39,7 @@ class ProductNotifySignup
         if ($notifyRequest->wasRecentlyCreated) {
             Mail::to($notifyRequest->email)->queue(new ProductNotifyConfirmation($notifyRequest));
             SendProductNotifyRequestAlerts::dispatch($notifyRequest)->afterCommit();
+            SyncNotifyRequestsToBrevo::dispatch($notifyRequest->email)->afterCommit();
         } elseif ($notifyRequest->notified_at !== null) {
             $notifyRequest->update([
                 'notified_at' => null,
@@ -45,6 +47,7 @@ class ProductNotifySignup
                 'consent_at' => now(),
                 'consent_ip' => $request->ip(),
             ]);
+            SyncNotifyRequestsToBrevo::dispatch($notifyRequest->email)->afterCommit();
         }
 
         if ($joinHeritageLetter) {

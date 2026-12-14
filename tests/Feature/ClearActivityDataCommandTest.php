@@ -265,7 +265,7 @@ it('rolls everything back and keeps the files when a table that must stay change
     ['club' => $club, 'session' => $session, 'subscriber' => $subscriber] = clearableActivity();
 
     // Stands in for an unexpected cascade: deleting a signup also removes the clubs.
-    DB::unprepared('CREATE TRIGGER unexpected_cascade AFTER DELETE ON newsletter_subscribers BEGIN DELETE FROM clubs; END');
+    DB::unprepared('CREATE TRIGGER unexpected_cascade AFTER DELETE ON newsletter_subscribers FOR EACH ROW BEGIN DELETE FROM clubs; END');
 
     $this->artisan('maison:clear-activity-data', ['--execute' => true, '--plan' => clearActivityPlanCode()])
         ->expectsQuestion(clearActivityQuestion(), 'DELETE')

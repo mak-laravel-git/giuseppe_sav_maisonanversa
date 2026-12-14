@@ -187,7 +187,7 @@ function BagBody({
                 <dl className="flex flex-col gap-1 font-sans text-[11px] text-choc3">
                     <div className="flex justify-between">
                         <dt>{t('Subtotal')}</dt>
-                        <dd>{bag.display_total}</dd>
+                        <dd>€ {bag.display_total}</dd>
                     </div>
                     {bag.shipping_included ? (
                         <div className="flex justify-between">
@@ -207,7 +207,7 @@ function BagBody({
                         </p>
                     </div>
                     <p className="font-serif text-2xl text-choc">
-                        {bag.display_total}
+                        € {bag.display_total}
                     </p>
                 </div>
 
@@ -275,7 +275,7 @@ function BagLineRow({
                     </MaisonLink>
                     <p className="shrink-0 font-serif text-[15px] text-choc">
                         {line.price_lock === null
-                            ? line.display_line_amount
+                            ? `€ ${line.display_line_amount}`
                             : priceLockLabel(t, line.price_lock)}
                     </p>
                 </div>

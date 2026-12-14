@@ -147,7 +147,7 @@ test('nobody is told while the product is not on sale to everyone', function (ar
 })->with([
     'coming soon' => [['status' => 'coming_soon']],
     'unpublished' => [['is_published' => false]],
-    'early access only' => [['public_at' => '2099-01-01 00:00:00']],
+    'early access only' => [['public_at' => '2037-01-01 00:00:00']],
 ]);
 
 test('staff see the signups and send the mail only for a product on sale', function () {
