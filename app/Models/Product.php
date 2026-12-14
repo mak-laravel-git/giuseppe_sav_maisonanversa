@@ -277,7 +277,7 @@ class Product extends Model
     /**
      * The options for the storefront, with the price each one costs.
      *
-     * @return list<array{id: int, name: string, amount: string, display_amount: string, in_stock: bool}>
+     * @return list<array{id: int, name: string, sku: string|null, amount: string, display_amount: string, in_stock: bool, image_url: string|null}>
      */
     public function variantShare(): array
     {
@@ -293,6 +293,7 @@ class Product extends Model
                 'amount' => $variant->unitAmount(),
                 'display_amount' => Money::format($variant->unitAmount()),
                 'in_stock' => $variant->stock_quantity > 0,
+                'image_url' => $variant->imageUrl(),
             ])
             ->values()
             ->all();

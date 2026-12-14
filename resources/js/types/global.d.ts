@@ -20,6 +20,8 @@ export type CheckoutVariant = {
     amount: string;
     display_amount: string;
     in_stock: boolean;
+    /** The option's own photo; the product's photos are shown without one. */
+    image_url?: string | null;
 };
 
 export type CheckoutShared = {

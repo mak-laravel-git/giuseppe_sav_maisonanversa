@@ -191,7 +191,7 @@ class CartPresenter
                 'id' => $product->id,
                 'slug' => $product->slug,
                 'name' => $product->translated('name'),
-                'cover_asset' => $product->resolvedGallery()[0] ?? null,
+                'cover_asset' => $item->variant?->imageUrl() ?? $product->resolvedGallery()[0] ?? null,
                 'type' => $product->type->value,
             ],
         ];

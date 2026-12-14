@@ -3,6 +3,8 @@ import { Loader2, Plus, Save, Trash2 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminPanel } from '@/components/admin/admin-resource-shell';
+import FileUpload from '@/components/file-upload';
+import type { ExistingFile } from '@/components/file-upload';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,30 +20,39 @@ export type VariantRow = {
     stock_quantity: string;
     amount: string;
     sku: string;
+    existing_image: ExistingFile | null;
+    image: File | null;
+    remove_image: boolean;
 };
+
+export type SavedVariantRow = Omit<VariantRow, 'image' | 'remove_image'>;
 
 const MAX_VARIANTS = 30;
 
+function toFormRows(variants: SavedVariantRow[]): VariantRow[] {
+    return variants.map((variant) => ({
+        ...variant,
+        image: null,
+        remove_image: false,
+    }));
+}
+
 /**
  * The free options of a stock product (a size, a colour, ...). Each has its own
- * stock and, when it should cost something else, its own price; the name is typed
- * for each language. The list is saved on its own, as a whole.
+ * stock and, when it should cost something else, its own price and photo; the name
+ * is typed for each language. The list is saved on its own, as a whole.
  */
 export function ProductVariantsEditor({
     productId,
     variants,
 }: {
     productId: number;
-    variants: VariantRow[];
+    variants: SavedVariantRow[];
 }) {
     const { t } = useTranslation();
-    const form = useForm<{ variants: VariantRow[] }>(
-        products.variants.update({
-            locale: wayfinderLocale(),
-            product: productId,
-        }),
-        { variants },
-    );
+    const form = useForm<{ variants: VariantRow[] }>({
+        variants: toFormRows(variants),
+    });
 
     const rows = form.data.variants;
 
@@ -49,12 +60,16 @@ export function ProductVariantsEditor({
         form.setData('variants', next);
     }
 
-    function setField(index: number, field: keyof VariantRow, value: string) {
+    function setRow(index: number, changes: Partial<VariantRow>): void {
         setRows(
             rows.map((row, at) =>
-                at === index ? { ...row, [field]: value } : row,
+                at === index ? { ...row, ...changes } : row,
             ),
         );
+    }
+
+    function setField(index: number, field: keyof VariantRow, value: string) {
+        setRow(index, { [field]: value });
     }
 
     function error(path: string): string | undefined {
@@ -63,7 +78,29 @@ export function ProductVariantsEditor({
 
     function submit(event: FormEvent): void {
         event.preventDefault();
-        form.submit({ preserveScroll: true });
+
+        const route = products.variants.update({
+            locale: wayfinderLocale(),
+            product: productId,
+        });
+        // PHP reads uploads from a POST only, so a save with photos spoofs the PUT.
+        const uploads = rows.some((row) => row.image !== null);
+
+        form.transform((data) =>
+            uploads ? { ...data, _method: 'put' } : data,
+        );
+        form.submit(uploads ? { url: route.url, method: 'post' } : route, {
+            preserveScroll: true,
+            // Saved rows come back with their ids and photos; without them a
+            // second save would add the new options again.
+            onSuccess: (page) => {
+                const { product } = page.props as unknown as {
+                    product: { variants: SavedVariantRow[] };
+                };
+
+                form.setData('variants', toFormRows(product.variants));
+            },
+        });
     }
 
     return (
@@ -210,6 +247,31 @@ export function ProductVariantsEditor({
                                 message={error(`variants.${index}.sku`)}
                             />
                         </div>
+                        <div className="grid gap-2 sm:col-span-6">
+                            <Label>{t('Photo')}</Label>
+                            <FileUpload
+                                value={row.image}
+                                onChange={(files) =>
+                                    setRow(index, {
+                                        image: files as File | null,
+                                    })
+                                }
+                                existingFiles={
+                                    row.existing_image && !row.remove_image
+                                        ? [row.existing_image]
+                                        : []
+                                }
+                                onRemoveExisting={() =>
+                                    setRow(index, { remove_image: true })
+                                }
+                                accept="image/*"
+                                maxSize={5}
+                                hint={t(
+                                    'Optional. Shown on the product page and in the bag when this option is chosen.',
+                                )}
+                                error={error(`variants.${index}.image`)}
+                            />
+                        </div>
                         <div className="flex items-end sm:col-span-2 sm:justify-end">
                             <Button
                                 type="button"
@@ -243,6 +305,9 @@ export function ProductVariantsEditor({
                                     stock_quantity: '0',
                                     amount: '',
                                     sku: '',
+                                    existing_image: null,
+                                    image: null,
+                                    remove_image: false,
                                 },
                             ])
                         }

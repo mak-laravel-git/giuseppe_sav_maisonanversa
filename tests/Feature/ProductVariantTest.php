@@ -11,7 +11,9 @@ use App\Services\Checkout\OrderFulfillment;
 use App\Services\Checkout\ProductCheckout;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
 
 beforeEach(function () {
@@ -253,4 +255,96 @@ test('option skus are optional, unique across the catalog, and freeze on the ord
 
     expect($order)->not->toBeNull()
         ->and($order->items()->first()?->sku)->toBe('SHIRT-S');
+});
+
+test('staff add, replace and remove the photo of an option', function () {
+    Storage::fake('public');
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::SUPER_ADMIN->value);
+    $admin->syncTypeFromRoles();
+    [$product, $small, $large] = variantProduct();
+
+    $save = fn (array $first, bool $keepLarge = true) => $this->actingAs($admin)
+        ->put(route('admin.products.variants.update', ['locale' => 'nl', 'product' => $product->id]), ['variants' => [
+            ['id' => $small->id, 'name' => 'Klein', 'stock_quantity' => 3, ...$first],
+            ...($keepLarge ? [['id' => $large->id, 'name' => 'Groot', 'stock_quantity' => 2]] : []),
+        ]])
+        ->assertSessionHasNoErrors();
+
+    $save(['image' => UploadedFile::fake()->image('red.jpg')]);
+    $first = $small->fresh()->image_path;
+    Storage::disk('public')->assertExists($first);
+
+    $save([]);
+    expect($small->fresh()->image_path)->toBe($first);
+
+    $save(['image' => UploadedFile::fake()->image('blue.jpg')]);
+    $second = $small->fresh()->image_path;
+    expect($second)->not->toBe($first);
+    Storage::disk('public')->assertMissing($first);
+    Storage::disk('public')->assertExists($second);
+
+    $save(['remove_image' => true]);
+    expect($small->fresh()->image_path)->toBeNull();
+    Storage::disk('public')->assertMissing($second);
+});
+
+test('deleting an option or its product deletes its photo', function () {
+    Storage::fake('public');
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::SUPER_ADMIN->value);
+    $admin->syncTypeFromRoles();
+    [$product, $small, $large] = variantProduct();
+    $small->update(['image_path' => UploadedFile::fake()->image('small.jpg')->store('products/variants', 'public')]);
+    $large->update(['image_path' => UploadedFile::fake()->image('large.jpg')->store('products/variants', 'public')]);
+
+    $this->actingAs($admin)
+        ->put(route('admin.products.variants.update', ['locale' => 'nl', 'product' => $product->id]), ['variants' => [
+            ['id' => $large->id, 'name' => 'Groot', 'stock_quantity' => 2],
+        ]])
+        ->assertSessionHasNoErrors();
+
+    Storage::disk('public')->assertMissing($small->image_path);
+    Storage::disk('public')->assertExists($large->image_path);
+
+    $this->actingAs($admin)
+        ->delete(route('admin.products.destroy', ['locale' => 'nl', 'product' => $product->id]))
+        ->assertSessionHasNoErrors();
+
+    Storage::disk('public')->assertMissing($large->image_path);
+});
+
+test('an option photo must be an image', function () {
+    Storage::fake('public');
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::SUPER_ADMIN->value);
+    $admin->syncTypeFromRoles();
+    [$product, $small] = variantProduct();
+
+    $this->actingAs($admin)
+        ->put(route('admin.products.variants.update', ['locale' => 'nl', 'product' => $product->id]), ['variants' => [
+            ['id' => $small->id, 'name' => 'Klein', 'stock_quantity' => 3, 'image' => UploadedFile::fake()->create('notes.pdf', 10, 'application/pdf')],
+        ]])
+        ->assertSessionHasErrors('variants.0.image');
+
+    expect($small->fresh()->image_path)->toBeNull();
+});
+
+test('a bag line shows the photo of its option, else the product photo', function () {
+    Storage::fake('public');
+    actingAsCheckoutUser();
+    [$product, $small, $large] = variantProduct();
+    $product->update(['gallery' => ['products/main.jpg']]);
+    $small->update(['image_path' => 'products/variants/small.jpg']);
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'product_variant_id' => $small->id])->assertSessionHasNoErrors();
+    $this->post(localized('maison.cart.store'), ['product_id' => $product->id, 'product_variant_id' => $large->id])->assertSessionHasNoErrors();
+
+    $this->get(localized('maison.cart.index'))->assertInertia(fn ($page) => $page
+        ->where('cart.lines.0.product.cover_asset', Storage::disk('public')->url('products/variants/small.jpg'))
+        ->where('cart.lines.1.product.cover_asset', Storage::disk('public')->url('products/main.jpg'))
+    );
+
+    expect(collect($product->fresh()->variantShare())->pluck('image_url')->all())
+        ->toBe([Storage::disk('public')->url('products/variants/small.jpg'), null]);
 });

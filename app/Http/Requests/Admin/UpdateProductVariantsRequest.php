@@ -7,6 +7,7 @@ use App\Rules\UniqueCatalogSku;
 use App\Support\CatalogSku;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rules\File;
 use Illuminate\Validation\Validator;
 
 class UpdateProductVariantsRequest extends FormRequest
@@ -45,6 +46,8 @@ class UpdateProductVariantsRequest extends FormRequest
             'variants.*.stock_quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
             'variants.*.amount' => ['nullable', 'numeric', 'min:0.01', 'max:99999999.99', 'decimal:0,2'],
             'variants.*.sku' => ['nullable', 'string', 'max:64'],
+            'variants.*.image' => ['nullable', File::image()->max(5 * 1024)],
+            'variants.*.remove_image' => ['sometimes', 'boolean'],
         ];
     }
 
