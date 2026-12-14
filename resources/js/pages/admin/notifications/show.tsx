@@ -108,7 +108,7 @@ NotificationShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Meldingen',
+            title: 'Notifications',
             href: adminNotifications.index(wayfinderLocale()),
         },
     ],

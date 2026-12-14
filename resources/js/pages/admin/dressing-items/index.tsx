@@ -354,5 +354,5 @@ export default function DressingItemsIndex({
 }
 
 DressingItemsIndex.layout = {
-    title: 'Kleedkamer',
+    title: 'Dressing Room',
 };

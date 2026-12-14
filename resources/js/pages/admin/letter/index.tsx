@@ -57,17 +57,17 @@ const DEFAULT_PER_PAGE = 15;
 
 const STATUS_OPTIONS = [
     { value: 'pending', label: 'Processing' },
-    { value: 'subscribed', label: 'Actief' },
+    { value: 'subscribed', label: 'Active' },
     { value: 'unsubscribed', label: 'Unsubscribed' },
 ] as const;
 
 const SOURCE_OPTIONS = [
     { value: 'home', label: 'Home' },
-    { value: 'story', label: 'Verhaal' },
+    { value: 'story', label: 'Story' },
     { value: 'modal', label: 'Modal' },
-    { value: 'waitlist', label: 'Wachtlijst' },
-    { value: 'sold_out', label: 'Uitverkocht' },
-    { value: 'member', label: 'Lid' },
+    { value: 'waitlist', label: 'Waitlist' },
+    { value: 'sold_out', label: 'Sold out' },
+    { value: 'member', label: 'Member' },
     { value: 'notify_me', label: 'Notify me' },
 ] as const;
 

@@ -73,7 +73,7 @@ export function PostEditDialog({ postId, content }: PostEditDialogProps) {
                     <DialogTitle>{t('Edit post')}</DialogTitle>
                     <DialogDescription className="text-muted-foreground">
                         {t(
-                            'Wijzig de brontekst van uw bericht. Vertalingen worden automatisch bijgewerkt.',
+                            'Change the source text of your message. Translations are updated automatically.',
                         )}
                     </DialogDescription>
                 </DialogHeader>

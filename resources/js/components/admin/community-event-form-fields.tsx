@@ -183,9 +183,7 @@ export function CommunityEventFormFields({
                     }}
                     existingFiles={existingFiles}
                     onRemoveExisting={() => setData('remove_thumbnail', true)}
-                    placeholder={t(
-                        'Sleep een thumbnail hierheen of klik om te bladeren',
-                    )}
+                    placeholder={t('Drag a thumbnail here or click to browse')}
                     hint={t('PNG, JPG or WEBP')}
                     error={errors.thumbnail}
                 />

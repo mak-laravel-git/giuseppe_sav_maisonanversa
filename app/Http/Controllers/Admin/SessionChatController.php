@@ -66,7 +66,7 @@ class SessionChatController extends Controller
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => __('Bericht verwijderd.'),
+            'message' => __('Message deleted.'),
         ]);
 
         return back();

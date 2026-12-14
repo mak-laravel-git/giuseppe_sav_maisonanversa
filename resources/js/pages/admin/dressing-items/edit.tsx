@@ -92,9 +92,9 @@ EditDressingItem.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Kleedkamer',
+            title: 'Dressing Room',
             href: dressingItems.index(wayfinderLocale()),
         },
-        { title: 'Bewerken', href: dressingItems.index(wayfinderLocale()) },
+        { title: 'Edit', href: dressingItems.index(wayfinderLocale()) },
     ],
 };

@@ -25,10 +25,10 @@ import type {
 } from '@/types/admin-session';
 
 const LIFECYCLE_LABELS: Record<SessionLifecycle, string> = {
-    active: 'Actief',
-    ended: 'Beëindigd',
-    finished: 'Afgesloten',
-    cancelled: 'Geannuleerd',
+    active: 'Active',
+    ended: 'Ended',
+    finished: 'Closed',
+    cancelled: 'Canceled',
 };
 
 export default function CommunitySessionShow({
@@ -57,7 +57,7 @@ export default function CommunitySessionShow({
     function removePlayer(player: AdminSessionPlayer) {
         if (
             !window.confirm(
-                t('“{{name}}” uit deze sessie verwijderen?', {
+                t('Remove “{{name}}” from this session?', {
                     name: player.name,
                 }),
             )
@@ -81,7 +81,7 @@ export default function CommunitySessionShow({
             <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
                 <AdminPageHeader
                     title={session.club_name ?? t('Session')}
-                    description={t('Gehost door {{host}}', {
+                    description={t('Hosted by {{host}}', {
                         host: session.host,
                     })}
                     icon={Users}
@@ -242,6 +242,6 @@ function Detail({
 CommunitySessionShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Sessies', href: sessionsRoutes.index(wayfinderLocale()) },
+        { title: 'Sessions', href: sessionsRoutes.index(wayfinderLocale()) },
     ],
 };

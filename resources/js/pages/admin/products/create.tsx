@@ -154,9 +154,7 @@ export default function CreateProduct({
             <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
                 <AdminPageHeader
                     title={t('Create product')}
-                    description={t(
-                        'Voeg een catalogusproduct toe in zes stappen.',
-                    )}
+                    description={t('Add a catalogue product in six steps.')}
                     icon={PackagePlus}
                 >
                     <Button variant="outline" asChild>
@@ -247,6 +245,6 @@ CreateProduct.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Product', href: products.index(wayfinderLocale()) },
-        { title: 'Aanmaken', href: products.create(wayfinderLocale()) },
+        { title: 'Create', href: products.create(wayfinderLocale()) },
     ],
 };

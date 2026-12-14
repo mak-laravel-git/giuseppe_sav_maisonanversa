@@ -28,6 +28,6 @@ FeedbackShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Feedback', href: feedback.index(wayfinderLocale()) },
-        { title: 'Gegevens', href: '#' },
+        { title: 'Details', href: '#' },
     ],
 };

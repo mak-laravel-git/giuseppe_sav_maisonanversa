@@ -140,7 +140,7 @@ export default function HomeContentEdit({
         (form.errors as Record<string, string | undefined>)[path];
 
     const labelFor = (key: string): string =>
-        fieldLabels[key] ?? key.replaceAll('_', ' ');
+        t(fieldLabels[key] ?? key.replaceAll('_', ' '));
 
     const existingFor = (slot: ImageSlot): ExistingFile[] => {
         const url = images[`${slot}_image_url`];

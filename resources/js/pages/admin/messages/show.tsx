@@ -27,7 +27,7 @@ export default function MessagesShow({ inquiry }: { inquiry: InquiryDetails }) {
 MessagesShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Berichten', href: messages.index(wayfinderLocale()) },
-        { title: 'Gegevens', href: '#' },
+        { title: 'Messages', href: messages.index(wayfinderLocale()) },
+        { title: 'Details', href: '#' },
     ],
 };

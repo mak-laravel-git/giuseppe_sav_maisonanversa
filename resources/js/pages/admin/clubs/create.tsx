@@ -39,6 +39,6 @@ ClubCreate.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Clubs', href: clubsRoutes.index(wayfinderLocale()) },
-        { title: 'Toevoegen', href: clubsRoutes.create(wayfinderLocale()) },
+        { title: 'Add', href: clubsRoutes.create(wayfinderLocale()) },
     ],
 };

@@ -130,7 +130,7 @@ export function StoryPageTranslationsDialog({
                         <TriangleAlert className="h-4 w-4 text-primary" />
                         <AlertDescription className="text-muted-foreground">
                             {t(
-                                'Sommige vertalingen ontbreken nog. Sla het verhaal opnieuw op of gebruik DeepL om ze te genereren.',
+                                'Some translations are still missing. Save the story again or use DeepL to generate them.',
                             )}
                         </AlertDescription>
                     </Alert>

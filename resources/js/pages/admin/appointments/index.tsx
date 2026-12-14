@@ -49,6 +49,6 @@ export default function AppointmentsIndex({
 AppointmentsIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Afspraken', href: appointments.index(wayfinderLocale()) },
+        { title: 'Appointments', href: appointments.index(wayfinderLocale()) },
     ],
 };

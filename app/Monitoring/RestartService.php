@@ -20,7 +20,7 @@ class RestartService
     ) {}
 
     /**
-     * @return array{outcome: RestartOutcome, restart_id?: int, message: string, health_verified?: bool|null, deployment_uuid?: string|null}
+     * @return array{outcome: RestartOutcome, restart_id?: int, message: string, message_key?: string, message_replace?: array<string, int>, health_verified?: bool|null, deployment_uuid?: string|null}
      */
     public function restart(
         MonitoredServiceId $service,
@@ -70,6 +70,8 @@ class RestartService
                 return [
                     'outcome' => RestartOutcome::Rejected,
                     'message' => "Restart cooldown active ({$cooldown}s). Wait before retrying.",
+                    'message_key' => 'Restart cooldown active (:seconds s). Wait before retrying.',
+                    'message_replace' => ['seconds' => $cooldown],
                 ];
             }
 

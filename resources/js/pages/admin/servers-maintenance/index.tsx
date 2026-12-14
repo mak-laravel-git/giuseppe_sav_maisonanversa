@@ -112,6 +112,35 @@ const STATUS_STYLES: Record<string, string> = {
     degraded: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
 };
 
+/** Status, trigger and outcome codes the monitoring module sends to this page. */
+const STATUS_LABELS: Record<string, string> = {
+    healthy: 'Healthy',
+    unhealthy: 'Unhealthy',
+    unreachable: 'Unreachable',
+    unknown: 'Unknown',
+    degraded: 'Degraded',
+    both_healthy: 'Both healthy',
+    main_degraded: 'Main application degraded',
+    reverb_degraded: 'Reverb degraded',
+    both_degraded: 'Both degraded',
+    monitoring_unavailable: 'Monitoring unavailable',
+    requested: 'Requested',
+    in_progress: 'In progress',
+    succeeded: 'Succeeded',
+    failed: 'Failed',
+    succeeded_unhealthy: 'Succeeded, still unhealthy',
+    rejected: 'Rejected',
+    coolify_unavailable: 'Coolify unavailable',
+    manual: 'Manual',
+    auto: 'Automatic',
+    ok: 'OK',
+    switching_protocols: 'Switching protocols',
+};
+
+function statusLabel(status: string): string {
+    return STATUS_LABELS[status] ?? status.replaceAll('_', ' ');
+}
+
 function formatWhen(value: string | null): string {
     if (!value) {
         return '—';
@@ -121,12 +150,14 @@ function formatWhen(value: string | null): string {
 }
 
 function StatusBadge({ status }: { status: string }) {
+    const { t } = useTranslation();
+
     return (
         <Badge
             variant="secondary"
-            className={cn('capitalize', STATUS_STYLES[status] ?? STATUS_STYLES.unknown)}
+            className={cn(STATUS_STYLES[status] ?? STATUS_STYLES.unknown)}
         >
-            {status.replaceAll('_', ' ')}
+            {t(statusLabel(status))}
         </Badge>
     );
 }
@@ -168,7 +199,7 @@ function ServicePanel({
                                     )}
                                 />
                             )}
-                            {service.label}
+                            {t(service.label)}
                         </CardTitle>
                         <CardDescription>
                             {service.id === 'main-app'
@@ -245,7 +276,14 @@ function ServicePanel({
                             <dt className="text-muted-foreground">
                                 {t('WebSocket handshake')}
                             </dt>
-                            <dd>{service.websocket_status ?? service.status}</dd>
+                            <dd>
+                                {t(
+                                    statusLabel(
+                                        service.websocket_status ??
+                                            service.status,
+                                    ),
+                                )}
+                            </dd>
                         </div>
                     )}
                     {service.last_error_message && (
@@ -321,7 +359,8 @@ function ServicePanel({
                                     className="rounded-md border px-3 py-2"
                                 >
                                     <div className="font-medium">
-                                        {restart.trigger} · {restart.outcome}
+                                        {t(statusLabel(restart.trigger))} ·{' '}
+                                        {t(statusLabel(restart.outcome))}
                                     </div>
                                     <div className="text-muted-foreground">
                                         {formatWhen(restart.requested_at)}
@@ -512,7 +551,8 @@ export default function ServersMaintenanceIndex(props: PageProps) {
                     <CardContent className="flex flex-wrap items-center gap-3">
                         <StatusBadge status={props.combined_status} />
                         <Badge variant="outline">
-                            {t('Realtime')}: {props.realtime_status}
+                            {t('Realtime')}:{' '}
+                            {t(statusLabel(props.realtime_status))}
                         </Badge>
                         <Badge variant="outline">
                             Coolify:{' '}

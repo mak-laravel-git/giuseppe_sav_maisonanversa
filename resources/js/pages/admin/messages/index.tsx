@@ -43,6 +43,6 @@ export default function MessagesIndex({
 MessagesIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Berichten', href: messages.index(wayfinderLocale()) },
+        { title: 'Messages', href: messages.index(wayfinderLocale()) },
     ],
 };

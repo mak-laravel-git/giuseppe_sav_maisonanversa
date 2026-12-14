@@ -41,9 +41,9 @@ interface NotificationsIndexProps {
 }
 
 const STATUS_TABS: { value: NotificationStatusFilter; label: string }[] = [
-    { value: 'all', label: 'Alle' },
-    { value: 'unread', label: 'Ongelezen' },
-    { value: 'read', label: 'Gelezen' },
+    { value: 'all', label: 'All' },
+    { value: 'unread', label: 'Unread' },
+    { value: 'read', label: 'Read' },
 ];
 
 export default function NotificationsIndex({
@@ -315,7 +315,7 @@ NotificationsIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         {
-            title: 'Meldingen',
+            title: 'Notifications',
             href: adminNotifications.index(wayfinderLocale()),
         },
     ],

@@ -233,6 +233,6 @@ ShowFaq.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'FAQ', href: faqs.index(wayfinderLocale()) },
-        { title: 'Gegevens', href: '#' },
+        { title: 'Details', href: '#' },
     ],
 };

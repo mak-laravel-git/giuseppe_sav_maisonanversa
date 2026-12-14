@@ -176,7 +176,7 @@ class OpsController extends Controller
         } catch (ApiErrorException) {
             Inertia::flash('toast', [
                 'type' => 'error',
-                'message' => __('Stripe-terugbetaling mislukt. Probeer opnieuw.'),
+                'message' => __('Stripe refund failed. Please try again.'),
             ]);
 
             return back();
@@ -184,7 +184,7 @@ class OpsController extends Controller
             throw $exception;
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Order status bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Order status updated.')]);
 
         return back();
     }
@@ -287,7 +287,7 @@ class OpsController extends Controller
             'status' => $request->validated('status'),
         ]);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Melding bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Report updated.')]);
 
         return back();
     }
@@ -385,11 +385,11 @@ class OpsController extends Controller
     ): RedirectResponse {
         $entry->loadMissing('order');
 
-        abort_if($entry->order === null, 422, __('Geen bestelling gekoppeld aan deze plaats.'));
+        abort_if($entry->order === null, 422, __('No order is linked to this place.'));
 
         $registrar->markReturningForOrder($entry->order);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Plaats gemarkeerd als Returning.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Place marked as returning.')]);
 
         return back();
     }
@@ -401,11 +401,11 @@ class OpsController extends Controller
     ): RedirectResponse {
         $entry->loadMissing('order');
 
-        abort_if($entry->order === null, 422, __('Geen bestelling gekoppeld aan deze plaats.'));
+        abort_if($entry->order === null, 422, __('No order is linked to this place.'));
 
         $registrar->releaseForOrder($entry->order);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Plaats vrijgegeven na retour/refund.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Place released after return/refund.')]);
 
         return back();
     }
@@ -442,7 +442,7 @@ class OpsController extends Controller
 
         $registrar->assign($user, $editionNumber);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Lid toegevoegd aan Founding Circle.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Member added to Founding Circle.')]);
 
         return back();
     }
@@ -455,7 +455,7 @@ class OpsController extends Controller
     ): RedirectResponse {
         $registrar->releaseMember($member);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Lid verwijderd uit Founding Circle.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Member removed from Founding Circle.')]);
 
         return back();
     }

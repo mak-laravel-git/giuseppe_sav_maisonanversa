@@ -109,7 +109,7 @@ class JournalArticleController extends Controller
 
         $article = JournalArticle::query()->create($data);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Journalartikel aangemaakt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Journal article created.')]);
 
         return redirect()->route('admin.journal.show', [
             'locale' => $locale,
@@ -164,7 +164,7 @@ class JournalArticleController extends Controller
 
         $article->update($data);
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Journalartikel bijgewerkt.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Journal article updated.')]);
 
         return redirect()->route('admin.journal.show', [
             'locale' => $locale,
@@ -237,7 +237,7 @@ class JournalArticleController extends Controller
         $this->deleteImage($article);
         $article->delete();
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Journalartikel verwijderd.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Journal article deleted.')]);
 
         return redirect()->route('admin.journal.index', ['locale' => $locale]);
     }

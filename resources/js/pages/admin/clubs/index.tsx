@@ -56,10 +56,10 @@ interface ClubFilters {
 }
 
 const FLAG_TABS: { value: ClubFlag; label: string }[] = [
-    { value: 'all', label: 'Alle types' },
-    { value: 'partner', label: 'Partnerclub' },
+    { value: 'all', label: 'All types' },
+    { value: 'partner', label: 'Partner club' },
     { value: 'corner', label: 'Club Corner' },
-    { value: 'corner_page', label: 'Corner pagina' },
+    { value: 'corner_page', label: 'Corner page' },
 ];
 
 export default function ClubsIndex({

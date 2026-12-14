@@ -123,7 +123,7 @@ export default function EditEvent({ event }: EventEditProps) {
 EditEvent.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Evenementen', href: eventsRoutes.index(wayfinderLocale()) },
-        { title: 'Bewerken', href: eventsRoutes.index(wayfinderLocale()) },
+        { title: 'Events', href: eventsRoutes.index(wayfinderLocale()) },
+        { title: 'Edit', href: eventsRoutes.index(wayfinderLocale()) },
     ],
 };

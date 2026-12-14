@@ -276,6 +276,6 @@ JournalShow.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
         { title: 'Journal', href: journalRoutes.index(wayfinderLocale()) },
-        { title: 'Gegevens', href: journalRoutes.index(wayfinderLocale()) },
+        { title: 'Details', href: journalRoutes.index(wayfinderLocale()) },
     ],
 };

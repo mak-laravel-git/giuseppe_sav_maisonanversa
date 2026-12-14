@@ -23,11 +23,7 @@ export function InquirySlaBadge({
 
     return (
         <Badge variant={overdue && !seen ? 'destructive' : 'secondary'}>
-            {seen
-                ? t('Binnen SLA')
-                : overdue
-                  ? t('SLA overschreden')
-                  : remaining}
+            {seen ? t('Within SLA') : overdue ? t('SLA exceeded') : remaining}
         </Badge>
     );
 }
@@ -49,5 +45,5 @@ function remainingLabel(
     const hours = Math.floor(ms / 3_600_000);
     const minutes = Math.floor((ms % 3_600_000) / 60_000);
 
-    return t('{{hours}}u {{minutes}}m resterend', { hours, minutes });
+    return t('{{hours}}h {{minutes}}m remaining', { hours, minutes });
 }

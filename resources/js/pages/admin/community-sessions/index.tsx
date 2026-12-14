@@ -38,10 +38,10 @@ interface SessionFilters {
 }
 
 const LIFECYCLE_LABELS: Record<SessionLifecycle, string> = {
-    active: 'Actief',
-    ended: 'Beëindigd',
-    finished: 'Afgesloten',
-    cancelled: 'Geannuleerd',
+    active: 'Active',
+    ended: 'Ended',
+    finished: 'Closed',
+    cancelled: 'Canceled',
 };
 
 export default function CommunitySessionsIndex({
@@ -102,7 +102,7 @@ export default function CommunitySessionsIndex({
     }
 
     function destroySession(sessionId: string) {
-        if (!window.confirm(t('Sessie definitief verwijderen?'))) {
+        if (!window.confirm(t('Permanently delete this session?'))) {
             return;
         }
 
@@ -136,7 +136,7 @@ export default function CommunitySessionsIndex({
                             id="sessions-search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder={t('Zoek op host of club…')}
+                            placeholder={t('Search by host or club…')}
                             className="w-full pl-9"
                             aria-label={t('Search')}
                         />
@@ -341,6 +341,6 @@ export default function CommunitySessionsIndex({
 CommunitySessionsIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Sessies', href: sessionsRoutes.index(wayfinderLocale()) },
+        { title: 'Sessions', href: sessionsRoutes.index(wayfinderLocale()) },
     ],
 };

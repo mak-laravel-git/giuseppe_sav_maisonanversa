@@ -250,6 +250,6 @@ CircleShow.layout = {
             title: 'Founding Circle',
             href: circleRoutes.index(wayfinderLocale()),
         },
-        { title: 'Gegevens', href: circleRoutes.index(wayfinderLocale()) },
+        { title: 'Details', href: circleRoutes.index(wayfinderLocale()) },
     ],
 };

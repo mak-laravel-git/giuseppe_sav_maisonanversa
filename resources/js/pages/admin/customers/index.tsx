@@ -221,7 +221,7 @@ export default function CustomersIndex({
                                                                     },
                                                                 )}
                                                                 title={t(
-                                                                    'Bekijken',
+                                                                    'View',
                                                                 )}
                                                             >
                                                                 <Eye className="h-4 w-4" />
@@ -244,7 +244,7 @@ export default function CustomersIndex({
                                                                     },
                                                                 )}
                                                                 title={t(
-                                                                    'Bewerken',
+                                                                    'Edit',
                                                                 )}
                                                             >
                                                                 <Pencil className="h-4 w-4" />
@@ -305,6 +305,6 @@ function StatCard({
 CustomersIndex.layout = {
     breadcrumbs: [
         { title: 'Dashboard', href: dashboard(wayfinderLocale()) },
-        { title: 'Klanten', href: customers.index(wayfinderLocale()) },
+        { title: 'Customers', href: customers.index(wayfinderLocale()) },
     ],
 };

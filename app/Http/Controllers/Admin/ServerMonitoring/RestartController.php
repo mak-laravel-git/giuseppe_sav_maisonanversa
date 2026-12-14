@@ -24,7 +24,7 @@ class RestartController extends Controller
         } catch (InvalidArgumentException) {
             return response()->json([
                 'status' => false,
-                'message' => 'Unknown service.',
+                'message' => __('Unknown service.'),
             ], 404);
         }
 
@@ -47,7 +47,7 @@ class RestartController extends Controller
 
         return response()->json([
             'status' => in_array($result['outcome'], [RestartOutcome::Succeeded, RestartOutcome::SucceededUnhealthy, RestartOutcome::Requested, RestartOutcome::InProgress], true),
-            'message' => $result['message'],
+            'message' => $this->translatedMessage($result),
             'data' => [
                 'service' => $logical->value,
                 'outcome' => $result['outcome']->value,
@@ -71,19 +71,30 @@ class RestartController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Restart both requested. Review per-service outcomes.',
+            'message' => __('Restart both requested. Review per-service outcomes.'),
             'data' => [
                 'main-app' => [
                     'outcome' => $results['main-app']['outcome']->value,
-                    'message' => $results['main-app']['message'],
+                    'message' => $this->translatedMessage($results['main-app']),
                     'health_verified' => $results['main-app']['health_verified'] ?? null,
                 ],
                 'reverb' => [
                     'outcome' => $results['reverb']['outcome']->value,
-                    'message' => $results['reverb']['message'],
+                    'message' => $this->translatedMessage($results['reverb']),
                     'health_verified' => $results['reverb']['health_verified'] ?? null,
                 ],
             ],
         ]);
+    }
+
+    /**
+     * The service keeps its messages in English for stored notifications; the admin who
+     * clicked restart reads them in the page language.
+     *
+     * @param  array{message: string, message_key?: string, message_replace?: array<string, int>}  $result
+     */
+    private function translatedMessage(array $result): string
+    {
+        return __($result['message_key'] ?? $result['message'], $result['message_replace'] ?? []);
     }
 }
