@@ -12,6 +12,8 @@
 /resources/js/wayfinder
 /vendor
 .DS_Store
+.env.production
+.env
 .env.backup
 .phpactor.json
 .phpunit.result.cache
@@ -24,4 +26,3 @@ yarn-error.log
 /.idea
 /.nova
 /.zed
-config.bat
