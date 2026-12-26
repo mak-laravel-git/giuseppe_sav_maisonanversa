@@ -253,6 +253,24 @@ test('a guest pays for the bag as a guest: the order has no member and keeps the
         ->and(CartItem::query()->count())->toBe(0);
 });
 
+test('a guest who comes back from the payment page finds the number still in the bag', function () {
+    $limited = guestLimitedProduct();
+    $piece = guestPiece($limited, 3);
+    $this->mock(ProductCheckout::class, function (MockInterface $mock): void {
+        $mock->shouldReceive('create')->andReturn(['url' => 'https://checkout.stripe.com/c/pay/guest', 'session_id' => 'cs_test_guest']);
+    });
+    $secret = bagSecret($this->post(localized('maison.cart.store'), ['product_id' => $limited->id, 'edition_piece_id' => $piece->id]));
+    $this->withCookie('maison_bag', $secret)->post(localized('maison.cart.checkout'), guestDetails())->assertSessionHasNoErrors();
+
+    $this->withCookie('maison_bag', $secret)
+        ->get(localized('maison.checkout.cancel', ['session_id' => 'cs_test_guest']))
+        ->assertInertia(fn ($page) => $page->where('cartCount', 1));
+
+    expect(Order::query()->sole()->status)->toBe(OrderStatus::Canceled)
+        ->and($piece->fresh())->status->toBe(EditionPieceStatus::Reserved)->order_id->toBeNull()
+        ->reserved_by_guest_cart_id->toBe(GuestCart::query()->sole()->id);
+});
+
 test('a guest checkout needs the contact details and agreement like any other', function () {
     $secret = bagSecret($this->post(localized('maison.cart.store'), ['product_id' => guestStockProduct()->id]));
 

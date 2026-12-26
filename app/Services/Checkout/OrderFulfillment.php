@@ -7,11 +7,13 @@ use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ReturnStatus;
+use App\Exceptions\EditionUnavailableException;
 use App\Jobs\Orders\SendOrderPaidAdminMail;
 use App\Jobs\Orders\SendOrderPaidBuyerMail;
 use App\Jobs\SendGuestAccountInvitation;
 use App\Jobs\SyncOrderToBrevo;
 use App\Mail\SoldOutNotice;
+use App\Models\CartItem;
 use App\Models\NewsletterSubscriber;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -523,6 +525,53 @@ class OrderFulfillment
             );
 
             return $locked->refresh();
+        });
+    }
+
+    /**
+     * The buyer came back from Stripe without paying. The order is closed, and the
+     * numbers that are still in their bag are held for them again for the bag's hold
+     * time, so the bag is as they left it. An order whose session can still be paid,
+     * or was paid just now, is left alone: its numbers stay held for the buyer.
+     */
+    public function returnToBag(string $sessionId): void
+    {
+        $order = Order::query()
+            ->where('stripe_checkout_session_id', $sessionId)
+            ->where('status', OrderStatus::Incomplete)
+            ->first();
+
+        if ($order === null) {
+            return;
+        }
+
+        // Read first: Stripe's own notice that the session expired can close the
+        // order, and take the numbers off it, before the lines below run.
+        $pieceIds = $order->items()->whereNotNull('edition_piece_id')->pluck('edition_piece_id');
+
+        if (! $this->checkoutSessions->expireAndConfirm($sessionId)) {
+            return;
+        }
+
+        DB::transaction(function () use ($sessionId, $pieceIds): void {
+            $closed = $this->markCanceledBySessionId($sessionId)?->refresh();
+            $owner = $closed?->bagOwner();
+
+            if ($owner === null || $closed->status !== OrderStatus::Canceled) {
+                return;
+            }
+
+            $owner->cartItems()
+                ->with('product')
+                ->whereIn('edition_piece_id', $pieceIds)
+                ->get()
+                ->each(function (CartItem $line) use ($owner): void {
+                    try {
+                        $this->allocator->holdForUser($owner, $line->product, (int) $line->edition_piece_id, keepOthers: true);
+                    } catch (EditionUnavailableException) {
+                        // Somebody else has the number by now; the bag drops the line and says so.
+                    }
+                });
         });
     }
 

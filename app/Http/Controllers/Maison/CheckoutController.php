@@ -227,7 +227,7 @@ class CheckoutController extends Controller
         $sessionId = $request->string('session_id')->toString();
 
         if ($sessionId !== '') {
-            $fulfillment->markCanceledBySessionId($sessionId);
+            $fulfillment->returnToBag($sessionId);
         }
 
         return Inertia::render('maison/checkout-cancel');
