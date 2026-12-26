@@ -5,8 +5,10 @@ import { useTranslation } from 'react-i18next';
 import {
     checkout as cartCheckout,
     destroy as cartDestroy,
+    gift as cartGift,
     update as cartUpdate,
 } from '@/actions/App/Http/Controllers/Maison/CartController';
+import { BagGift } from '@/components/maison/bag/bag-gift';
 import { HoldCountdown } from '@/components/maison/bag/hold-countdown';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { EditionPickerModal } from '@/components/maison/modals/edition-picker-modal';
@@ -23,6 +25,7 @@ import { Section, Wrap } from '@/components/maison/ui/section';
 import { useLocale } from '@/hooks/use-locale';
 import { foundingProductUrl, maisonUrl } from '@/lib/maison-navigation';
 import { priceLockLabel } from '@/lib/price-lock';
+import { localizedCountries } from '@/lib/shipping-countries';
 import { cn } from '@/lib/utils';
 import { returns as returnsPage } from '@/routes/maison';
 import type { CartLine, CartPageData } from '@/types/cart';
@@ -80,7 +83,14 @@ export default function Cart({ cart }: { cart: CartPageData }) {
 function CartContents({ cart }: { cart: CartPageData }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
-    const { bagTexts } = usePage().props;
+    const { bag, bagTexts } = usePage().props;
+    // The shared bag is what the side panel reloads too, so both stay in step.
+    const savedGift = bag?.gift ?? cart.gift;
+    const [gift, setGift] = useState({
+        is_gift: savedGift.is_gift,
+        message: savedGift.message,
+    });
+    const [savingGift, setSavingGift] = useState(false);
     const { auth, checkout, errors } = usePage<{
         auth?: { user?: { name?: string; email?: string } | null };
         checkout?: { shippingCountries?: Record<string, string> };
@@ -117,6 +127,7 @@ function CartContents({ cart }: { cart: CartPageData }) {
         cart.can_checkout &&
         needsNumber.length === 0 &&
         form.data.accept_terms &&
+        !savingGift &&
         !form.processing;
 
     function setQuantity(line: CartLine, quantity: number): void {
@@ -166,7 +177,17 @@ function CartContents({ cart }: { cart: CartPageData }) {
             shipping_country: data.shipping_country.trim().toUpperCase(),
         }));
 
-        form.post(cartCheckout.url(locale), { preserveScroll: true });
+        // The server reads the gift from the bag, so it is saved first: paying
+        // straight after typing would otherwise cancel the pending save.
+        setSavingGift(true);
+        router.put(cartGift.url(locale), gift, {
+            preserveScroll: true,
+            preserveState: true,
+            only: ['bag'],
+            onSuccess: () =>
+                form.post(cartCheckout.url(locale), { preserveScroll: true }),
+            onFinish: () => setSavingGift(false),
+        });
     }
 
     const topErrors = [
@@ -327,26 +348,17 @@ function CartContents({ cart }: { cart: CartPageData }) {
                     className={cn(modalInputClassName, 'cursor-pointer')}
                     aria-label={t('Country')}
                 >
-                    {Object.entries(shippingCountries).map(([code, label]) => (
-                        <option key={code} value={code}>
-                            {label} ({code})
-                        </option>
-                    ))}
+                    {localizedCountries(shippingCountries, locale).map(
+                        ([code, label]) => (
+                            <option key={code} value={code}>
+                                {label} ({code})
+                            </option>
+                        ),
+                    )}
                 </select>
                 <FieldError message={form.errors.shipping_country} />
 
-                {cart.gift.is_gift ? (
-                    <div className="border border-gold/25 bg-gold/5 p-3">
-                        <p className="font-sans text-[10px] tracking-[0.16em] text-gold uppercase">
-                            {bagTexts.gift_label}
-                        </p>
-                        {cart.gift.message ? (
-                            <p className="mt-1 text-[13px] whitespace-pre-wrap text-choc3">
-                                {cart.gift.message}
-                            </p>
-                        ) : null}
-                    </div>
-                ) : null}
+                <BagGift gift={savedGift} texts={bagTexts} onChange={setGift} />
 
                 <label className="flex cursor-pointer items-start gap-3">
                     <input
@@ -405,7 +417,7 @@ function CartContents({ cart }: { cart: CartPageData }) {
                     block
                     disabled={!canPay}
                 >
-                    {form.processing
+                    {savingGift || form.processing
                         ? t('Working...')
                         : `${t('Go to payment —')} € ${cart.display_total}`}
                 </MaisonButton>

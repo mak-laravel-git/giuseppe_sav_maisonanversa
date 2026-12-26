@@ -13,6 +13,7 @@ import type { OrderProductContext } from '@/components/maison/shell/shell-action
 import { MaisonButton } from '@/components/maison/ui/maison-button';
 import { useCheckoutDisplay } from '@/hooks/use-checkout-display';
 import { useLocale } from '@/hooks/use-locale';
+import { localizedCountries } from '@/lib/shipping-countries';
 import { cn } from '@/lib/utils';
 import { returns as returnsPage } from '@/routes/maison';
 
@@ -296,7 +297,7 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
                         <option value="" disabled>
                             {t('Country')}
                         </option>
-                        {Object.entries(shippingCountries).map(
+                        {localizedCountries(shippingCountries, locale).map(
                             ([code, label]) => (
                                 <option key={code} value={code}>
                                     {label} ({code})
@@ -333,12 +334,7 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
                     />
 
                     {isLimitedEdition && (
-                        <p
-                            className={cn(
-                                modalNoteClassName,
-                                'mb-4 text-left',
-                            )}
-                        >
+                        <p className={cn(modalNoteClassName, 'mb-4 text-left')}>
                             {t(
                                 'The Founding Edition is produced in a single limited production run. Delivery times are indicative.',
                             )}

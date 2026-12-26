@@ -820,3 +820,11 @@
     background: var(--color-cream);
     color: var(--color-choc3);
 }
+
+/* Native checkboxes and radios in the house gold-brown, readable on light and dark, rather than the browser's blue. */
+@layer base {
+    input[type='checkbox'],
+    input[type='radio'] {
+        accent-color: var(--color-gold);
+    }
+}
