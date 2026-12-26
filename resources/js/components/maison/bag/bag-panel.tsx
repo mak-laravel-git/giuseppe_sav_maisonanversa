@@ -8,6 +8,7 @@ import {
 } from '@/actions/App/Http/Controllers/Maison/CartController';
 import { BagGift } from '@/components/maison/bag/bag-gift';
 import { BagRitual } from '@/components/maison/bag/bag-ritual';
+import { BagSetItems } from '@/components/maison/bag/bag-set-items';
 import { HoldCountdown } from '@/components/maison/bag/hold-countdown';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { ProductCover } from '@/components/maison/product/product-catalog-card';
@@ -257,7 +258,7 @@ function BagLineRow({
 
     return (
         <li className="flex gap-4 py-5">
-            <div className="relative aspect-square w-20 shrink-0 overflow-hidden bg-cream2">
+            <div className="relative aspect-square w-20 shrink-0 self-start overflow-hidden bg-cream2">
                 <ProductCover
                     src={line.product.cover_asset}
                     alt={line.product.name}
@@ -286,6 +287,8 @@ function BagLineRow({
                     </p>
                 ) : null}
 
+                <BagSetItems items={line.bundle_items} />
+
                 {line.edition && line.hold_expires_at ? (
                     <HoldCountdown
                         expiresAt={line.hold_expires_at}
@@ -296,6 +299,10 @@ function BagLineRow({
                 {message ? (
                     <p role="alert" className="mt-2 text-[12px] text-choc3">
                         {message}
+                    </p>
+                ) : line.limit_message ? (
+                    <p role="status" className="mt-2 text-[12px] text-choc3">
+                        {line.limit_message}
                     </p>
                 ) : null}
 

@@ -9,6 +9,7 @@ import {
     update as cartUpdate,
 } from '@/actions/App/Http/Controllers/Maison/CartController';
 import { BagGift } from '@/components/maison/bag/bag-gift';
+import { BagSetItems } from '@/components/maison/bag/bag-set-items';
 import { HoldCountdown } from '@/components/maison/bag/hold-countdown';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { EditionPickerModal } from '@/components/maison/modals/edition-picker-modal';
@@ -499,7 +500,7 @@ function CartLineRow({
 
     return (
         <li className="flex gap-5 py-6">
-            <div className="group relative aspect-[3/4] w-24 shrink-0 overflow-hidden bg-cream2 sm:w-28">
+            <div className="group relative aspect-[3/4] w-24 shrink-0 self-start overflow-hidden bg-cream2 sm:w-28">
                 <ProductCover
                     src={line.product.cover_asset}
                     alt={line.product.name}
@@ -527,6 +528,8 @@ function CartLineRow({
                     </p>
                 ) : null}
 
+                <BagSetItems items={line.bundle_items} />
+
                 {line.sku ? (
                     <p className="mt-0.5 font-sans text-[11px] text-choc3">
                         {t('SKU')}: {line.sku}
@@ -549,6 +552,10 @@ function CartLineRow({
                 {message ? (
                     <p role="alert" className="mt-2 text-[13px] text-choc3">
                         {message}
+                    </p>
+                ) : line.limit_message ? (
+                    <p role="status" className="mt-2 text-[13px] text-choc3">
+                        {line.limit_message}
                     </p>
                 ) : null}
 

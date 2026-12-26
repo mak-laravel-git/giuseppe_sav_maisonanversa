@@ -7,15 +7,8 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { PlaceholderImage } from '@/components/maison/placeholder-image';
 import type { ImageAssetName } from '@/lib/imagery';
-import { IMAGE_ASSETS } from '@/lib/imagery';
+import { IMAGE_ASSETS, PRODUCT_PLACEHOLDER } from '@/lib/imagery';
 import { cn } from '@/lib/utils';
-
-const DEFAULT_GALLERY: readonly ImageAssetName[] = [
-    'heritage-001-front',
-    'heritage-001-detail-gravure',
-    'atelier-workshop',
-    'heritage-001-lifestyle-court',
-] as const;
 
 function isAssetKey(value: string): value is ImageAssetName {
     return value in IMAGE_ASSETS;
@@ -62,7 +55,7 @@ function ProductMedia({
     if (!isMediaUrl(src)) {
         return (
             <PlaceholderImage
-                asset="heritage-001-front"
+                asset={PRODUCT_PLACEHOLDER}
                 ratio={null}
                 alt={alt}
                 captioned={false}
@@ -127,21 +120,23 @@ export function ProductGallery({
     gallery = [],
     productName,
     featured = null,
+    numbered = false,
 }: {
     gallery?: string[];
     productName?: string;
     /** The chosen option's photo: shown first while that option is chosen. */
     featured?: string | null;
+    /** A numbered edition shows its number as a watermark on the photo. */
+    numbered?: boolean;
 }) {
     const { t } = useTranslation();
     const resolvedProductName = productName ?? t('Heritage Nº 001');
     const slides = useMemo(() => {
-        const photos: string[] =
-            gallery.length > 0 ? gallery : [...DEFAULT_GALLERY];
+        const photos = featured
+            ? [featured, ...gallery.filter((photo) => photo !== featured)]
+            : gallery;
 
-        return featured
-            ? [featured, ...photos.filter((photo) => photo !== featured)]
-            : photos;
+        return photos.length > 0 ? photos : [PRODUCT_PLACEHOLDER];
     }, [gallery, featured]);
     const [active, setActive] = useState(0);
     const [shownFeatured, setShownFeatured] = useState(featured);
@@ -150,6 +145,7 @@ export function ProductGallery({
         setShownFeatured(featured);
         setActive(0);
     }
+
     const [zoomEnabled, setZoomEnabled] = useState(false);
     const [zooming, setZooming] = useState(false);
     const [origin, setOrigin] = useState({ x: 50, y: 50 });
@@ -166,11 +162,9 @@ export function ProductGallery({
     });
     const hasOverflow = slides.length > 4;
 
-    const editionMark = useMemo(() => {
-        const match = resolvedProductName.match(/(\d{3})/);
-
-        return match?.[1] ?? '001';
-    }, [resolvedProductName]);
+    const editionMark = numbered
+        ? (resolvedProductName.match(/\d{3}/)?.[0] ?? null)
+        : null;
 
     useEffect(() => {
         const media = window.matchMedia(
@@ -348,12 +342,14 @@ export function ProductGallery({
                         className="h-full w-full"
                     />
                 </div>
-                <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute right-7 bottom-7 font-serif text-[64px] leading-none font-light text-gold/10"
-                >
-                    {editionMark}
-                </div>
+                {editionMark ? (
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute right-7 bottom-7 font-serif text-[64px] leading-none font-light text-gold/10"
+                    >
+                        {editionMark}
+                    </div>
+                ) : null}
             </div>
 
             <div

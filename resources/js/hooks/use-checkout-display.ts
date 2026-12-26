@@ -16,8 +16,7 @@ export function useCheckoutDisplay(override?: OrderProductContext) {
     const currency = (source?.currency ?? 'eur').toUpperCase();
     const productName = source?.productName ?? '';
     const productType = source?.productType ?? 'limited_edition';
-    const deliveryLabel =
-        source?.deliveryLabel ?? commerce?.defaultExpectedDeliveryLabel ?? null;
+    const deliveryLabel = source?.deliveryLabel ?? null;
     const priceLabel = displayAmount !== '' ? `€ ${displayAmount}` : '';
     const priceLock = source?.priceLock ?? null;
 

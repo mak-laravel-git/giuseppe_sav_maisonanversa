@@ -111,7 +111,7 @@ class DashboardController extends Controller implements HasMiddleware
                 'editionNumber' => $number,
                 'status' => $order->status->label(),
                 'deliveryWindow' => $order->product?->translated('expected_delivery_label')
-                    ?? $order->shipped_at?->toDateString()
+                    ?: $order->shipped_at?->toDateString()
                     ?? __('In production'),
                 'certificate' => __('Linked to Nº :number', ['number' => $number]),
                 'passport' => __('Four pages · linked to Nº :number', ['number' => $number]),

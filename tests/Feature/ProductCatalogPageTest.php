@@ -177,3 +177,26 @@ test('guests cannot open an early-access product page', function () {
     $this->get(localized('maison.products.show', ['product' => $product->slug]))
         ->assertNotFound();
 });
+
+test('a product page shows only the product\'s own delivery label', function (?string $label) {
+    $product = Product::factory()->create(['expected_delivery_label' => $label]);
+
+    $this->get(localized('maison.products.show', ['product' => $product->slug]))
+        ->assertOk()
+        ->assertInertia(fn ($page) => $page->where('productCheckout.deliveryLabel', $label));
+})->with([
+    'its own label' => ['Zomer 2027'],
+    'nothing filled in' => [null],
+]);
+
+test('a product without a photo reports none instead of the racket', function () {
+    $product = Product::factory()->create(['gallery' => []]);
+
+    $this->get(localized('maison.products.show', ['product' => $product->slug]))
+        ->assertInertia(fn ($page) => $page->where('product.gallery', []));
+
+    foreach (['product-gallery', 'product-catalog-card', 'product-related'] as $component) {
+        expect(file_get_contents(resource_path("js/components/maison/product/{$component}.tsx")))
+            ->not->toContain('heritage-001');
+    }
+});

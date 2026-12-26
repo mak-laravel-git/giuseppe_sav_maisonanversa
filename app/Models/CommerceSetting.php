@@ -73,7 +73,6 @@ class CommerceSetting extends Model
      *     shippingEstimateMin: string,
      *     shippingEstimateMax: string,
      *     shippingEuIncluded: bool,
-     *     defaultExpectedDeliveryLabel: string|null,
      *     pricesIncludeTax: bool
      * }
      */
@@ -83,7 +82,6 @@ class CommerceSetting extends Model
             'shippingEstimateMin' => (string) $this->shipping_estimate_min,
             'shippingEstimateMax' => (string) $this->shipping_estimate_max,
             'shippingEuIncluded' => $this->shipping_eu_included,
-            'defaultExpectedDeliveryLabel' => $this->translated('default_expected_delivery_label'),
             'pricesIncludeTax' => $this->prices_include_tax,
         ];
     }

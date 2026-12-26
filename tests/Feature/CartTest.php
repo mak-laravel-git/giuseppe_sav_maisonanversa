@@ -986,3 +986,17 @@ test('looking at another number in the picker never lets go of a number in the b
         ->and($browsed->fresh()->status)->toBe(EditionPieceStatus::Available)
         ->and($nextBrowsed->fresh()->status)->toBe(EditionPieceStatus::Reserved);
 });
+
+test('a line says why its quantity cannot go up any further', function (int $stock, int $quantity, ?string $message) {
+    $user = actingAsCheckoutUser();
+    putInCart($user, cartProduct(['stock_quantity' => $stock]), $quantity);
+
+    $this->get(localized('maison.cart.index'))->assertInertia(fn ($page) => $page
+        ->where('cart.lines.0.limit_message', $message)
+    );
+})->with([
+    'more in stock' => [3, 2, null],
+    'all the stock in the bag' => [3, 3, 'Nog maar 3 beschikbaar.'],
+    'stock ran below the bag' => [2, 3, null],
+    'the order maximum' => [50, 10, 'Maximaal 10 per bestelling.'],
+]);

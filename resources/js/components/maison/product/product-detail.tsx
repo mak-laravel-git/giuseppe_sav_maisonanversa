@@ -117,6 +117,7 @@ export function ProductDetail({
                         gallery={product.gallery}
                         productName={product.name}
                         featured={variantPhoto}
+                        numbered={isLimitedEdition}
                     />
 
                     <div>

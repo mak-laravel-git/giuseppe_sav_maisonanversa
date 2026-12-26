@@ -4,7 +4,7 @@ import { PlaceholderImage } from '@/components/maison/placeholder-image';
 import { Reveal } from '@/components/maison/ui/reveal';
 import { useLocale } from '@/hooks/use-locale';
 import type { ImageAssetName } from '@/lib/imagery';
-import { IMAGE_ASSETS } from '@/lib/imagery';
+import { IMAGE_ASSETS, PRODUCT_PLACEHOLDER } from '@/lib/imagery';
 import { maisonUrl } from '@/lib/maison-navigation';
 import { priceLockLabel } from '@/lib/price-lock';
 import type { ProductCard as ProductCardData } from '@/types/product';
@@ -16,7 +16,7 @@ export function ProductCover({
     src: string | null;
     alt: string;
 }) {
-    const value = src ?? 'heritage-001-front';
+    const value = src ?? PRODUCT_PLACEHOLDER;
 
     if (value in IMAGE_ASSETS) {
         return (
@@ -48,7 +48,7 @@ export function ProductCover({
 
     return (
         <PlaceholderImage
-            asset="heritage-001-front"
+            asset={PRODUCT_PLACEHOLDER}
             ratio={null}
             alt={alt}
             captioned={false}

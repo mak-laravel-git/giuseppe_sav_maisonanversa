@@ -27,11 +27,39 @@ class CartAvailability
             return 1;
         }
 
-        $inStock = $product->isBundle()
-            ? $product->stockOnHand()
-            : ($variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity);
+        return max(0, min($this->inStock($product, $variant), $this->cap()));
+    }
 
-        return max(0, min($inStock, (int) config('maison.checkout.cart_max_quantity', 10)));
+    /**
+     * Why the quantity cannot go up any further, or null while it can. Silent for
+     * a limited edition, which has no quantity to raise, and when the line already
+     * asks for more than there is: `problem()` explains that.
+     */
+    public function limitMessage(Product $product, int $quantity, ?ProductVariant $variant = null): ?string
+    {
+        if ($product->isLimitedEdition() || $quantity !== $this->maxQuantity($product, $variant)) {
+            return null;
+        }
+
+        $inStock = $this->inStock($product, $variant);
+
+        return $inStock > $this->cap()
+            ? __('Maximum :count per order.', ['count' => $this->cap()])
+            : __('Only :count available.', ['count' => $inStock]);
+    }
+
+    private function inStock(Product $product, ?ProductVariant $variant): int
+    {
+        if ($product->isBundle()) {
+            return $product->stockOnHand();
+        }
+
+        return $variant !== null ? (int) $variant->stock_quantity : (int) $product->stock_quantity;
+    }
+
+    private function cap(): int
+    {
+        return (int) config('maison.checkout.cart_max_quantity', 10);
     }
 
     /**
