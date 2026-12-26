@@ -21,8 +21,8 @@ const DEFAULT_INCLUDES = [
 ] as const;
 
 /**
- * The pre-order band. The bar and the count animate once when the section
- * scrolls into view, reading the same live places taken as the register and the
+ * The pre-order band. The bar animates once when the section scrolls into
+ * view. It and the count read the same live places taken as the register and the
  * hero counter — so they cannot drift apart the way the prototype's hardcoded 73
  * and 27 already had.
  */
@@ -43,13 +43,11 @@ export function HomePreorder({
     const purchasesPaused = usePurchasesPaused();
     const section = useRef<HTMLDivElement>(null);
     const [revealed, setRevealed] = useState(false);
-    const [progress, setProgress] = useState(0);
-    const started = useRef(false);
-    // Derived on every render, so a count that changes after the animation shows.
-    const shown = Math.round(taken * progress);
+    // The number is always the real one; only the bar animates into view.
     const fill = revealed
         ? Math.min(100, Math.round((taken / total) * 100))
         : 0;
+    const presaleOpen = !purchasesPaused && checkout?.purchasable !== false;
 
     useEffect(() => {
         const node = section.current;
@@ -60,30 +58,10 @@ export function HomePreorder({
 
         const observer = new IntersectionObserver(
             (entries) => {
-                if (
-                    !entries.some((entry) => entry.isIntersecting) ||
-                    started.current
-                ) {
-                    return;
+                if (entries.some((entry) => entry.isIntersecting)) {
+                    setRevealed(true);
+                    observer.disconnect();
                 }
-
-                started.current = true;
-                setRevealed(true);
-
-                const start = performance.now();
-                const duration = 1400;
-
-                const step = (time: number) => {
-                    const elapsed = Math.min(1, (time - start) / duration);
-
-                    setProgress(elapsed);
-
-                    if (elapsed < 1) {
-                        requestAnimationFrame(step);
-                    }
-                };
-
-                requestAnimationFrame(step);
             },
             { threshold: 0.3 },
         );
@@ -101,7 +79,13 @@ export function HomePreorder({
             <Wrap>
                 <div className="grid items-center gap-10 ma-lg:grid-cols-2 ma-lg:gap-20">
                     <Reveal>
-                        <Eyebrow>{t('Pre-order opening soon')}</Eyebrow>
+                        <Eyebrow>
+                            {edition.soldOut
+                                ? t('Sold out')
+                                : presaleOpen
+                                  ? t('Pre-order now open')
+                                  : t('Pre-order opening soon')}
+                        </Eyebrow>
                         <h2 className="mt-3 mb-4 font-serif text-[clamp(28px,3.5vw,44px)] leading-[1.1] font-medium">
                             {t('Reserve')}
                             <br />
@@ -120,7 +104,7 @@ export function HomePreorder({
                                     {t('Founding Edition Progress')}
                                 </span>
                                 <span className="font-serif text-[22px] text-gold lining-nums">
-                                    {shown} / {total}
+                                    {taken} / {total}
                                 </span>
                             </div>
                             <div

@@ -4,6 +4,8 @@ export type CartLine = {
     id: number;
     quantity: number;
     max_quantity: number;
+    /** Why the quantity cannot go up any further, or null while it can. */
+    limit_message: string | null;
     is_limited: boolean;
     /** Why this line cannot be bought right now, or null. */
     problem: string | null;
@@ -15,6 +17,8 @@ export type CartLine = {
     hold_expires_at: string | null;
     /** Edition and number, or the variant, under the product's name. */
     subtitle: string;
+    /** What a set contains, per set; empty for any other product. */
+    bundle_items: { name: string; quantity: number }[];
     /** Optional catalog SKU for this bag line. */
     sku: string | null;
     /** The option chosen, for a product that has options. */

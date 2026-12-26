@@ -117,6 +117,7 @@ export function ProductDetail({
                         gallery={product.gallery}
                         productName={product.name}
                         featured={variantPhoto}
+                        numbered={isLimitedEdition}
                     />
 
                     <div>
@@ -322,7 +323,7 @@ export function ProductDetail({
                                 </p>
                                 <p className="mt-2 text-sm leading-relaxed text-choc3">
                                     {t(
-                                        'Every owner of Heritage Nº 001 is inscribed. You choose your own number at checkout.',
+                                        'Every owner of Heritage Nº 001 is inscribed. You choose your own number when you put the racket in your bag.',
                                     )}
                                 </p>
                                 <p className="mt-3 font-serif text-lg text-choc">

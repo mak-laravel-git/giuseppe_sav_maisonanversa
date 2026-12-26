@@ -57,7 +57,7 @@ class NotificationRecipients
             NotificationEmailType::ClubCorner => SiteSetting::current()->email_hello,
             NotificationEmailType::Press => SiteSetting::current()->email_press,
             NotificationEmailType::Orders,
-            NotificationEmailType::Returns => config('maison.order_admin_email'),
+            NotificationEmailType::Returns => config('maison.order_admin_email') ?: SiteSetting::current()->email_hello,
         };
 
         return filled($email) ? [(string) $email] : [];

@@ -63,7 +63,6 @@ export type CommerceShared = {
     shippingEstimateMin: string;
     shippingEstimateMax: string;
     shippingEuIncluded: boolean;
-    defaultExpectedDeliveryLabel: string | null;
     pricesIncludeTax: boolean;
 };
 

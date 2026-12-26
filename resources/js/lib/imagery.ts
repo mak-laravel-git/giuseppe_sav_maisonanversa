@@ -158,6 +158,10 @@ export const IMAGE_ASSETS = {
     },
 } as const satisfies Record<string, ImageAsset>;
 
+/** Stands in for a product without a photo of its own: the house monogram. */
+export const PRODUCT_PLACEHOLDER =
+    'logo-icon' satisfies keyof typeof IMAGE_ASSETS;
+
 export type ImageAssetName = keyof typeof IMAGE_ASSETS;
 
 export const IMAGE_SRCSET_WIDTHS = [768, 1280, 2560] as const;

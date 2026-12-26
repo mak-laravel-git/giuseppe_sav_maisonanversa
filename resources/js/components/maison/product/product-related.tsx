@@ -7,7 +7,7 @@ import { Reveal } from '@/components/maison/ui/reveal';
 import { Section, Wrap } from '@/components/maison/ui/section';
 import { useLocale } from '@/hooks/use-locale';
 import type { ImageAssetName } from '@/lib/imagery';
-import { IMAGE_ASSETS } from '@/lib/imagery';
+import { IMAGE_ASSETS, PRODUCT_PLACEHOLDER } from '@/lib/imagery';
 import type { MaisonPage } from '@/lib/maison-navigation';
 import { maisonUrl } from '@/lib/maison-navigation';
 import type { ProductSection } from '@/types/product';
@@ -49,7 +49,7 @@ function truncateWithEllipsis(text: string, maxLength: number): string {
 }
 
 function RelatedCover({ src, alt }: { src: string | null; alt: string }) {
-    const value = src ?? 'heritage-001-front';
+    const value = src ?? PRODUCT_PLACEHOLDER;
 
     if (value in IMAGE_ASSETS) {
         return (
@@ -79,7 +79,7 @@ function RelatedCover({ src, alt }: { src: string | null; alt: string }) {
 
     return (
         <PlaceholderImage
-            asset="heritage-001-front"
+            asset={PRODUCT_PLACEHOLDER}
             ratio={null}
             alt={alt}
             captioned={false}

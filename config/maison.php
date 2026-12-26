@@ -217,11 +217,13 @@ return [
     | Order admin notifications
     |--------------------------------------------------------------------------
     |
-    | New paid orders are emailed here in the notification fallback locale (en).
+    | New orders and returns go here while Admin → Notification emails lists nobody
+    | for them. Left empty, they go to the hello address in the site settings, never
+    | to the no-reply sender.
     |
     */
 
-    'order_admin_email' => env('ORDER_ADMIN_EMAIL') ?: env('MAIL_FROM_ADDRESS'),
+    'order_admin_email' => env('ORDER_ADMIN_EMAIL'),
 
     /*
     |--------------------------------------------------------------------------

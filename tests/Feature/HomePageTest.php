@@ -27,7 +27,7 @@ test('the home page wires the progress bar to the live places taken', function (
 
     expect($source)
         ->toContain('taken_count: taken, places_total: total')
-        ->toContain('{shown} / {total}')
+        ->toContain('{taken} / {total}')
         ->toContain('IntersectionObserver')
         ->toContain('role="progressbar"')
         ->not->toContain('Manually updated');

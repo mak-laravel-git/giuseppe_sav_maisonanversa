@@ -47,7 +47,7 @@ class CartPresenter
         $user = $owner->asUser();
         $lapsed = $this->holds->dropLapsed($owner);
 
-        $cartItems = $owner->cartItems()->with(['product.bundleItems', 'editionPiece', 'variant'])->get();
+        $cartItems = $owner->cartItems()->with(['product.bundleItems.child', 'product.bundleItems.variant', 'editionPiece', 'variant'])->get();
         $priceNotices = $this->priceChanges($cartItems, $user);
 
         $lines = $cartItems->map(fn (CartItem $item): array => $this->line($item, $owner))->values();
@@ -165,12 +165,14 @@ class CartPresenter
             'id' => $item->id,
             'quantity' => $item->quantity,
             'max_quantity' => $this->availability->maxQuantity($product, $item->variant),
+            'limit_message' => $this->availability->limitMessage($product, $item->quantity, $item->variant),
             'is_limited' => $product->isLimitedEdition(),
             'problem' => $this->problem($item, $owner),
             'edition' => $edition,
             'edition_lost' => $item->edition_piece_id !== null && $edition === null,
             'hold_expires_at' => $edition !== null ? $item->editionPiece?->reserved_until?->toIso8601String() : null,
             'subtitle' => $this->subtitle($product, $edition, $item->variant),
+            'bundle_items' => $product->isBundle() ? $product->bundleCompositionShare() : [],
             'sku' => CatalogSku::forLine(
                 $product,
                 $item->variant,

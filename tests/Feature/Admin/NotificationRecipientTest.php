@@ -13,6 +13,7 @@ use App\Mail\Returns\AdminReturnRequestMail;
 use App\Models\NotificationRecipient;
 use App\Models\Order;
 use App\Models\OrderReturn;
+use App\Models\SiteSetting;
 use App\Models\User;
 use App\Services\AdminMail\NotificationRecipients;
 use Database\Seeders\PermissionSeeder;
@@ -212,9 +213,18 @@ test('without a listed recipient the previous address still receives the mail', 
         ->and(queuedRecipients(InquiryReceived::class))->toBe(['press@maisonanversa.com']);
 });
 
+test('order and return mail falls back to the hello address, never the sender', function () {
+    config(['maison.order_admin_email' => null, 'mail.from.address' => 'no-reply@example.com']);
+    SiteSetting::current()->update(['email_hello' => 'hello@example.com']);
+
+    expect(app(NotificationRecipients::class)->emailsFor(NotificationEmailType::Orders))->toBe(['hello@example.com'])
+        ->and(app(NotificationRecipients::class)->emailsFor(NotificationEmailType::Returns))->toBe(['hello@example.com']);
+});
+
 test('nothing is queued when there is no address at all', function () {
     Mail::fake();
     config(['maison.order_admin_email' => null]);
+    SiteSetting::current()->update(['email_hello' => '']);
 
     SendOrderPaidAdminMail::dispatchSync(Order::factory()->paid()->create());
 

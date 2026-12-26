@@ -828,13 +828,8 @@ class Product extends Model
         $product ??= static::founding();
         $priceLock = $product?->priceLockFor($viewer);
         $amount = $product?->amount;
-        $deliveryLabel = $product !== null
-            ? ($product->translated('expected_delivery_label')
-                ?: CommerceSetting::current()->translated('default_expected_delivery_label'))
-            : CommerceSetting::current()->translated('default_expected_delivery_label');
-        $deliveryLabel = is_string($deliveryLabel) && $deliveryLabel !== ''
-            ? __($deliveryLabel)
-            : $deliveryLabel;
+        $ownDeliveryLabel = (string) $product?->translated('expected_delivery_label');
+        $deliveryLabel = $ownDeliveryLabel !== '' ? __($ownDeliveryLabel) : null;
 
         if ($amount === null) {
             return [

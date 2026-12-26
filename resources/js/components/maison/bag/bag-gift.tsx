@@ -14,15 +14,30 @@ import type { BagTexts, CartGiftData } from '@/types/cart';
 export function BagGift({
     gift,
     texts,
+    onChange,
 }: {
     gift: CartGiftData;
     texts: BagTexts;
+    /** Told what the fields hold now, for a page that submits alongside them. */
+    onChange?: (value: { is_gift: boolean; message: string }) => void;
 }) {
     const { locale } = useLocale();
     const [isGift, setIsGift] = useState(gift.is_gift);
     const [message, setMessage] = useState(gift.message);
     const timer = useRef<number | null>(null);
+    const textarea = useRef<HTMLTextAreaElement>(null);
 
+    // Follow a change saved elsewhere, but never overwrite what is being typed.
+    useEffect(() => {
+        if (document.activeElement !== textarea.current) {
+            setIsGift(gift.is_gift);
+            setMessage(gift.message);
+        }
+    }, [gift.is_gift, gift.message]);
+
+    useEffect(() => {
+        onChange?.({ is_gift: isGift, message });
+    }, [isGift, message, onChange]);
 
     useEffect(
         () => () => {
@@ -79,6 +94,7 @@ export function BagGift({
             {isGift ? (
                 <div className="mt-3">
                     <textarea
+                        ref={textarea}
                         value={message}
                         maxLength={gift.max_length}
                         onChange={(event) => {

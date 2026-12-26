@@ -324,3 +324,31 @@ test('an unpaid set order gives child stock back after the unpaid window', funct
         ->and($bag->fresh()->stock_quantity)->toBe(5)
         ->and($strap->fresh()->stock_quantity)->toBe(4);
 });
+
+test('a set in the bag lists the products it contains', function () {
+    actingAsCheckoutUser();
+    [$set] = bundleWithChildren();
+
+    $this->post(localized('maison.cart.store'), ['product_id' => $set->id])
+        ->assertSessionHasNoErrors();
+
+    $contents = [
+        ['name' => 'Bag', 'quantity' => 1],
+        ['name' => 'Strap', 'quantity' => 2],
+    ];
+
+    $this->get(localized('maison.cart.index'))->assertInertia(fn ($page) => $page
+        ->where('cart.lines.0.bundle_items', $contents)
+        ->where('bag.lines.0.bundle_items', $contents)
+    );
+});
+
+test('a set says how many are left once its children allow no more', function () {
+    actingAsCheckoutUser();
+    [$set] = bundleWithChildren();
+    CartItem::query()->create(['user_id' => auth()->id(), 'product_id' => $set->id, 'quantity' => 2]);
+
+    $this->get(localized('maison.cart.index'))->assertInertia(fn ($page) => $page
+        ->where('cart.lines.0.limit_message', 'Nog maar 2 beschikbaar.')
+    );
+});
