@@ -20,6 +20,7 @@ use App\Services\Checkout\OrderFulfillment;
 use App\Services\Checkout\ProductCheckout;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\LimitedEditionLedger;
+use App\Services\Stripe\CheckoutSessionExpirer;
 use App\Support\Vat;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
@@ -387,6 +388,83 @@ test('giving up the payment gives every line back and keeps the cart', function 
         ->and($accessory->fresh()->stock_quantity)->toBe(5)
         ->and(pieceOf($founding, 12)->status)->toBe(EditionPieceStatus::Available)
         ->and($user->cartItems()->count())->toBe(2);
+});
+
+test('coming back from the payment page keeps the numbers in the bag, held for the bag time', function () {
+    $user = actingAsCheckoutUser();
+    $founding = Product::founding();
+    $piece = pieceOf($founding, 12);
+    $accessory = cartProduct(['stock_quantity' => 5]);
+    putInCart($user, $accessory, 2);
+    $this->post(localized('maison.cart.store'), ['product_id' => $founding->id, 'edition_piece_id' => $piece->id])
+        ->assertSessionHasNoErrors();
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    CommerceSetting::current()->update(['cart_hold_minutes' => 10]);
+    $this->freezeSecond();
+
+    $cancelUrl = localized('maison.checkout.cancel', ['session_id' => 'cs_test_cart']);
+    $this->get($cancelUrl)->assertOk()->assertInertia(fn ($page) => $page->where('cartCount', 2));
+
+    expect(Order::query()->sole()->status)->toBe(OrderStatus::Canceled)
+        ->and($accessory->fresh()->stock_quantity)->toBe(5)
+        ->and($piece->fresh())->status->toBe(EditionPieceStatus::Reserved)->order_id->toBeNull()->reserved_by_user_id->toBe($user->id)
+        ->and($piece->fresh()->reserved_until->equalTo(now()->addMinutes(10)))->toBeTrue();
+
+    // Opening the link again does not stretch the hold.
+    $this->travel(11)->minutes();
+    $this->get($cancelUrl)->assertInertia(fn ($page) => $page->where('cartCount', 1));
+
+    expect($piece->fresh()->status)->toBe(EditionPieceStatus::Available);
+});
+
+test('coming back does not hold a number that is no longer in the bag', function () {
+    $user = actingAsCheckoutUser();
+    $piece = pieceOf(Product::founding(), 12);
+    $this->post(localized('maison.cart.store'), ['product_id' => $piece->product_id, 'edition_piece_id' => $piece->id]);
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    $user->cartItems()->delete();
+
+    $this->get(localized('maison.checkout.cancel', ['session_id' => 'cs_test_cart']))->assertOk();
+
+    expect($piece->fresh())->status->toBe(EditionPieceStatus::Available)->reserved_by_user_id->toBeNull();
+});
+
+test('coming back keeps the number when Stripe reports the expired session first', function () {
+    $user = actingAsCheckoutUser();
+    $piece = pieceOf(Product::founding(), 12);
+    $this->post(localized('maison.cart.store'), ['product_id' => $piece->product_id, 'edition_piece_id' => $piece->id]);
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    $this->mock(CheckoutSessionExpirer::class, function (MockInterface $mock): void {
+        $mock->shouldReceive('expireAndConfirm')->andReturnUsing(function (string $sessionId): bool {
+            app(OrderFulfillment::class)->markExpiredBySessionId($sessionId);
+
+            return true;
+        });
+    });
+
+    $this->get(localized('maison.checkout.cancel', ['session_id' => 'cs_test_cart']))
+        ->assertInertia(fn ($page) => $page->where('cartCount', 1));
+
+    expect($piece->fresh())->status->toBe(EditionPieceStatus::Reserved)->order_id->toBeNull()->reserved_by_user_id->toBe($user->id);
+});
+
+test('coming back leaves an order alone while its payment can still go through', function () {
+    actingAsCheckoutUser();
+    $piece = pieceOf(Product::founding(), 12);
+    $this->post(localized('maison.cart.store'), ['product_id' => $piece->product_id, 'edition_piece_id' => $piece->id]);
+    fakeCartStripe();
+    $this->post(localized('maison.cart.checkout'), cartDetails())->assertSessionHasNoErrors();
+    $this->mock(CheckoutSessionExpirer::class, fn (MockInterface $mock) => $mock->shouldReceive('expireAndConfirm')->andReturnFalse());
+
+    $this->get(localized('maison.checkout.cancel', ['session_id' => 'cs_test_cart']))
+        ->assertInertia(fn ($page) => $page->where('cartCount', 1));
+
+    $order = Order::query()->sole();
+    expect($order->status)->toBe(OrderStatus::Incomplete)
+        ->and($piece->fresh()->order_id)->toBe($order->id);
 });
 
 test('checking out again replaces the unpaid attempt instead of holding twice', function () {

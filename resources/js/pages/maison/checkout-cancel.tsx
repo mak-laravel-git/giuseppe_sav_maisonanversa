@@ -1,4 +1,6 @@
+import { usePage } from '@inertiajs/react';
 import { useTranslation } from 'react-i18next';
+import { index as cartIndex } from '@/actions/App/Http/Controllers/Maison/CartController';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { MaisonSeoHead } from '@/components/maison/seo/maison-seo-head';
 import { MaisonButton } from '@/components/maison/ui/maison-button';
@@ -9,6 +11,7 @@ import { foundingProductUrl } from '@/lib/maison-navigation';
 export default function CheckoutCancel() {
     const { t } = useTranslation();
     const { locale } = useLocale();
+    const hasBag = (usePage().props.cartCount ?? 0) > 0;
 
     return (
         <>
@@ -29,10 +32,14 @@ export default function CheckoutCancel() {
             <section className="mx-auto max-w-xl px-6 pb-24 text-center">
                 <MaisonButton
                     as={MaisonLink}
-                    href={foundingProductUrl(locale)}
+                    href={
+                        hasBag
+                            ? cartIndex.url(locale)
+                            : foundingProductUrl(locale)
+                    }
                     variant="choc"
                 >
-                    {t('Back to the product')}
+                    {hasBag ? t('Back to your bag') : t('Back to the product')}
                 </MaisonButton>
             </section>
         </>
