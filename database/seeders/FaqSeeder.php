@@ -66,7 +66,7 @@ class FaqSeeder extends Seeder
     }
 
     /**
-     * Client-approved wording (26 Nov 2026), in page order. Dutch is the source
+     * Client-approved wording (26 Nov 2026, number choice 28 Dec 2026), in page order. Dutch is the source
      * text; every language is copied exactly as supplied.
      *
      * @return list<array{
@@ -81,15 +81,15 @@ class FaqSeeder extends Seeder
             [
                 'nl' => [
                     'question' => 'Wanneer wordt Heritage Nº 001 geleverd?',
-                    'answer' => 'De levering is gepland in het eerste kwartaal van 2027. Je kiest je nummer zelf bij het afrekenen. Zodra je racket vertrekt, ontvang je een e-mail met je trackinglink.',
+                    'answer' => 'De levering is gepland in het eerste kwartaal van 2027. Je kiest je nummer zelf wanneer je het racket in je winkelmand legt. Zodra je racket vertrekt, ontvang je een e-mail met je trackinglink.',
                 ],
                 'en' => [
                     'question' => 'When will Heritage Nº 001 be delivered?',
-                    'answer' => 'Delivery is planned for the first quarter of 2027. You choose your own number at checkout. As soon as your racket ships, you will receive an email with your tracking link.',
+                    'answer' => 'Delivery is planned for the first quarter of 2027. You choose your own number when you add the racket to your cart. As soon as your racket ships, you will receive an email with your tracking link.',
                 ],
                 'fr' => [
                     'question' => 'Quand Heritage Nº 001 sera-t-il livré ?',
-                    'answer' => 'La livraison est prévue au premier trimestre 2027. Vous choisissez vous-même votre numéro lors du paiement. Dès l’expédition de votre raquette, vous recevez un e-mail avec votre lien de suivi.',
+                    'answer' => 'La livraison est prévue au premier trimestre 2027. Vous choisissez vous-même votre numéro lorsque vous ajoutez la raquette à votre panier. Dès l’expédition de votre raquette, vous recevez un e-mail avec votre lien de suivi.',
                 ],
             ],
             [
@@ -151,15 +151,15 @@ class FaqSeeder extends Seeder
             [
                 'nl' => [
                     'question' => 'Kan ik het racket personaliseren?',
-                    'answer' => 'Elke Founding Edition draagt een eigen nummer, dat je zelf kiest bij het afrekenen. Na de retourtermijn wordt je nummer opgenomen in het Founding Circle Register, met of zonder je naam, zoals jij kiest. Andere personalisatie is er voor de Founding Edition niet.',
+                    'answer' => 'Elke Founding Edition draagt een eigen nummer, dat je zelf kiest wanneer je het racket in je winkelmand legt. Na de retourtermijn wordt je nummer opgenomen in het Founding Circle Register, met of zonder je naam, zoals jij kiest. Andere personalisatie is er voor de Founding Edition niet.',
                 ],
                 'en' => [
                     'question' => 'Can I personalise the racket?',
-                    'answer' => 'Every Founding Edition carries its own number, which you choose at checkout. After the return period, your number is entered in the Founding Circle Register, with or without your name, as you choose. No other personalisation is offered for the Founding Edition.',
+                    'answer' => 'Every Founding Edition carries its own number, which you choose when you add the racket to your cart. After the return period, your number is entered in the Founding Circle Register, with or without your name, as you choose. No other personalisation is offered for the Founding Edition.',
                 ],
                 'fr' => [
                     'question' => 'Puis-je personnaliser la raquette ?',
-                    'answer' => 'Chaque Founding Edition porte son propre numéro, que vous choisissez lors du paiement. Après le délai de retour, votre numéro est inscrit au Founding Circle Register, avec ou sans votre nom, selon votre choix. Aucune autre personnalisation n’est proposée pour la Founding Edition.',
+                    'answer' => 'Chaque Founding Edition porte son propre numéro, que vous choisissez lorsque vous ajoutez la raquette à votre panier. Après le délai de retour, votre numéro est inscrit au Founding Circle Register, avec ou sans votre nom, selon votre choix. Aucune autre personnalisation n’est proposée pour la Founding Edition.',
                 ],
             ],
         ];

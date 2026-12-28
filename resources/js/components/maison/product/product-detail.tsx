@@ -35,7 +35,7 @@ export function ProductDetail({
 }) {
     const { t } = useTranslation();
     const { locale } = useLocale();
-    const { foundingRegister } = usePage().props;
+    const { auth, foundingRegister } = usePage().props;
     const { openPurchase, openNewsletter, openAuth } = useShellActions();
     const purchasesPaused = usePurchasesPaused();
     const isFoundingProduct = product.slug === FOUNDING_PRODUCT_SLUG;
@@ -91,8 +91,9 @@ export function ProductDetail({
     }, [availableAddons, selectedAddonIds, addonVariants]);
 
     // Buying directly takes one product as it is. A set, a product with options
-    // and ticked add-ons all have to go through the bag.
+    // and ticked add-ons all have to go through the bag. Staff cannot order at all.
     const canBuyDirectly =
+        !auth?.user?.is_admin &&
         productType !== 'bundle' &&
         (checkout?.variants ?? []).length === 0 &&
         selectedAddons.length === 0;
