@@ -49,6 +49,8 @@ class Order extends Model
         'delivered_on',
         'return_deadline_at',
         'follow_up_sent_at',
+        'customer_cancelled_at',
+        'customer_cancelled_editions',
     ];
 
     /**
@@ -113,6 +115,8 @@ class Order extends Model
             'delivered_on' => 'date',
             'return_deadline_at' => 'datetime',
             'follow_up_sent_at' => 'datetime',
+            'customer_cancelled_at' => 'datetime',
+            'customer_cancelled_editions' => 'array',
         ];
     }
 
@@ -200,6 +204,25 @@ class Order extends Model
     public function isPaid(): bool
     {
         return $this->status->isFulfillment();
+    }
+
+    /**
+     * The customer cancelled this order before it was shipped and got the money back.
+     */
+    public function wasCancelledByCustomer(): bool
+    {
+        return $this->customer_cancelled_at !== null && $this->status === OrderStatus::Refunded;
+    }
+
+    /**
+     * The number a cancelled line carried. The line itself no longer has it: the
+     * number went back on sale with the cancellation.
+     */
+    public function cancelledEditionOf(OrderItem $item): ?int
+    {
+        $number = $this->customer_cancelled_editions[$item->id] ?? null;
+
+        return $number !== null ? (int) $number : null;
     }
 
     public function isShipped(): bool

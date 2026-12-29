@@ -1,22 +1,20 @@
 @component('emails.layouts.maison', [
-    'title' => 'New return request',
+    'title' => __('New return request'),
     'logoUrl' => $logoUrl,
     'ctaUrl' => $adminUrl,
-    'ctaLabel' => 'Open in admin',
+    'ctaLabel' => __('Open in admin'),
 ])
-    <p style="margin:0 0 12px;">
-        New return request <strong>{{ $orderReturn->number }}</strong>
-    </p>
-    <p style="margin:0 0 8px;">Order: {{ $orderReturn->order?->reference() }}</p>
-    <p style="margin:0 0 8px;">Customer: {{ $orderReturn->user?->name ?? $orderReturn->order?->name }}</p>
+    <p style="margin:0 0 8px;">{{ __('Return number') }}: <strong>{{ $orderReturn->number }}</strong></p>
+    <p style="margin:0 0 8px;">{{ __('Order') }}: {{ $orderReturn->order?->reference() }}</p>
+    <p style="margin:0 0 8px;">{{ __('Customer') }}: {{ $orderReturn->user?->name ?? $orderReturn->order?->name }}</p>
     <p style="margin:0 0 8px;">
-        Items:
-        {{ $orderReturn->items->map(fn ($item) => $item->product?->name.($item->quantity > 1 ? ' × '.$item->quantity : ''))->filter()->implode(', ') ?: ($orderReturn->order?->product?->name ?? '—') }}
+        {{ __('Items') }}:
+        {{ $orderReturn->items->map(fn ($item) => $item->product?->defaultLocaleName().($item->quantity > 1 ? ' × '.$item->quantity : ''))->filter()->implode(', ') ?: ($orderReturn->order?->product?->defaultLocaleName() ?? '—') }}
     </p>
     <p style="margin:0 0 8px;">
-        Reason: {{ $orderReturn->reason?->englishLabel() ?? 'none' }}
+        {{ __('Reason') }}: {{ $orderReturn->reason !== null ? __($orderReturn->reason->label()) : '—' }}
     </p>
     <p style="margin:0;">
-        Refund due by: {{ $orderReturn->refund_due_by?->toDateString() }}
+        {{ __('Refund by') }}: {{ $orderReturn->refund_due_by?->toDateString() }}
     </p>
 @endcomponent

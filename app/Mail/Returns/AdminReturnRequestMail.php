@@ -23,7 +23,7 @@ class AdminReturnRequestMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'New return request '.$this->orderReturn->number,
+            subject: __('New return request').' · '.$this->orderReturn->number,
         );
     }
 

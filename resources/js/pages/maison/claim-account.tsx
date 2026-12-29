@@ -1,4 +1,4 @@
-import { router, useForm } from '@inertiajs/react';
+import { Link, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -21,7 +21,6 @@ type ClaimProps = {
     name?: string;
     reference?: string | null;
     genders?: { value: string; label: string }[];
-    registration_open?: boolean;
 };
 
 /**
@@ -65,14 +64,34 @@ export default function ClaimAccount(props: ClaimProps) {
 function ClaimBody(props: ClaimProps) {
     const { t } = useTranslation();
     const { openAuth } = useShellActions();
+    const { locale } = useLocale();
+    const { auth } = usePage().props;
 
     if (props.state === 'invalid') {
         return (
-            <p className="text-center font-serif text-xl text-choc">
-                {t(
-                    'This link is no longer valid. It works once and for a limited time.',
+            <div className="text-center">
+                <p className="mb-6 font-serif text-xl text-choc">
+                    {t(
+                        'This link has already been used or has expired. If you have opened your account, you will find your order there.',
+                    )}
+                </p>
+                {auth?.user ? (
+                    <MaisonButton
+                        as={Link}
+                        variant="choc"
+                        href={`/${locale}/member/orders`}
+                    >
+                        {t('My orders')}
+                    </MaisonButton>
+                ) : (
+                    <MaisonButton
+                        variant="choc"
+                        onClick={() => openAuth('login')}
+                    >
+                        {t('Log in')}
+                    </MaisonButton>
                 )}
-            </p>
+            </div>
         );
     }
 
@@ -133,12 +152,7 @@ function AttachOrder() {
     );
 }
 
-function RegisterAccount({
-    email,
-    name,
-    genders,
-    registration_open: registrationOpen,
-}: ClaimProps) {
+function RegisterAccount({ email, name, genders }: ClaimProps) {
     const { t } = useTranslation();
     const { locale } = useLocale();
     const form = useForm({
@@ -224,19 +238,11 @@ function RegisterAccount({
                 className={modalInputClassName}
             />
 
-            {registrationOpen === false ? (
-                <p role="alert" className="text-[12px] text-choc3">
-                    {t(
-                        'Registration is temporarily paused. Please try again soon.',
-                    )}
-                </p>
-            ) : null}
-
             <MaisonButton
                 type="submit"
                 variant="choc"
                 block
-                disabled={form.processing || registrationOpen === false}
+                disabled={form.processing}
             >
                 {form.processing ? t('Working...') : t('Open my account')}
             </MaisonButton>

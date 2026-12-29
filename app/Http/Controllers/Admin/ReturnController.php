@@ -2,19 +2,25 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Enums\OrderStatus;
 use App\Enums\ReturnStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Services\Returns\ReturnService;
+use App\Support\Money;
 use App\Support\ReturnLines;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
+use Stripe\Exception\ApiErrorException;
 
 class ReturnController extends Controller
 {
+    private const CANCELLATIONS_SHOWN = 20;
+
     public function index(Request $request): Response
     {
         $status = $request->string('status')->toString();
@@ -40,6 +46,7 @@ class ReturnController extends Controller
 
         return Inertia::render('admin/returns/index', [
             'returns' => $returns,
+            'cancellations' => $this->cancellations($search),
             'filters' => [
                 'status' => $status,
                 'search' => $search,
@@ -94,11 +101,15 @@ class ReturnController extends Controller
             'refund_amount' => ['nullable', 'numeric', 'min:0.01', 'max:'.$maxAmount],
         ]);
 
-        $returns->refundFull(
-            $orderReturn,
-            $request->user(),
-            isset($data['refund_amount']) ? (string) $data['refund_amount'] : null,
-        );
+        try {
+            $returns->refundFull(
+                $orderReturn,
+                $request->user(),
+                isset($data['refund_amount']) ? (string) $data['refund_amount'] : null,
+            );
+        } catch (ApiErrorException $exception) {
+            return $this->stripeRefundFailed($exception);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Full refund completed.')]);
 
@@ -115,12 +126,16 @@ class ReturnController extends Controller
             'refund_reason' => ['required', 'string', 'max:2000'],
         ]);
 
-        $returns->refundPartial(
-            $orderReturn,
-            $request->user(),
-            (string) $data['refund_amount'],
-            $data['refund_reason'],
-        );
+        try {
+            $returns->refundPartial(
+                $orderReturn,
+                $request->user(),
+                (string) $data['refund_amount'],
+                $data['refund_reason'],
+            );
+        } catch (ApiErrorException $exception) {
+            return $this->stripeRefundFailed($exception);
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Partial refund issued.')]);
 
@@ -187,6 +202,55 @@ class ReturnController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Return cancelled.')]);
 
         return back();
+    }
+
+    private function stripeRefundFailed(ApiErrorException $exception): RedirectResponse
+    {
+        report($exception);
+
+        Inertia::flash('toast', [
+            'type' => 'error',
+            'message' => __('Stripe refund failed. Please try again.'),
+        ]);
+
+        return back();
+    }
+
+    /**
+     * The latest orders that customers cancelled before shipping. They were refunded
+     * at once and never become a return, so they are listed apart.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function cancellations(string $search): array
+    {
+        return Order::query()
+            ->with('items.product')
+            ->whereNotNull('customer_cancelled_at')
+            ->where('status', OrderStatus::Refunded)
+            ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
+                ->where('email', 'like', "%{$search}%")
+                ->orWhere('name', 'like', "%{$search}%")))
+            ->latest('customer_cancelled_at')
+            ->limit(self::CANCELLATIONS_SHOWN)
+            ->get()
+            ->map(fn (Order $order): array => [
+                'id' => $order->id,
+                'reference' => $order->reference(),
+                'customer' => $order->name,
+                'items' => $order->items
+                    ->map(function (OrderItem $item) use ($order): string {
+                        $number = $order->cancelledEditionOf($item);
+
+                        return $item->displayName().($number !== null
+                            ? ' — '.__('Nº :number', ['number' => str_pad((string) $number, 3, '0', STR_PAD_LEFT)])
+                            : '');
+                    })
+                    ->all(),
+                'amount' => Money::format((string) $order->amount).__(' €'),
+                'cancelled_at' => $order->customer_cancelled_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
+            ])
+            ->all();
     }
 
     /**

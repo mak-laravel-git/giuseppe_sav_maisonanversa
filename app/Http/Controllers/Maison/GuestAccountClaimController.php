@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Services\Auth\PostLoginRedirectService;
 use App\Services\Auth\UserRegistrationService;
 use App\Services\Checkout\GuestOrderClaims;
-use App\Support\StorefrontGates;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -45,7 +44,8 @@ class GuestAccountClaimController extends Controller
     }
 
     /**
-     * Opens the account with the order's email and adds the order to it.
+     * Opens the account with the order's email and adds the order to it. This works
+     * while registration is paused: only a paid order's secret link gets here.
      */
     public function store(Request $request, string $locale, string $token, UserRegistrationService $registration): RedirectResponse
     {
@@ -53,12 +53,6 @@ class GuestAccountClaimController extends Controller
 
         abort_if($claim === null, 410);
         abort_if(Auth::check(), 403);
-
-        if (! StorefrontGates::registrationEnabled()) {
-            throw ValidationException::withMessages([
-                'password' => __('Registration is temporarily paused. Please try again soon.'),
-            ]);
-        }
 
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
@@ -146,7 +140,6 @@ class GuestAccountClaimController extends Controller
             'name' => (string) $claim->order?->name,
             'reference' => $claim->order?->reference(),
             'genders' => UserGender::options(),
-            'registration_open' => StorefrontGates::registrationEnabled(),
         ];
     }
 }

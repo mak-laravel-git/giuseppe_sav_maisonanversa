@@ -1,16 +1,25 @@
 <?php
 
 use App\Enums\EditionPieceStatus;
+use App\Enums\NotificationEmailType;
 use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ReturnReason;
 use App\Enums\ReturnStatus;
 use App\Enums\RoleEnum;
+use App\Jobs\Orders\SendOrderCancelledAdminMail;
+use App\Jobs\Orders\SendOrderCancelledBuyerMail;
 use App\Jobs\Returns\SendReturnAdminRequestMail;
+use App\Jobs\Returns\SendReturnAdminUpdateMail;
 use App\Jobs\Returns\SendReturnCustomerMail;
 use App\Mail\OrderConfirmation;
+use App\Mail\Orders\AdminOrderCancelled;
+use App\Mail\Orders\OrderCancelled;
 use App\Mail\Orders\OrderStatusUpdated;
+use App\Mail\Returns\AdminReturnUpdateMail;
+use App\Mail\Returns\ReturnApprovedMail;
+use App\Mail\Returns\ReturnCancelledMail;
 use App\Mail\ShippingNotification;
 use App\Models\AppNotification;
 use App\Models\EditionPiece;
@@ -23,6 +32,7 @@ use App\Models\Product;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\AdminMail\NotificationRecipients;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
 use App\Services\Returns\GuestReturnLink;
 use App\Services\Returns\ReturnEligibility;
@@ -30,10 +40,12 @@ use App\Services\Returns\ReturnService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
+use Stripe\Exception\InvalidRequestException;
 use Stripe\Service\RefundService;
 use Stripe\StripeClient;
 
@@ -492,7 +504,7 @@ test('admin cancel stores the dutch source note for translation', function () {
         ->assertRedirect();
 
     expect($return->fresh()->status)->toBe(ReturnStatus::Cancelled)
-        ->and($return->events()->latest('id')->value('note'))->toBe('Cancelled by administrator.');
+        ->and($return->events()->reorder()->latest('id')->value('note'))->toBe('Cancelled by administrator.');
 });
 
 test('site setting withdrawal days shortens the return window', function () {
@@ -597,3 +609,210 @@ test('completing a whole-order return sends Stripe the amount staff chose', func
     'lowered' => ['200.00', ['amount' => 20000]],
     'left as is' => [null, []],
 ]);
+
+function failingStripeRefund(): void
+{
+    $refunds = Mockery::mock(RefundService::class);
+    $refunds->shouldReceive('create')->andThrow(new InvalidRequestException('No such payment_intent'));
+
+    $stripe = Mockery::mock(StripeClient::class);
+    $stripe->refunds = $refunds;
+    app()->bind(StripeClient::class, fn () => $stripe);
+}
+
+/** An order of the founding racket, delivered yesterday. */
+function deliveredHeritageOrder(User $user, int $edition): Order
+{
+    $order = heritagePaidOrder($user, $edition);
+    $order->update([
+        'status' => OrderStatus::Delivered,
+        'shipped_at' => now()->subDays(3),
+        'delivered_at' => now()->subDay(),
+        'delivered_on' => now()->subDay()->toDateString(),
+    ]);
+
+    return $order->fresh();
+}
+
+test('cancelling before shipping mails the customer in the order language and the team in Dutch', function (string $locale, string $subject) {
+    Mail::fake();
+    fakeStripeRefund();
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 17);
+    $order->update(['locale' => $locale]);
+
+    $this->actingAs($user)
+        ->post(route('member.orders.cancel', ['locale' => 'nl', 'order' => $order->id]))
+        ->assertRedirect();
+
+    $reference = $order->reference();
+
+    Mail::assertSent(OrderCancelled::class, 1);
+    $customerMail = Mail::sent(OrderCancelled::class)->sole();
+    expect($customerMail->hasTo($order->email))->toBeTrue()
+        ->and($customerMail->locale)->toBe($locale);
+    $customerMail->assertHasSubject(str_replace(':reference', $reference, $subject));
+    $customerMail->assertSeeInHtml($reference);
+    $customerMail->assertSeeInHtml('017');
+    $customerMail->assertSeeInHtml('249,00');
+
+    Mail::assertQueued(AdminOrderCancelled::class, 1);
+    $teamMail = Mail::queued(AdminOrderCancelled::class)->sole();
+    expect($teamMail->hasTo(app(NotificationRecipients::class)->emailsFor(NotificationEmailType::Returns)[0]))->toBeTrue();
+    $teamMail->assertHasSubject("Bestelling geannuleerd door klant — {$reference}");
+    $teamMail->assertSeeInHtml('017');
+    $teamMail->assertSeeInHtml(route('admin.orders.show', ['locale' => 'nl', 'order' => $order->id]));
+})->with([
+    'Dutch' => ['nl', 'Je bestelling :reference is geannuleerd'],
+    'English' => ['en', 'Your order :reference has been cancelled'],
+    'French' => ['fr', 'Votre commande :reference a été annulée'],
+]);
+
+test('a second cancellation of the same order sends no second set of mails', function () {
+    Queue::fake();
+    fakeStripeRefund();
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 18);
+    $sameOrderInAnotherRequest = Order::query()->findOrFail($order->id);
+
+    app(ReturnService::class)->cancelOrderBeforeShipping($order, $user);
+    app(ReturnService::class)->cancelOrderBeforeShipping($sameOrderInAnotherRequest, $user);
+
+    Queue::assertPushed(SendOrderCancelledBuyerMail::class, 1);
+    Queue::assertPushed(SendOrderCancelledAdminMail::class, 1);
+});
+
+test('a refund Stripe refuses leaves the order as it was and mails nobody', function () {
+    Queue::fake();
+    failingStripeRefund();
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 19);
+
+    $this->actingAs($user)
+        ->from(route('member.orders.show', ['locale' => 'nl', 'order' => $order->id]))
+        ->post(route('member.orders.cancel', ['locale' => 'nl', 'order' => $order->id]))
+        ->assertRedirect(route('member.orders.show', ['locale' => 'nl', 'order' => $order->id]));
+
+    expect($order->fresh())
+        ->status->toBe(OrderStatus::Paid)
+        ->customer_cancelled_at->toBeNull()
+        ->edition_number->toBe(19);
+    Queue::assertNotPushed(SendOrderCancelledBuyerMail::class);
+    Queue::assertNotPushed(SendOrderCancelledAdminMail::class);
+});
+
+test('staff see a customer cancellation on the returns page, the order list and the order', function () {
+    Queue::fake();
+    fakeStripeRefund();
+
+    $user = User::factory()->create();
+    $order = heritagePaidOrder($user, 21);
+    $this->actingAs($user)->post(route('member.orders.cancel', ['locale' => 'nl', 'order' => $order->id]));
+
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::ADMIN->value);
+
+    $this->actingAs($admin)->get(route('admin.returns.index', ['locale' => 'nl']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('cancellations', 1)
+            ->where('cancellations.0.reference', $order->reference())
+            ->where('cancellations.0.items.0', fn (string $item): bool => str_contains($item, '021')));
+
+    $this->get(route('admin.orders.index', ['locale' => 'nl']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('orders.data.0.cancelled_by_customer', true)
+            ->where('orders.data.0.status', 'Geannuleerd · Terugbetaald'));
+
+    $this->get(route('admin.orders.show', ['locale' => 'nl', 'order' => $order->id]))
+        ->assertInertia(fn (Assert $page) => $page->where('order.cancellation.editions', ['021']));
+});
+
+test('withdrawing a return mails the customer and the team', function () {
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $order = deliveredHeritageOrder($user, 22);
+    $return = app(ReturnService::class)->request($order, $user, null, null, true);
+
+    $this->actingAs($user)
+        ->delete(route('member.returns.destroy', ['locale' => 'nl', 'orderReturn' => $return->id]))
+        ->assertRedirect();
+
+    Mail::assertSent(ReturnCancelledMail::class, fn (ReturnCancelledMail $mail): bool => $mail->hasTo($order->email));
+    Mail::sent(ReturnCancelledMail::class)->sole()->assertSeeInHtml($return->number);
+    Mail::queued(AdminReturnUpdateMail::class)->sole()
+        ->assertHasSubject('Retour geannuleerd door klant · '.$return->number);
+});
+
+test('a return cancelled by staff mails the customer only', function () {
+    Queue::fake();
+
+    $user = User::factory()->create();
+    $return = app(ReturnService::class)->request(deliveredHeritageOrder($user, 23), $user, null, null, true);
+
+    app(ReturnService::class)->cancel($return, User::factory()->admin()->create());
+
+    Queue::assertPushed(SendReturnCustomerMail::class, fn (SendReturnCustomerMail $job): bool => $job->template === 'cancelled');
+    Queue::assertNotPushed(SendReturnAdminUpdateMail::class);
+});
+
+test('a tracking number from the customer mails the team once', function () {
+    Mail::fake();
+
+    $user = User::factory()->create();
+    $return = app(ReturnService::class)->request(deliveredHeritageOrder($user, 24), $user, null, null, true);
+    app(ReturnService::class)->approve($return->fresh(), User::factory()->admin()->create());
+
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'TRACK-24');
+    app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'TRACK-24');
+
+    $mail = Mail::queued(AdminReturnUpdateMail::class)->sole();
+    $mail->assertHasSubject('Retourpakket is onderweg · '.$return->number);
+    $mail->assertSeeInHtml('TRACK-24');
+});
+
+test('a return refund Stripe refuses sends staff back instead of an error page', function () {
+    Queue::fake();
+    failingStripeRefund();
+
+    $user = User::factory()->create();
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::ADMIN->value);
+    $return = app(ReturnService::class)->request(deliveredHeritageOrder($user, 25), $user, null, null, true);
+    app(ReturnService::class)->approve($return->fresh(), $admin);
+    app(ReturnService::class)->addTracking($return->fresh(), $admin, 'Bpost', 'TRACK-25');
+
+    $this->actingAs($admin)
+        ->from(route('admin.returns.show', ['locale' => 'nl', 'orderReturn' => $return->id]))
+        ->post(route('admin.returns.refund', ['locale' => 'nl', 'orderReturn' => $return->id]))
+        ->assertRedirect(route('admin.returns.show', ['locale' => 'nl', 'orderReturn' => $return->id]));
+
+    expect($return->fresh()->status)->toBe(ReturnStatus::InTransit);
+});
+
+test('the return address keeps its lines in the customer mails', function () {
+    SiteSetting::current()->update(['return_address' => "Maison Anversa\nTeststraat 1\n2000 Antwerpen"]);
+
+    $user = User::factory()->create();
+    $return = app(ReturnService::class)->request(deliveredHeritageOrder($user, 26), $user, null, null, true);
+
+    (new ReturnApprovedMail($return))->assertSeeInHtml("Maison Anversa<br />\nTeststraat 1<br />\n2000 Antwerpen", false);
+});
+
+test('an order shipped a moment before the cancellation is not cancelled', function () {
+    Queue::fake();
+    fakeStripeRefund();
+
+    $user = User::factory()->create();
+    $openedByCustomer = heritagePaidOrder($user, 27);
+    Order::query()->whereKey($openedByCustomer->id)->update(['status' => OrderStatus::Shipped, 'shipped_at' => now()]);
+
+    expect(fn () => app(ReturnService::class)->cancelOrderBeforeShipping($openedByCustomer, $user))
+        ->toThrow(ValidationException::class);
+
+    expect($openedByCustomer->fresh()->status)->toBe(OrderStatus::Shipped);
+    Queue::assertNotPushed(SendOrderCancelledBuyerMail::class);
+});

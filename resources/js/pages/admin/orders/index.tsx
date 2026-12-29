@@ -43,6 +43,7 @@ interface OrderRow {
     status_key: string;
     payment_status: string | null;
     payment_status_key: string | null;
+    cancelled_by_customer: boolean;
 }
 
 interface OrderFilters {
@@ -170,9 +171,7 @@ export default function OrdersIndex({
                         </Label>
                         <Select value={status} onValueChange={setStatus}>
                             <SelectTrigger id="orders-status">
-                                <SelectValue
-                                    placeholder={t('All statuses')}
-                                />
+                                <SelectValue placeholder={t('All statuses')} />
                             </SelectTrigger>
                             <SelectContent>
                                 <SelectItem value="all">
@@ -220,9 +219,7 @@ export default function OrdersIndex({
                     </div>
 
                     <div className="w-full max-w-[7rem] space-y-1.5 sm:w-28">
-                        <Label htmlFor="orders-per-page">
-                            {t('Per page')}
-                        </Label>
+                        <Label htmlFor="orders-per-page">{t('Per page')}</Label>
                         <Select
                             value={String(perPage)}
                             onValueChange={(value) => setPerPage(Number(value))}
@@ -271,9 +268,7 @@ export default function OrdersIndex({
                                     </TableHead>
                                     <TableHead>{t('Amount')}</TableHead>
                                     <TableHead>{t('Order status')}</TableHead>
-                                    <TableHead>
-                                        {t('Payment status')}
-                                    </TableHead>
+                                    <TableHead>{t('Payment status')}</TableHead>
                                     <TableHead className="text-right">
                                         {t('Actions')}
                                     </TableHead>
@@ -348,6 +343,13 @@ export default function OrdersIndex({
                                                 <Badge variant="secondary">
                                                     {order.status}
                                                 </Badge>
+                                                {order.cancelled_by_customer ? (
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        {t(
+                                                            'Cancelled by customer',
+                                                        )}
+                                                    </p>
+                                                ) : null}
                                             </TableCell>
                                             <TableCell>
                                                 {order.payment_status ? (
@@ -375,9 +377,7 @@ export default function OrdersIndex({
                                                                 ),
                                                             },
                                                         )}
-                                                        title={t(
-                                                            'View order',
-                                                        )}
+                                                        title={t('View order')}
                                                     >
                                                         <Eye className="h-4 w-4" />
                                                     </Link>

@@ -3,6 +3,7 @@
 namespace App\Jobs\Returns;
 
 use App\Mail\Returns\ReturnApprovedMail;
+use App\Mail\Returns\ReturnCancelledMail;
 use App\Mail\Returns\ReturnDecisionMail;
 use App\Mail\Returns\ReturnParcelReceivedMail;
 use App\Mail\Returns\ReturnRefundIssuedMail;
@@ -15,6 +16,11 @@ use Illuminate\Support\Facades\Mail;
 class SendReturnCustomerMail implements ShouldQueue
 {
     use Queueable;
+
+    public int $tries = 3;
+
+    /** @var list<int> */
+    public array $backoff = [10, 30, 60];
 
     public function __construct(
         public OrderReturn $orderReturn,
@@ -35,6 +41,7 @@ class SendReturnCustomerMail implements ShouldQueue
             'r2' => new ReturnParcelReceivedMail($this->orderReturn),
             'r3' => new ReturnRefundIssuedMail($this->orderReturn),
             'r4' => new ReturnDecisionMail($this->orderReturn),
+            'cancelled' => new ReturnCancelledMail($this->orderReturn),
             'approved' => new ReturnApprovedMail($this->orderReturn),
             default => null,
         };

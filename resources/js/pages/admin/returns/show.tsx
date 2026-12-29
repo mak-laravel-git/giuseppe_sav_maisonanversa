@@ -8,11 +8,8 @@ import {
     AdminResourceShell,
 } from '@/components/admin/admin-resource-shell';
 import { ConfirmDeleteDialog } from '@/components/admin/confirm-delete-dialog';
-import {
-    ReturnLinesList
-    
-} from '@/components/maison/returns/return-lines-list';
-import type {ReturnLine} from '@/components/maison/returns/return-lines-list';
+import { ReturnLinesList } from '@/components/maison/returns/return-lines-list';
+import type { ReturnLine } from '@/components/maison/returns/return-lines-list';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -21,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea';
 type ReturnDetail = {
     id: number;
     number: string;
+    status: string;
     status_label: string;
     customer: string | null;
     order_reference: string | null;
@@ -127,9 +125,7 @@ export default function AdminReturnShow({
                                                             value={
                                                                 approveAmount
                                                             }
-                                                            onChange={(
-                                                                event,
-                                                            ) =>
+                                                            onChange={(event) =>
                                                                 setApproveAmount(
                                                                     event.target
                                                                         .value,
@@ -145,6 +141,14 @@ export default function AdminReturnShow({
                                                     {t('Approve return')}
                                                 </Button>
                                             </Form>
+                                        ) : null}
+
+                                        {orderReturn.status === 'approved' ? (
+                                            <p className="text-sm text-muted-foreground">
+                                                {t(
+                                                    'Waiting for the tracking number. The customer adds it, or you fill it in under Tracking. After that you can mark the parcel as received.',
+                                                )}
+                                            </p>
                                         ) : null}
 
                                         {orderReturn.can_receive ? (

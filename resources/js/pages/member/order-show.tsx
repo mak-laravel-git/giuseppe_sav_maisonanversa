@@ -1,4 +1,5 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { OrderItemHistory } from '@/components/maison/returns/order-item-history';
 import {
@@ -7,6 +8,17 @@ import {
     MemberSectionTitle,
     MemberStatusPill,
 } from '@/components/member/member-ui';
+import {
+    AlertDialog,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 
 import type { OrderItemLine } from '@/types/order';
 
@@ -35,6 +47,7 @@ type OrderDetail = {
         message: string | null;
         at: string;
     }[];
+    cancellation: { at: string; amount: string } | null;
 };
 
 type ReturnsState = {
@@ -98,21 +111,29 @@ export default function MemberOrderShow({
                 </p>
             </div>
 
-            {returns ? (
+            {order.cancellation ? (
+                <MemberPanel className="mb-6">
+                    <MemberSectionTitle title={t('Order cancelled')} />
+                    <p className="text-[14px] text-sand">
+                        {t(
+                            'You cancelled this order on {{date}}. We refunded {{amount}} to your original payment method. Depending on your bank, it takes 5 to 10 business days to appear.',
+                            {
+                                date: order.cancellation.at,
+                                amount: order.cancellation.amount,
+                            },
+                        )}
+                    </p>
+                </MemberPanel>
+            ) : null}
+
+            {returns && !order.cancellation ? (
                 <MemberPanel className="mb-6">
                     <MemberSectionTitle title={t('Return')} />
                     {returns.can_cancel ? (
-                        <button
-                            type="button"
-                            className="inline-flex min-h-11 items-center justify-center border border-cream px-5 font-sans text-[10px] tracking-[0.2em] text-cream uppercase"
-                            onClick={() =>
-                                router.post(
-                                    `/${locale}/member/orders/${order.id}/cancel`,
-                                )
-                            }
-                        >
-                            {t('Cancel order')}
-                        </button>
+                        <CancelOrderButton
+                            url={`/${locale}/member/orders/${order.id}/cancel`}
+                            amount={order.amount}
+                        />
                     ) : null}
                     {returns.can_return ? (
                         <div className="space-y-3">
@@ -271,5 +292,64 @@ export default function MemberOrderShow({
                 </MemberPanel>
             )}
         </>
+    );
+}
+
+/** Cancelling refunds the order at once, so it asks first. */
+function CancelOrderButton({ url, amount }: { url: string; amount: string }) {
+    const { t } = useTranslation();
+    const [open, setOpen] = useState(false);
+    const [processing, setProcessing] = useState(false);
+
+    function cancelOrder(): void {
+        router.post(
+            url,
+            {},
+            {
+                onStart: () => setProcessing(true),
+                onFinish: () => {
+                    setProcessing(false);
+                    setOpen(false);
+                },
+            },
+        );
+    }
+
+    return (
+        <AlertDialog open={open} onOpenChange={setOpen}>
+            <AlertDialogTrigger asChild>
+                <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center justify-center border border-cream px-5 font-sans text-[10px] tracking-[0.2em] text-cream uppercase"
+                >
+                    {t('Cancel order')}
+                </button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+                <AlertDialogHeader>
+                    <AlertDialogTitle>
+                        {t('Cancel this order?')}
+                    </AlertDialogTitle>
+                    <AlertDialogDescription>
+                        {t(
+                            'We refund {{amount}} to your original payment method. If your order has an edition number, it becomes available to others again. This cannot be undone.',
+                            { amount },
+                        )}
+                    </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                    <AlertDialogCancel disabled={processing}>
+                        {t('Keep order')}
+                    </AlertDialogCancel>
+                    <Button
+                        variant="destructive"
+                        disabled={processing}
+                        onClick={cancelOrder}
+                    >
+                        {processing ? t('Working...') : t('Cancel order')}
+                    </Button>
+                </AlertDialogFooter>
+            </AlertDialogContent>
+        </AlertDialog>
     );
 }

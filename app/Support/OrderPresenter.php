@@ -114,6 +114,14 @@ class OrderPresenter
                 'amount' => Money::format((string) $payment->amount).__(' €'),
             ],
             'delivered_on' => $order->delivered_on?->toDateString(),
+            'cancellation' => $order->wasCancelledByCustomer() ? [
+                'at' => $order->customer_cancelled_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
+                'amount' => $amount,
+                'editions' => collect($order->customer_cancelled_editions ?? [])
+                    ->map(fn ($number): string => str_pad((string) $number, 3, '0', STR_PAD_LEFT))
+                    ->values()
+                    ->all(),
+            ] : null,
             'timeline' => $this->timeline($order),
             'events' => $order->statusEvents
                 ->map(fn ($event) => [
@@ -317,6 +325,10 @@ class OrderPresenter
 
         if ($payment?->status === PaymentStatus::PartiallyRefunded) {
             return __('Partially refunded');
+        }
+
+        if ($order->wasCancelledByCustomer()) {
+            return __('Canceled').' · '.__('Refunded');
         }
 
         return $this->statusLabel($order->status);

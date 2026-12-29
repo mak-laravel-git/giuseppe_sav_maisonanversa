@@ -8,6 +8,12 @@ paths:
 ## Customer returns are a separate RMA domain
 Use OrderReturn / order_returns (Return is reserved). Do not add return_requested to OrderStatus — order stays paid|processing|shipped|delivered until pre-ship cancel or completed full refund → refunded. RMA statuses live on ReturnStatus: requested → approved (admin) → in_transit (tracking) → received → refunded|partially_refunded (also declined|cancelled). Tracking is only allowed from approved or in_transit. Withdrawal days come from ReturnWindow::withdrawalDays() (SiteSetting.withdrawal_days, else config). Refund via OrderFulfillment::refund(?amountCents) when return is in_transit (tracking proof) or received; goodwill partial (no restock) needs admin written reason. Set (bundle) returns pick children into return_items.bundle_child_*; admin sets expected_refund_amount on approve when needed; refundFull restocks those children via OrderInventory::releaseBundleChildren. Founding Circle: request → markReturning (keep register, public shows Reserved/Gereserveerd); decline/cancel → restoreAllocated; goodwill partial refund → restoreAllocated (keeps number, PaymentStatus::PartiallyRefunded); only full refund → releaseForOrder → Available. Mail R1–R4/A1 plus approved (R5) are Maison HTML mailables (default Brevo SMTP), not Brevo Transactional API. Complete refund (refundFull) restocks and may override the amount; goodwill partial refund does not restock.
 
+## Customer cancellation before shipping is not a return
+ReturnService::cancelOrderBeforeShipping() refunds in Stripe at once and makes no OrderReturn. It claims `orders.customer_cancelled_at` first (one set of emails per order, undone when Stripe fails) and keeps the freed numbers in `customer_cancelled_editions`, because the order lines lose theirs. Customer mail in the order language, team mail to the Returns recipients. Admin sees it on the order and above the list on the Returns page; use Order::wasCancelledByCustomer().
+
+## Nobody is left without a mail
+A cancelled return mails the customer (R6), and the team (A2) when the customer did it. A tracking number the customer adds mails the team (A2).
+
 ## Store English source keys for return event notes
 System OrderReturn event notes must store English source strings (e.g. 'Return request submitted.') without __() at write time. Translate on display with t(note) / __() so NL/EN/FR switches stay correct. Free-text admin/customer notes stay as written.
 

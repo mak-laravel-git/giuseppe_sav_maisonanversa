@@ -8,6 +8,7 @@ use App\Services\Returns\ReturnService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
+use Stripe\Exception\ApiErrorException;
 
 class OrderCancelController extends Controller
 {
@@ -15,7 +16,18 @@ class OrderCancelController extends Controller
     {
         abort_unless($order->user_id === $request->user()?->id, 403);
 
-        $returns->cancelOrderBeforeShipping($order, $request->user());
+        try {
+            $returns->cancelOrderBeforeShipping($order, $request->user());
+        } catch (ApiErrorException $exception) {
+            report($exception);
+
+            Inertia::flash('toast', [
+                'type' => 'error',
+                'message' => __('Your order could not be cancelled. Please try again or contact us.'),
+            ]);
+
+            return back();
+        }
 
         Inertia::flash('toast', [
             'type' => 'success',

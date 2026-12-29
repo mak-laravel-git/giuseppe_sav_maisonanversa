@@ -8,6 +8,7 @@ use App\Jobs\Orders\SendOrderPaidBuyerMail;
 use App\Jobs\SyncOrderToBrevo;
 use App\Mail\GuestAccountInvitation;
 use App\Models\CartItem;
+use App\Models\CommerceSetting;
 use App\Models\EditionPiece;
 use App\Models\FoundingCircleRegisterEntry;
 use App\Models\GuestCart;
@@ -19,6 +20,7 @@ use App\Services\Checkout\OrderFulfillment;
 use App\Services\Checkout\ProductCheckout;
 use App\Services\Edition\EditionAllocator;
 use App\Services\Edition\LimitedEditionLedger;
+use App\Services\Returns\ReturnService;
 use Database\Seeders\PermissionSeeder;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Support\Facades\Bus;
@@ -524,4 +526,31 @@ test('the purge removes expired guest bags, gives their numbers back and spares 
         ->and(CartItem::query()->count())->toBe(0)
         ->and(GuestOrderClaim::query()->count())->toBe(0)
         ->and($paying->fresh()->status)->toBe(EditionPieceStatus::Available);
+});
+
+test('the link opens an account while general registration is paused', function () {
+    ['order' => $order, 'url' => $url] = paidGuestOrder();
+    CommerceSetting::current()->update(['registration_enabled' => false]);
+
+    $this->get($url)->assertOk()->assertInertia(fn ($page) => $page->where('state', 'register'));
+    $this->post($url, ['name' => 'Guest Buyer', 'gender' => 'mixed', 'password' => 'a-strong-Passw0rd!', 'password_confirmation' => 'a-strong-Passw0rd!'])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect();
+
+    expect($order->fresh()->user_id)->toBe(User::query()->where('email', 'guest@example.com')->sole()->id);
+});
+
+test('a return started as a guest opens in the account after claiming', function () {
+    ['order' => $order, 'url' => $url] = paidGuestOrder();
+    $order->update([
+        'status' => OrderStatus::Delivered,
+        'shipped_at' => now()->subDays(3),
+        'delivered_at' => now()->subDay(),
+        'delivered_on' => now()->subDay()->toDateString(),
+    ]);
+    $return = app(ReturnService::class)->request($order->fresh(), null, null, null, true);
+
+    $this->post($url, ['name' => 'Guest Buyer', 'gender' => 'mixed', 'password' => 'a-strong-Passw0rd!', 'password_confirmation' => 'a-strong-Passw0rd!']);
+
+    $this->get(localized('member.returns.show', ['orderReturn' => $return->id]))->assertOk();
 });

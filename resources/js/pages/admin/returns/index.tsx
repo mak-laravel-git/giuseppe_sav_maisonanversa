@@ -43,12 +43,23 @@ type ReturnRow = {
     maison_pays_return_shipping: boolean;
 };
 
+type CancellationRow = {
+    id: number;
+    reference: string;
+    customer: string | null;
+    items: string[];
+    amount: string;
+    cancelled_at: string | null;
+};
+
 export default function AdminReturnsIndex({
     returns: paginated,
+    cancellations,
     filters,
     statuses,
 }: {
     returns: Paginated<ReturnRow>;
+    cancellations: CancellationRow[];
     filters: { status: string; search: string };
     statuses: { value: string; label: string }[];
 }) {
@@ -77,6 +88,8 @@ export default function AdminReturnsIndex({
                     description={t('Customer return requests')}
                     icon={Package}
                 />
+
+                <CancelledOrders rows={cancellations} />
 
                 <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
                     <Input
@@ -112,7 +125,7 @@ export default function AdminReturnsIndex({
                 </div>
 
                 <div className="rounded-xl border bg-card shadow-sm">
-                    <Table className="table-fixed">
+                    <Table className="min-w-[64rem] table-fixed">
                         <TableHeader>
                             <TableRow className="bg-muted/50 hover:bg-muted/50">
                                 <TableHead className="w-[11%]">
@@ -172,9 +185,7 @@ export default function AdminReturnsIndex({
                                                             </span>
                                                         </TooltipTrigger>
                                                         <TooltipContent>
-                                                            {t(
-                                                                'Our shipping',
-                                                            )}
+                                                            {t('Our shipping')}
                                                         </TooltipContent>
                                                     </Tooltip>
                                                 ) : null}
@@ -189,7 +200,7 @@ export default function AdminReturnsIndex({
                                             </span>
                                         </TableCell>
                                         <TableCell className="max-w-0 whitespace-normal">
-                                            <span className="line-clamp-2 break-words font-medium">
+                                            <span className="line-clamp-2 font-medium break-words">
                                                 {row.items.length > 0
                                                     ? row.items.join(', ')
                                                     : '—'}
@@ -198,7 +209,7 @@ export default function AdminReturnsIndex({
                                         <TableCell className="whitespace-normal">
                                             <Badge
                                                 variant="secondary"
-                                                className="max-w-full whitespace-normal text-left"
+                                                className="max-w-full text-left whitespace-normal"
                                             >
                                                 {t(row.status_label)}
                                             </Badge>
@@ -225,5 +236,63 @@ export default function AdminReturnsIndex({
                 <DataPagination meta={paginated} />
             </div>
         </>
+    );
+}
+
+/** Orders customers cancelled before shipping. These are refunded already. */
+function CancelledOrders({ rows }: { rows: CancellationRow[] }) {
+    const { t } = useTranslation();
+    const { locale } = useLocale();
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    return (
+        <section className="rounded-xl border bg-card shadow-sm">
+            <div className="border-b px-4 py-3">
+                <h2 className="text-sm font-semibold">
+                    {t('Cancelled before shipping')}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                    {t(
+                        'These orders were refunded automatically. You do not need to do anything.',
+                    )}
+                </p>
+            </div>
+            <Table>
+                <TableHeader>
+                    <TableRow className="bg-muted/50 hover:bg-muted/50">
+                        <TableHead>{t('Order')}</TableHead>
+                        <TableHead>{t('Customer')}</TableHead>
+                        <TableHead>{t('Items')}</TableHead>
+                        <TableHead>{t('Refunded')}</TableHead>
+                        <TableHead>{t('Cancelled on')}</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {rows.map((row) => (
+                        <TableRow key={row.id}>
+                            <TableCell>
+                                <Link
+                                    href={`/${locale}/admin/orders/${row.id}`}
+                                    className="font-medium text-foreground underline-offset-2 hover:underline"
+                                >
+                                    {row.reference}
+                                </Link>
+                            </TableCell>
+                            <TableCell>{row.customer ?? '—'}</TableCell>
+                            <TableCell className="whitespace-normal">
+                                {row.items.join(', ') || '—'}
+                            </TableCell>
+                            <TableCell>{row.amount}</TableCell>
+                            <TableCell className="text-muted-foreground">
+                                {row.cancelled_at ?? '—'}
+                            </TableCell>
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+        </section>
     );
 }
