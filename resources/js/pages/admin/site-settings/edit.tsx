@@ -266,6 +266,11 @@ export default function SiteSettingsEdit({
                                             )
                                         }
                                     />
+                                    <p className="text-xs text-muted-foreground">
+                                        {t(
+                                            'Shown on the returns page, on every return and in the return emails to the customer.',
+                                        )}
+                                    </p>
                                     <InputError
                                         message={form.errors.return_address}
                                     />

@@ -63,6 +63,7 @@ interface Order {
     } | null;
     timeline?: TimelineItem[];
     events?: OrderEvent[];
+    cancellation: { at: string; amount: string; editions: string[] } | null;
 }
 
 export default function ShowOrder({ order }: { order: Order }) {
@@ -110,6 +111,16 @@ export default function ShowOrder({ order }: { order: Order }) {
             },
             {
                 preserveScroll: true,
+                onSuccess: (page) => {
+                    // The next update needs a message of its own.
+                    form.reset('message');
+                    form.clearErrors();
+                    deliveryForm.setData(
+                        'delivered_on',
+                        (page.props.order as Order | undefined)?.delivered_on ??
+                            '',
+                    );
+                },
                 onError: (errors) => {
                     form.setError('message', errors.message ?? '');
                     form.setError('status', errors.status ?? '');
@@ -138,8 +149,7 @@ export default function ShowOrder({ order }: { order: Order }) {
                             target="_blank"
                             rel="noopener"
                         >
-                            <Printer className="h-4 w-4" />{' '}
-                            {t('Packing slip')}
+                            <Printer className="h-4 w-4" /> {t('Packing slip')}
                         </a>
                     </Button>
                     <Button variant="outline" asChild>
@@ -149,6 +159,32 @@ export default function ShowOrder({ order }: { order: Order }) {
                         </Link>
                     </Button>
                 </AdminPageHeader>
+
+                {order.cancellation ? (
+                    <div
+                        role="status"
+                        className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-sm text-amber-950 shadow-sm dark:border-amber-800 dark:bg-amber-950 dark:text-amber-50"
+                    >
+                        <h2 className="mb-1 font-semibold">
+                            {t('Cancelled by customer')} ·{' '}
+                            {order.cancellation.at}
+                        </h2>
+                        <p>
+                            {t(
+                                '{{amount}} was refunded through Stripe automatically. You do not need to do anything.',
+                                { amount: order.cancellation.amount },
+                            )}
+                        </p>
+                        {order.cancellation.editions.length > 0 ? (
+                            <p className="mt-1">
+                                {t('Edition number available again')}:{' '}
+                                {order.cancellation.editions
+                                    .map((number) => `Nº ${number}`)
+                                    .join(', ')}
+                            </p>
+                        ) : null}
+                    </div>
+                ) : null}
 
                 <div className="rounded-xl border bg-card p-6 shadow-sm">
                     <h2 className="mb-3 text-sm font-semibold">

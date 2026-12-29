@@ -3,14 +3,19 @@
 namespace App\Services\Returns;
 
 use App\Enums\NotificationType;
+use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\ReturnReason;
 use App\Enums\ReturnStatus;
+use App\Jobs\Orders\SendOrderCancelledAdminMail;
+use App\Jobs\Orders\SendOrderCancelledBuyerMail;
 use App\Jobs\Returns\SendReturnAdminRequestMail;
+use App\Jobs\Returns\SendReturnAdminUpdateMail;
 use App\Jobs\Returns\SendReturnCustomerMail;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderReturn;
+use App\Models\OrderStatusEvent;
 use App\Models\ReturnEvent;
 use App\Models\ReturnItem;
 use App\Models\ReturnPhoto;
@@ -22,6 +27,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Stripe\Exception\ApiErrorException;
+use Throwable;
 
 class ReturnService
 {
@@ -394,6 +401,7 @@ class ReturnService
         }
 
         $from = $return->status;
+        $isNewParcel = $return->tracking_number !== $trackingNumber || $return->carrier !== $carrier;
 
         $return->fill([
             'carrier' => $carrier,
@@ -402,6 +410,10 @@ class ReturnService
         ])->save();
 
         $this->recordEvent($return, $from, ReturnStatus::InTransit, $actor, 'Tracking number added.');
+
+        if ($isNewParcel && ! $actor?->isAdmin()) {
+            SendReturnAdminUpdateMail::dispatch($return->refresh());
+        }
 
         return $return->refresh();
     }
@@ -414,13 +426,21 @@ class ReturnService
             ]);
         }
 
-        return $this->transition(
+        $cancelled = $this->transition(
             $return,
             ReturnStatus::Cancelled,
             $actor,
             $note ?? 'Return cancelled.',
             restoreRegister: true,
         );
+
+        SendReturnCustomerMail::dispatch($cancelled, 'cancelled');
+
+        if (! $actor?->isAdmin()) {
+            SendReturnAdminUpdateMail::dispatch($cancelled);
+        }
+
+        return $cancelled;
     }
 
     public function markReceived(OrderReturn $return, User $actor): OrderReturn
@@ -649,6 +669,17 @@ class ReturnService
         return $return->refresh();
     }
 
+    /**
+     * The customer calls off an order that has not been shipped: the whole amount
+     * goes back through Stripe, the stock and numbers go back on sale, and the
+     * customer and the team are told by email.
+     *
+     * The cancellation is claimed on the order first, so a double click sends one
+     * set of emails. A claim that was left behind by a crash can be taken over; the
+     * Stripe idempotency key keeps the money from going back twice.
+     *
+     * @throws ApiErrorException
+     */
     public function cancelOrderBeforeShipping(Order $order, User $actor): Order
     {
         if (! $this->eligibility->canCancel($order)) {
@@ -657,7 +688,70 @@ class ReturnService
             ]);
         }
 
-        return $this->fulfillment->refund($order, null, 'order-cancel-'.$order->id)['order'];
+        // Refunding takes the numbers off the lines, so they are kept here.
+        $editions = $order->items()->whereNotNull('edition_number')->pluck('edition_number', 'id');
+
+        $claimed = Order::query()
+            ->whereKey($order->id)
+            ->whereIn('status', [OrderStatus::Paid, OrderStatus::Processing])
+            ->whereNull('shipped_at')
+            ->where(fn ($query) => $query
+                ->whereNull('customer_cancelled_at')
+                ->orWhere('customer_cancelled_at', '<', now()->subMinutes(5)))
+            ->update([
+                'customer_cancelled_at' => now(),
+                'customer_cancelled_editions' => $editions->isEmpty() ? null : $editions->toJson(),
+            ]);
+
+        if ($claimed === 0) {
+            // Either another request is cancelling it, or it was shipped a moment ago.
+            if ($order->refresh()->customer_cancelled_at === null) {
+                throw ValidationException::withMessages([
+                    'order' => __('This order can no longer be cancelled.'),
+                ]);
+            }
+
+            return $order;
+        }
+
+        try {
+            $cancelled = $this->fulfillment->refund($order->refresh(), null, 'order-cancel-'.$order->id)['order'];
+        } catch (Throwable $exception) {
+            Order::query()
+                ->whereKey($order->id)
+                ->where('status', '!=', OrderStatus::Refunded)
+                ->update(['customer_cancelled_at' => null, 'customer_cancelled_editions' => null]);
+
+            throw $exception;
+        }
+
+        OrderStatusEvent::query()
+            ->where('order_id', $cancelled->id)
+            ->where('status', OrderStatus::Refunded)
+            ->update(['message' => 'Cancelled by the customer. The payment was refunded.', 'user_id' => $actor->id]);
+
+        $cancelled = $cancelled->refresh();
+
+        SendOrderCancelledBuyerMail::dispatch($cancelled);
+        SendOrderCancelledAdminMail::dispatch($cancelled);
+
+        if ($cancelled->user_id !== null) {
+            notify_user(
+                $cancelled->user_id,
+                NotificationType::Order,
+                'Order cancelled',
+                'Your order has been cancelled and refunded.',
+                [
+                    'link_url' => route('member.orders.show', [
+                        'locale' => $cancelled->locale ?? config('app.locale'),
+                        'order' => $cancelled->id,
+                    ]),
+                    'link_label' => 'View order',
+                ],
+            );
+        }
+
+        return $cancelled;
     }
 
     private function assertRefundable(OrderReturn $return): void

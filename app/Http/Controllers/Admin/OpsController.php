@@ -82,6 +82,7 @@ class OpsController extends Controller
 
                 return [
                     ...$summary,
+                    'cancelled_by_customer' => $order->wasCancelledByCustomer(),
                     'product_name' => $order->items->map(fn ($item) => $item->product?->translated('name'))->filter()->implode(', ')
                         ?: ($order->product?->translated('name') ?? __('Product')),
                     'customer' => $order->name,

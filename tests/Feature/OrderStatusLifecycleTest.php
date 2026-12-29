@@ -2,6 +2,7 @@
 
 use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
+use App\Enums\RoleEnum;
 use App\Jobs\Orders\SendOrderStatusUpdatedBuyerMail;
 use App\Models\AppNotification;
 use App\Models\Order;
@@ -94,3 +95,18 @@ test('refunding an order notifies the buyer with an order inbox row', function (
 
     expect(__('Order refunded'))->toBe('Order refunded');
 });
+
+test('a missing message is explained in the language of the page', function (string $locale, string $error) {
+    $this->seed([PermissionSeeder::class, RoleSeeder::class]);
+
+    $admin = User::factory()->admin()->create();
+    $admin->assignRole(RoleEnum::ADMIN->value);
+    $order = Order::factory()->paid()->create();
+
+    $this->actingAs($admin)
+        ->patch(route('admin.orders.update', ['locale' => $locale, 'order' => $order->id]), ['status' => 'shipped', 'message' => ''])
+        ->assertSessionHasErrors(['message' => $error]);
+})->with([
+    'Dutch' => ['nl', 'Het veld bericht is verplicht.'],
+    'French' => ['fr', 'Le champ message est obligatoire.'],
+]);

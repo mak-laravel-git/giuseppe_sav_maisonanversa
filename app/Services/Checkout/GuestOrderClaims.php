@@ -4,6 +4,7 @@ namespace App\Services\Checkout;
 
 use App\Models\GuestOrderClaim;
 use App\Models\Order;
+use App\Models\OrderReturn;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
@@ -103,6 +104,12 @@ class GuestOrderClaims
             foreach ($orders as $order) {
                 $order->forceFill(['user_id' => $user->id])->save();
             }
+
+            // A return the buyer started as a guest comes along with its order.
+            OrderReturn::query()
+                ->whereIn('order_id', $orders->pluck('id'))
+                ->whereNull('user_id')
+                ->update(['user_id' => $user->id]);
 
             GuestOrderClaim::query()
                 ->whereIn('order_id', $orders->pluck('id')->push($locked->order_id))

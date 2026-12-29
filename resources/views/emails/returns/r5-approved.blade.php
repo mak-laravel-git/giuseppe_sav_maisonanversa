@@ -15,7 +15,7 @@
     <p style="margin:0 0 16px;">
         {{ __('Ship the item within :days days to:', ['days' => $shipWithinDays]) }}
         <br>
-        <strong style="color:#291C18;">{{ $returnAddress }}</strong>
+        <strong style="color:#291C18;">{!! nl2br(e($returnAddress)) !!}</strong>
     </p>
     <p style="margin:0;">
         {{ __('Include everything that came with it: box, Heritage Passport, cards and accessories. Put your return number on the parcel.') }}
