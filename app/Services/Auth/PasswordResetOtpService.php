@@ -6,9 +6,9 @@ use App\Actions\Fortify\ResetUserPassword;
 use App\Mail\ResetPasswordMail;
 use App\Models\User;
 use App\Support\MailLocale;
+use App\Support\TransactionalMail;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -46,7 +46,7 @@ class PasswordResetOtpService
 
         $mailLocale = MailLocale::resolve($locale ?? $user->locale);
 
-        Mail::to($user->email)->send(new ResetPasswordMail(
+        TransactionalMail::to($user->email)->send(new ResetPasswordMail(
             otp: $otp,
             expireMinutes: $this->expireMinutes(),
             locale: $mailLocale,

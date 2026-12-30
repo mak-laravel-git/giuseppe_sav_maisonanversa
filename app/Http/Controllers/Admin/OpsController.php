@@ -20,10 +20,12 @@ use App\Models\User;
 use App\Services\Checkout\OrderStatusService;
 use App\Services\Edition\EditionInventory;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
+use App\Support\Carrier;
 use App\Support\CommunityPostPresenter;
 use App\Support\FoundingCircleRegisterPresenter;
 use App\Support\OrderPresenter;
 use App\Support\PassportPresenter;
+use App\Support\RefundSummary;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -89,7 +91,7 @@ class OpsController extends Controller
                     'customer_email' => $order->email,
                     'user_id' => $order->user_id,
                     'payment_status' => $payment !== null
-                        ? $presenter->paymentStatusLabel($payment->status)
+                        ? (RefundSummary::orderLabel($order) ?? $presenter->paymentStatusLabel($payment->status))
                         : null,
                     'payment_status_key' => $payment?->status->value,
                 ];
@@ -151,6 +153,7 @@ class OpsController extends Controller
 
         return Inertia::render('admin/orders/show', [
             'order' => $detail,
+            'carriers' => Carrier::options(),
         ]);
     }
 
@@ -163,6 +166,7 @@ class OpsController extends Controller
         $data = $request->validate([
             'status' => ['required', 'in:processing,shipped,delivered,refunded,canceled'],
             'message' => ['required', 'string', 'max:2000'],
+            ...self::trackingRules(),
         ]);
 
         $status = OrderStatus::from($data['status']);
@@ -173,6 +177,7 @@ class OpsController extends Controller
                 $status,
                 $data['message'],
                 $request->user(),
+                self::trackingFrom($data),
             );
         } catch (ApiErrorException) {
             Inertia::flash('toast', [
@@ -188,6 +193,62 @@ class OpsController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Order status updated.')]);
 
         return back();
+    }
+
+    public function updateTracking(
+        Request $request,
+        string $locale,
+        Order $order,
+        OrderStatusService $statusService,
+    ): RedirectResponse {
+        $data = $request->validate([
+            ...self::trackingRules(),
+            'carrier' => ['required', 'string', 'max:120'],
+            'tracking_number' => ['required', 'string', 'max:120'],
+            'notify' => ['sometimes', 'boolean'],
+        ]);
+
+        $statusService->updateTracking($order, self::trackingFrom($data), $request->boolean('notify'), $request->user());
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Tracking updated.')]);
+
+        return back();
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    private static function trackingRules(): array
+    {
+        return [
+            'carrier' => ['nullable', 'required_with:tracking_number', 'string', 'max:120'],
+            'tracking_number' => ['nullable', 'string', 'max:120'],
+            'tracking_url' => ['nullable', 'url:https', 'max:500'],
+        ];
+    }
+
+    /**
+     * A link typed by hand only counts for a carrier we cannot link to ourselves.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{carrier: string|null, tracking_number: string|null, tracking_url: string|null}
+     */
+    private static function trackingFrom(array $data): array
+    {
+        $carrier = trim((string) ($data['carrier'] ?? ''));
+        $number = trim((string) ($data['tracking_number'] ?? ''));
+
+        if ($number === '') {
+            return ['carrier' => null, 'tracking_number' => null, 'tracking_url' => null];
+        }
+
+        $known = Carrier::key($carrier);
+
+        return [
+            'carrier' => $known ?? $carrier,
+            'tracking_number' => $number,
+            'tracking_url' => $known === null ? ($data['tracking_url'] ?? null) : null,
+        ];
     }
 
     public function updateDeliveredOn(Request $request, string $locale, Order $order): RedirectResponse

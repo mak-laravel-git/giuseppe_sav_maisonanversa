@@ -9,9 +9,9 @@ use App\Mail\Returns\ReturnParcelReceivedMail;
 use App\Mail\Returns\ReturnRefundIssuedMail;
 use App\Mail\Returns\ReturnRequestReceivedMail;
 use App\Models\OrderReturn;
+use App\Support\TransactionalMail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use Illuminate\Support\Facades\Mail;
 
 class SendReturnCustomerMail implements ShouldQueue
 {
@@ -50,6 +50,6 @@ class SendReturnCustomerMail implements ShouldQueue
             return;
         }
 
-        Mail::to($email)->send($mailable);
+        TransactionalMail::to($email)->send($mailable);
     }
 }

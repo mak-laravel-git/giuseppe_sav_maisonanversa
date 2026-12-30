@@ -19,6 +19,8 @@ class OrderStatusService
     /**
      * Transition an order to a new fulfillment status with an admin message.
      *
+     * @param  array{carrier: string|null, tracking_number: string|null, tracking_url: string|null}|null  $tracking  Only read when the order is shipped.
+     *
      * @throws ApiErrorException
      * @throws ValidationException
      */
@@ -27,6 +29,7 @@ class OrderStatusService
         OrderStatus $status,
         string $message,
         ?User $admin = null,
+        ?array $tracking = null,
     ): Order {
         $message = trim($message);
 
@@ -37,6 +40,8 @@ class OrderStatusService
         }
 
         if ($status === OrderStatus::Refunded) {
+            $this->assertTransitionAllowed($order->refresh(), $status);
+
             $refunded = $this->fulfillment->refund($order)['order'];
             $event = $this->recordEvent($refunded, $status, $message, $admin);
             SendOrderStatusUpdatedBuyerMail::dispatch($refunded, $event);
@@ -61,7 +66,7 @@ class OrderStatusService
         $this->assertTransitionAllowed($order, $status);
 
         /** @var array{0: Order, 1: OrderStatusEvent} $result */
-        $result = DB::transaction(function () use ($order, $status, $message, $admin): array {
+        $result = DB::transaction(function () use ($order, $status, $message, $admin, $tracking): array {
             /** @var Order $locked */
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -75,6 +80,10 @@ class OrderStatusService
 
             if ($status === OrderStatus::Shipped && $locked->shipped_at === null) {
                 $locked->shipped_at = now();
+            }
+
+            if ($status === OrderStatus::Shipped && $tracking !== null) {
+                $locked->fill($tracking);
             }
 
             if ($status === OrderStatus::Delivered && $locked->delivered_at === null) {
@@ -105,6 +114,33 @@ class OrderStatusService
         }
 
         return $orderResult->load('statusEvents');
+    }
+
+    /**
+     * Adds or corrects the tracking details of a parcel that already left. The
+     * buyer is only told when staff ask for it.
+     *
+     * @param  array{carrier: string|null, tracking_number: string|null, tracking_url: string|null}  $tracking
+     *
+     * @throws ValidationException
+     */
+    public function updateTracking(Order $order, array $tracking, bool $notify, ?User $admin = null): Order
+    {
+        if (! $order->isShipped()) {
+            throw ValidationException::withMessages([
+                'tracking_number' => __('Mark the order as shipped first.'),
+            ]);
+        }
+
+        $order->fill($tracking)->save();
+
+        if ($notify && filled($order->tracking_number)) {
+            // An English source key, translated wherever the message is shown.
+            $event = $this->recordEvent($order, OrderStatus::Shipped, 'You can now follow your parcel.', $admin);
+            SendOrderStatusUpdatedBuyerMail::dispatch($order, $event);
+        }
+
+        return $order;
     }
 
     private function notifyBuyer(Order $order, string $title, string $message): void

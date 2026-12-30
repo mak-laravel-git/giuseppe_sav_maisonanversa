@@ -4,7 +4,6 @@ namespace App\Services\Returns;
 
 use App\Enums\NotificationType;
 use App\Enums\OrderStatus;
-use App\Enums\PaymentStatus;
 use App\Enums\ReturnReason;
 use App\Enums\ReturnStatus;
 use App\Jobs\Orders\SendOrderCancelledAdminMail;
@@ -22,6 +21,7 @@ use App\Models\ReturnPhoto;
 use App\Models\User;
 use App\Services\Checkout\OrderFulfillment;
 use App\Services\FoundingCircle\FoundingCircleRegistrar;
+use App\Support\RefundSummary;
 use App\Support\ReturnRefundCalculator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
@@ -182,10 +182,15 @@ class ReturnService
 
     /**
      * Admin allows the customer to ship. Optional amount required when the return
-     * has set children and no expected refund yet.
+     * has set children and no expected refund yet. An amount below what was paid
+     * needs a reason, which the customer reads with the refund.
      */
-    public function approve(OrderReturn $return, User $actor, ?string $expectedRefundAmount = null): OrderReturn
-    {
+    public function approve(
+        OrderReturn $return,
+        User $actor,
+        ?string $expectedRefundAmount = null,
+        ?string $deductionReason = null,
+    ): OrderReturn {
         if ($return->status !== ReturnStatus::Requested) {
             throw ValidationException::withMessages([
                 'return' => __('This return cannot be approved.'),
@@ -206,14 +211,14 @@ class ReturnService
 
         if ($amount !== null && $amount !== '') {
             $cents = $this->calculator->toCents($amount);
-            $maxCents = $this->calculator->toCents((string) $return->order->amount);
 
-            if ($cents < 1 || $cents > $maxCents) {
+            if ($cents < 1 || $cents > RefundSummary::refundableCents($return->order)) {
                 throw ValidationException::withMessages([
                     'expected_refund_amount' => __('The refund amount is invalid.'),
                 ]);
             }
 
+            $return->deduction_reason = $this->deductionReason($return, $cents, $deductionReason);
             $return->expected_refund_amount = number_format($cents / 100, 2, '.', '');
         }
 
@@ -464,46 +469,69 @@ class ReturnService
     }
 
     /**
-     * Complete the return with restock. Optional amount overrides expected_refund_amount
-     * (capped at the order total) so admin can set money at refund time.
+     * Complete the return with restock. The amount defaults to the one agreed on
+     * approval; staff may change it here, up to what can still be refunded on the
+     * order. Less than what was paid needs a reason, which the customer reads.
+     *
+     * All of it is one transaction: when something fails after Stripe answered,
+     * nothing is kept here and a new attempt gets the same Stripe refund back.
+     *
+     * @throws ApiErrorException
      */
-    public function refundFull(OrderReturn $return, User $actor, ?string $amountOverride = null): OrderReturn
-    {
-        $this->assertRefundable($return);
+    public function refundFull(
+        OrderReturn $return,
+        User $actor,
+        ?string $amountOverride = null,
+        ?string $deductionReason = null,
+    ): OrderReturn {
+        DB::transaction(function () use ($return, $actor, $amountOverride, $deductionReason): void {
+            $this->lock($return);
+            $this->assertRefundable($return);
 
-        if ($amountOverride !== null && trim($amountOverride) !== '') {
-            $cents = $this->calculator->toCents(trim($amountOverride));
-            $maxCents = $this->calculator->toCents((string) $return->order->amount);
+            $left = RefundSummary::refundableCents($return->order);
+            $paid = RefundSummary::paidCents($return);
 
-            if ($cents < 1 || $cents > $maxCents) {
+            if ($amountOverride !== null && trim($amountOverride) !== '') {
+                $cents = $this->calculator->toCents(trim($amountOverride));
+
+                if ($cents < 1 || $cents > $left) {
+                    throw ValidationException::withMessages([
+                        'refund_amount' => __('The refund amount is invalid.'),
+                    ]);
+                }
+            } elseif ($return->expected_refund_amount !== null) {
+                $cents = min($left, $this->calculator->toCents((string) $return->expected_refund_amount));
+            } elseif ($paid !== null) {
+                $cents = min($left, $paid);
+            } else {
                 throw ValidationException::withMessages([
-                    'refund_amount' => __('The refund amount is invalid.'),
+                    'refund_amount' => __('Set a refund amount before completing this return.'),
                 ]);
             }
 
-            $return->expected_refund_amount = number_format($cents / 100, 2, '.', '');
-            $return->save();
-        }
+            $reason = $this->deductionReason($return, $cents, $deductionReason);
+            $result = $this->refundReturnedItems($return, $cents);
+            $lowered = $paid !== null && $result['amount_cents'] < $paid;
 
-        if ($return->expected_refund_amount === null
-            && $return->items()->whereNotNull('bundle_child_product_id')->exists()) {
-            throw ValidationException::withMessages([
-                'refund_amount' => __('Set a refund amount before completing this return.'),
-            ]);
-        }
+            $from = $return->status;
+            $return->fill([
+                'status' => ReturnStatus::Refunded,
+                'expected_refund_amount' => number_format($cents / 100, 2, '.', ''),
+                'refund_amount' => number_format($result['amount_cents'] / 100, 2, '.', ''),
+                'deduction_reason' => $reason,
+                'stripe_refund_id' => $result['stripe_refund_id'],
+                'resolved_at' => now(),
+            ])->save();
 
-        $result = $this->refundReturnedItems($return);
+            $this->recordEvent(
+                $return,
+                $from,
+                ReturnStatus::Refunded,
+                $actor,
+                $lowered ? 'Partial refund completed.' : 'Full refund completed.',
+            );
+        });
 
-        $from = $return->status;
-        $refundAmount = $return->expected_refund_amount ?? $return->order->amount;
-        $return->fill([
-            'status' => ReturnStatus::Refunded,
-            'refund_amount' => $refundAmount,
-            'stripe_refund_id' => $result['stripe_refund_id'],
-            'resolved_at' => now(),
-        ])->save();
-
-        $this->recordEvent($return, $from, ReturnStatus::Refunded, $actor, 'Full refund completed.');
         SendReturnCustomerMail::dispatch($return->refresh(), 'r3');
         $this->notifyBuyer($return, 'Return refunded', 'Your return has been refunded.');
 
@@ -511,13 +539,53 @@ class ReturnService
     }
 
     /**
-     * A return of the whole order closes the order; a return of some of the items
-     * puts just those items back. Either way the money paid back is the amount on
-     * the return, which staff may have lowered.
-     *
-     * @return array{order: Order, stripe_refund_id: string|null}
+     * Reads the return again under a lock, so a second click waits for the first
+     * and then finds the return completed.
      */
-    private function refundReturnedItems(OrderReturn $return): array
+    private function lock(OrderReturn $return): void
+    {
+        OrderReturn::query()->whereKey($return->id)->lockForUpdate()->first();
+        $return->refresh()->load('order.latestPayment', 'order.items', 'items');
+    }
+
+    /**
+     * The reason for paying back less than was paid. Null when nothing is kept.
+     *
+     * @throws ValidationException
+     */
+    private function deductionReason(OrderReturn $return, int $cents, ?string $given): ?string
+    {
+        $paid = RefundSummary::paidCents($return);
+        $reason = trim((string) ($given ?? $return->deduction_reason));
+
+        if ($paid === null) {
+            return $reason !== '' ? $reason : null;
+        }
+
+        if ($cents >= $paid) {
+            return null;
+        }
+
+        if ($reason !== '') {
+            return $reason;
+        }
+
+        if ($cents >= RefundSummary::refundableCents($return->order)) {
+            return RefundSummary::ALREADY_REFUNDED;
+        }
+
+        throw ValidationException::withMessages([
+            'deduction_reason' => __('Give a reason for the lower amount. The customer sees it.'),
+        ]);
+    }
+
+    /**
+     * A return of the whole order closes the order; a return of some of the items
+     * puts just those items back.
+     *
+     * @return array{order: Order, stripe_refund_id: string|null, amount_cents: int}
+     */
+    private function refundReturnedItems(OrderReturn $return, int $cents): array
     {
         $order = $return->order->loadMissing('items');
         $return->loadMissing('items');
@@ -537,27 +605,7 @@ class ReturnService
         );
 
         if ($coversWholeOrder) {
-            $key = 'return-full-'.$return->id;
-
-            if ($return->expected_refund_amount === null) {
-                return $this->fulfillment->refund($order, null, $key);
-            }
-
-            return $this->fulfillment->refundAndClose(
-                $order,
-                $this->calculator->toCents((string) $return->expected_refund_amount),
-                $key,
-            );
-        }
-
-        $cents = $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->items
-            ->filter(fn (ReturnItem $item): bool => ! $item->isBundleChild())
-            ->sum(fn (ReturnItem $item): float => (float) $item->unit_amount * $item->quantity)));
-
-        if ($cents < 1) {
-            throw ValidationException::withMessages([
-                'refund_amount' => __('Set a refund amount before completing this return.'),
-            ]);
+            return $this->fulfillment->refundAndClose($order, $cents, 'return-full-'.$return->id, $return);
         }
 
         return $this->fulfillment->refundReturnedItems($order, $return, $cents, 'return-items-'.$return->id);
@@ -565,8 +613,6 @@ class ReturnService
 
     public function refundPartial(OrderReturn $return, User $actor, string $amount, string $reason): OrderReturn
     {
-        $this->assertRefundable($return);
-
         $reason = trim($reason);
 
         if ($reason === '') {
@@ -575,45 +621,42 @@ class ReturnService
             ]);
         }
 
-        $cents = $this->calculator->toCents($amount);
-        $maxCents = $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->order->amount));
+        DB::transaction(function () use ($return, $actor, $amount, $reason): void {
+            $this->lock($return);
+            $this->assertRefundable($return);
 
-        if ($cents < 1 || $cents > $maxCents) {
-            throw ValidationException::withMessages([
-                'refund_amount' => __('The refund amount is invalid.'),
-            ]);
-        }
+            $cents = $this->calculator->toCents($amount);
+            $maxCents = min(
+                RefundSummary::refundableCents($return->order),
+                $this->calculator->toCents((string) ($return->expected_refund_amount ?? $return->order->amount)),
+            );
 
-        $result = $this->fulfillment->refund(
-            $return->order,
-            $cents,
-            'return-partial-'.$return->id.'-'.$cents,
-        );
+            if ($cents < 1 || $cents > $maxCents) {
+                throw ValidationException::withMessages([
+                    'refund_amount' => __('The refund amount is invalid.'),
+                ]);
+            }
 
-        // Partial compensation keeps the Heritage number. Restore Allocated if
-        // the piece was marked Returning for this RMA; never releaseForOrder.
-        if ($return->includesFoundingRacket()) {
-            $this->registrar->restoreAllocatedForOrder($return->order);
-        }
+            $result = $this->fulfillment->refund($return->order, $cents, 'return-partial-'.$return->id, $return);
 
-        $order = $return->order->loadMissing('latestPayment');
+            // Partial compensation keeps the Heritage number. Restore Allocated if
+            // the piece was marked Returning for this RMA; never releaseForOrder.
+            if ($return->includesFoundingRacket()) {
+                $this->registrar->restoreAllocatedForOrder($return->order);
+            }
 
-        if ($order->latestPayment !== null) {
-            $order->latestPayment->fill([
-                'status' => PaymentStatus::PartiallyRefunded,
+            $from = $return->status;
+            $return->fill([
+                'status' => ReturnStatus::PartiallyRefunded,
+                'refund_amount' => number_format($result['amount_cents'] / 100, 2, '.', ''),
+                'refund_reason' => $reason,
+                'stripe_refund_id' => $result['stripe_refund_id'],
+                'resolved_at' => now(),
             ])->save();
-        }
 
-        $from = $return->status;
-        $return->fill([
-            'status' => ReturnStatus::PartiallyRefunded,
-            'refund_amount' => number_format($cents / 100, 2, '.', ''),
-            'refund_reason' => $reason,
-            'stripe_refund_id' => $result['stripe_refund_id'],
-            'resolved_at' => now(),
-        ])->save();
+            $this->recordEvent($return, $from, ReturnStatus::PartiallyRefunded, $actor, $reason);
+        });
 
-        $this->recordEvent($return, $from, ReturnStatus::PartiallyRefunded, $actor, $reason);
         SendReturnCustomerMail::dispatch($return->refresh(), 'r4');
         $this->notifyBuyer($return, 'Return refunded', 'Your return has been refunded.');
 

@@ -5,8 +5,10 @@ namespace App\Services\AdminMail;
 use App\Enums\NotificationEmailType;
 use App\Models\NotificationRecipient;
 use App\Models\SiteSetting;
+use App\Support\TransactionalMail;
 use Closure;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\PendingMail;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 
@@ -80,9 +82,17 @@ class NotificationRecipients
         }
 
         foreach ($emails as $email) {
-            Mail::to($email)
+            $this->pendingMail($type, $email)
                 ->locale(self::LOCALE)
                 ->queue($mailable());
         }
+    }
+
+    private function pendingMail(NotificationEmailType $type, string $email): PendingMail
+    {
+        return match ($type) {
+            NotificationEmailType::Orders, NotificationEmailType::Returns => TransactionalMail::to($email),
+            default => Mail::to($email),
+        };
     }
 }

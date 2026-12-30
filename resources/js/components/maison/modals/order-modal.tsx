@@ -3,6 +3,15 @@ import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { store as checkoutStore } from '@/actions/App/Http/Controllers/Maison/CheckoutController';
+import {
+    deliveryFieldNames,
+    DeliveryFields,
+    initialDeliveryDetails,
+} from '@/components/maison/checkout/delivery-fields';
+import type {
+    DeliveryDetails,
+    SavedAddress,
+} from '@/components/maison/checkout/delivery-fields';
 import { MaisonLink } from '@/components/maison/maison-link';
 import {
     MaisonModal,
@@ -13,7 +22,6 @@ import type { OrderProductContext } from '@/components/maison/shell/shell-action
 import { MaisonButton } from '@/components/maison/ui/maison-button';
 import { useCheckoutDisplay } from '@/hooks/use-checkout-display';
 import { useLocale } from '@/hooks/use-locale';
-import { localizedCountries } from '@/lib/shipping-countries';
 import { cn } from '@/lib/utils';
 import { returns as returnsPage } from '@/routes/maison';
 
@@ -52,7 +60,10 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
             : null);
     const { auth, checkout } = usePage<{
         auth?: { user?: { name?: string; email?: string } | null };
-        checkout?: { shippingCountries?: Record<string, string> };
+        checkout?: {
+            shippingCountries?: Record<string, string>;
+            savedAddress?: SavedAddress | null;
+        };
     }>().props;
     const shippingCountries = checkout?.shippingCountries ?? {
         BE: 'Belgium',
@@ -61,14 +72,12 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
         DE: 'Germany',
     };
     const [step, setStep] = useState<Step>(1);
-    const [name, setName] = useState(auth?.user?.name ?? '');
-    const [email, setEmail] = useState(auth?.user?.email ?? '');
-    const [phone, setPhone] = useState('');
-    const [shippingLine1, setShippingLine1] = useState('');
-    const [shippingLine2, setShippingLine2] = useState('');
-    const [shippingCity, setShippingCity] = useState('');
-    const [shippingPostalCode, setShippingPostalCode] = useState('');
-    const [shippingCountry, setShippingCountry] = useState('BE');
+    const [details, setDetails] = useState(() =>
+        initialDeliveryDetails(auth?.user, checkout?.savedAddress),
+    );
+    const [fieldErrors, setFieldErrors] = useState<
+        Partial<Record<keyof DeliveryDetails, string>>
+    >({});
     const [giftWrap, setGiftWrap] = useState(false);
     const [giftMessage, setGiftMessage] = useState('');
     const [acceptTerms, setAcceptTerms] = useState(false);
@@ -89,12 +98,12 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
         setError(null);
 
         if (
-            !name.trim() ||
-            !email.trim() ||
-            !shippingLine1.trim() ||
-            !shippingCity.trim() ||
-            !shippingPostalCode.trim() ||
-            !shippingCountry.trim()
+            !details.name.trim() ||
+            !details.email.trim() ||
+            !details.shipping_line1.trim() ||
+            !details.shipping_city.trim() ||
+            !details.shipping_postal_code.trim() ||
+            !details.shipping_country.trim()
         ) {
             setError(t('Please enter your contact and shipping details.'));
 
@@ -135,26 +144,32 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
                 ...(product?.editionPieceId
                     ? { edition_piece_id: product.editionPieceId }
                     : {}),
-                name: name.trim(),
-                email: email.trim(),
-                phone: phone.trim() || null,
-                shipping_line1: shippingLine1.trim(),
-                shipping_line2: shippingLine2.trim() || null,
-                shipping_city: shippingCity.trim(),
-                shipping_postal_code: shippingPostalCode.trim(),
-                shipping_country: shippingCountry.trim().toUpperCase(),
+                name: details.name.trim(),
+                email: details.email.trim(),
+                phone: details.phone.trim() || null,
+                shipping_line1: details.shipping_line1.trim(),
+                shipping_line2: details.shipping_line2.trim() || null,
+                shipping_city: details.shipping_city.trim(),
+                shipping_postal_code: details.shipping_postal_code.trim(),
+                shipping_country: details.shipping_country.trim().toUpperCase(),
                 gift_wrap: giftWrap,
                 gift_message: giftMessage.trim() || null,
                 accept_terms: acceptTerms,
             },
             {
                 onError: (errors) => {
+                    // A refused address is corrected where it was typed.
+                    if (deliveryFieldNames.some((field) => errors[field])) {
+                        setFieldErrors(errors);
+                        setStep(1);
+                        setProcessing(false);
+
+                        return;
+                    }
+
                     const message =
                         errors.checkout ||
                         errors.edition_piece_id ||
-                        errors.shipping_line1 ||
-                        errors.email ||
-                        errors.name ||
                         errors.accept_terms ||
                         Object.values(errors)[0];
 
@@ -214,97 +229,22 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
 
             {step === 1 ? (
                 <form onSubmit={onStepOne} className="flex flex-col gap-3.5">
-                    <input
-                        id="ord-name"
-                        type="text"
-                        required
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        placeholder={t('Full name')}
-                        className={modalInputClassName}
+                    <DeliveryFields
+                        idPrefix="order"
+                        values={details}
+                        errors={fieldErrors}
+                        countries={shippingCountries}
+                        onChange={(field, value) => {
+                            setDetails((current) => ({
+                                ...current,
+                                [field]: value,
+                            }));
+                            setFieldErrors((current) => ({
+                                ...current,
+                                [field]: undefined,
+                            }));
+                        }}
                     />
-                    <input
-                        id="ord-email"
-                        type="email"
-                        required
-                        value={email}
-                        onChange={(event) => setEmail(event.target.value)}
-                        placeholder={t('Email address')}
-                        className={modalInputClassName}
-                    />
-                    <input
-                        id="ord-phone"
-                        type="tel"
-                        value={phone}
-                        onChange={(event) => setPhone(event.target.value)}
-                        placeholder={t('Phone number (optional)')}
-                        className={modalInputClassName}
-                    />
-
-                    <p className="mt-1 font-sans text-[10px] tracking-[0.16em] text-choc3 uppercase">
-                        {t('Shipping address')}
-                    </p>
-                    <input
-                        type="text"
-                        required
-                        value={shippingLine1}
-                        onChange={(event) =>
-                            setShippingLine1(event.target.value)
-                        }
-                        placeholder={t('Street and number')}
-                        className={modalInputClassName}
-                    />
-                    <input
-                        type="text"
-                        value={shippingLine2}
-                        onChange={(event) =>
-                            setShippingLine2(event.target.value)
-                        }
-                        placeholder={t('Address line 2 (optional)')}
-                        className={modalInputClassName}
-                    />
-                    <div className="grid grid-cols-2 gap-3">
-                        <input
-                            type="text"
-                            required
-                            value={shippingPostalCode}
-                            onChange={(event) =>
-                                setShippingPostalCode(event.target.value)
-                            }
-                            placeholder={t('Postal code')}
-                            className={modalInputClassName}
-                        />
-                        <input
-                            type="text"
-                            required
-                            value={shippingCity}
-                            onChange={(event) =>
-                                setShippingCity(event.target.value)
-                            }
-                            placeholder={t('City')}
-                            className={modalInputClassName}
-                        />
-                    </div>
-                    <select
-                        required
-                        value={shippingCountry}
-                        onChange={(event) =>
-                            setShippingCountry(event.target.value)
-                        }
-                        className={cn(modalInputClassName, 'cursor-pointer')}
-                        aria-label={t('Country')}
-                    >
-                        <option value="" disabled>
-                            {t('Country')}
-                        </option>
-                        {localizedCountries(shippingCountries, locale).map(
-                            ([code, label]) => (
-                                <option key={code} value={code}>
-                                    {label} ({code})
-                                </option>
-                            ),
-                        )}
-                    </select>
 
                     {error && (
                         <p role="alert" className="text-[13px] text-choc3">
@@ -320,14 +260,14 @@ export function OrderModal({ onClose, product }: OrderModalProps) {
                 <div>
                     <OrderSummary
                         product={product}
-                        name={name}
-                        email={email}
-                        phone={phone}
-                        shippingLine1={shippingLine1}
-                        shippingLine2={shippingLine2}
-                        shippingCity={shippingCity}
-                        shippingPostalCode={shippingPostalCode}
-                        shippingCountry={shippingCountry}
+                        name={details.name}
+                        email={details.email}
+                        phone={details.phone}
+                        shippingLine1={details.shipping_line1}
+                        shippingLine2={details.shipping_line2}
+                        shippingCity={details.shipping_city}
+                        shippingPostalCode={details.shipping_postal_code}
+                        shippingCountry={details.shipping_country}
                         giftWrap={giftWrap}
                         giftMessage={giftMessage}
                         editionLabel={selectedEditionLabel}

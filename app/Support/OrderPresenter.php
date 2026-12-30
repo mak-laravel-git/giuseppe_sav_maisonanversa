@@ -21,7 +21,7 @@ class OrderPresenter
     {
         $order->loadMissing(['product', 'latestPayment', 'items.product']);
 
-        $amount = Money::format((string) $order->amount).__(' €');
+        $amount = Money::display((string) $order->amount);
         $name = $order->product?->translated('name') ?? __('Product');
         $number = $order->edition_number !== null
             ? str_pad((string) $order->edition_number, 3, '0', STR_PAD_LEFT)
@@ -67,16 +67,14 @@ class OrderPresenter
         $summary = $this->summary($order);
         $amount = $summary['amount'];
         $name = $order->product?->translated('name') ?? __('Product');
-        $total = (int) ($order->product?->edition_total ?? 0);
         $number = $order->edition_number !== null
             ? str_pad((string) $order->edition_number, 3, '0', STR_PAD_LEFT)
             : __('—');
 
-        $editionSummary = $total > 0 && $order->edition_number !== null
-            ? __(':product · Nº :number / :total', [
+        $editionSummary = $order->edition_number !== null
+            ? __(':product — Nº :number', [
                 'product' => $name,
                 'number' => $number,
-                'total' => $total,
             ])
             : $name;
 
@@ -106,13 +104,23 @@ class OrderPresenter
             ],
             'payment' => $payment === null ? null : [
                 'id' => (string) $payment->id,
-                'status' => $this->paymentStatusLabel($payment->status),
+                'status' => RefundSummary::orderLabel($order) ?? $this->paymentStatusLabel($payment->status),
+                'refunded' => ($refundedCents = RefundSummary::refundedCents($order)) > 0
+                    ? Money::displayCents($refundedCents)
+                    : null,
                 'status_key' => $payment->status->value,
                 'provider' => $payment->provider,
                 'stripe_checkout_session_id' => $payment->stripe_checkout_session_id,
                 'stripe_payment_intent_id' => $payment->stripe_payment_intent_id,
-                'amount' => Money::format((string) $payment->amount).__(' €'),
+                'amount' => Money::display((string) $payment->amount),
             ],
+            'tracking' => $order->tracking(),
+            'tracking_details' => [
+                'carrier' => (string) ($order->carrier ?? ''),
+                'tracking_number' => (string) ($order->tracking_number ?? ''),
+                'tracking_url' => (string) ($order->tracking_url ?? ''),
+            ],
+            'is_shipped' => $order->isShipped(),
             'delivered_on' => $order->delivered_on?->toDateString(),
             'cancellation' => $order->wasCancelledByCustomer() ? [
                 'at' => $order->customer_cancelled_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
@@ -126,7 +134,9 @@ class OrderPresenter
             'events' => $order->statusEvents
                 ->map(fn ($event) => [
                     'id' => (string) $event->id,
-                    'status' => $this->statusLabel($event->status),
+                    'status' => $event->status === OrderStatus::Refunded
+                        ? (RefundSummary::orderLabel($order) ?? $this->statusLabel($event->status))
+                        : $this->statusLabel($event->status),
                     'status_key' => $event->status->value,
                     'message' => $event->message !== null && $event->message !== ''
                         ? __($event->message)
@@ -197,11 +207,11 @@ class OrderPresenter
                     'name' => $item->displayName(),
                     'sku' => $item->displaySku(),
                     'qty' => $item->quantity,
-                    'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
+                    'unit_price' => Money::display((string) $item->unit_amount),
                     'unit_amount' => (string) $item->unit_amount,
-                    'price' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),
+                    'price' => Money::display(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')),
                     'edition_number' => $number,
-                    'vat_amount' => $item->vat_amount === null ? null : Money::format((string) $item->vat_amount).__(' €'),
+                    'vat_amount' => $item->vat_amount === null ? null : Money::display((string) $item->vat_amount),
                     'vat_rate' => $item->vat_rate === null ? null : (string) $item->vat_rate,
                     'bundle_contents' => $item->bundleComposition(),
                     'bundle_children' => $bundleChildren,
@@ -225,9 +235,9 @@ class OrderPresenter
             'return_id' => $return?->id,
             'number' => $return?->number,
             'status_key' => $return?->status->value,
-            'status' => $return !== null ? __($return->status->label()) : null,
+            'status' => $return !== null ? RefundSummary::returnStatusLabel($return) : null,
             'quantity' => $line->quantity,
-            'amount' => Money::format(number_format((float) $line->unit_amount * $line->quantity, 2, '.', '')).__(' €'),
+            'amount' => Money::display(number_format((float) $line->unit_amount * $line->quantity, 2, '.', '')),
             'edition_number' => $line->editionPiece?->edition_number,
             'bundle_child_name' => $line->bundle_child_name,
             'requested_at' => $return?->requested_at?->timezone(config('app.timezone'))->format('Y-m-d'),
@@ -315,16 +325,18 @@ class OrderPresenter
 
     /**
      * Order status stays delivered/shipped after a partial refund; the badge
-     * still reads Partially refunded so admin and member UIs match payment.
+     * still says how much went back, so admin and member see the same.
      */
     private function displayStatusLabel(Order $order): string
     {
-        $payment = $order->relationLoaded('latestPayment')
-            ? $order->latestPayment
-            : $order->latestPayment()->first();
+        $partly = RefundSummary::orderLabel($order);
 
-        if ($payment?->status === PaymentStatus::PartiallyRefunded) {
-            return __('Partially refunded');
+        if ($partly !== null) {
+            return $partly;
+        }
+
+        if ($order->latestPayment?->status === PaymentStatus::PartiallyRefunded) {
+            return RefundSummary::refundedCents($order) > 0 ? __('Refunded') : __('Partially refunded');
         }
 
         if ($order->wasCancelledByCustomer()) {

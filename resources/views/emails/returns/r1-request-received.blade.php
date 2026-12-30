@@ -14,15 +14,7 @@
         ]) }}
     </p>
     @if ($orderReturn->items->isNotEmpty())
-        <p style="margin:0 0 6px;"><strong style="color:#291C18;">{{ __('Items to return') }}:</strong></p>
-        <ul style="margin:0 0 16px;padding-left:18px;">
-            @foreach ($orderReturn->items as $item)
-                <li>
-                    {{ $item->orderItem?->displayName() ?? $item->product?->translated('name', $orderReturn->order?->locale) ?? __('Product') }}@if ($item->quantity > 1) × {{ $item->quantity }}@endif
-                    @include('emails.partials.order-item-bundle', ['contents' => $item->orderItem?->bundleComposition() ?? []])
-                </li>
-            @endforeach
-        </ul>
+        @include('emails.partials.return-items', ['orderReturn' => $orderReturn])
     @endif
     <p style="margin:0 0 16px;">
         {{ __('Your request is waiting for approval. Once approved, you can ship the parcel and add tracking in your account.') }}

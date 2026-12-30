@@ -55,3 +55,9 @@ A paid order with no member sends `SendGuestAccountInvitation`: it makes a rando
 
 ## An unpaid order gives its stock back after a fixed time
 Every Stripe Checkout session now expires after 31 minutes (not only multi-line orders), and `checkout:release-unpaid-orders` (every five minutes, `OrderFulfillment::releaseUnpaidOrders`) cancels each `Incomplete` order older than `maison.checkout.unpaid_order_minutes` (35, env `MAISON_UNPAID_ORDER_MINUTES`; keep it above the session's 31 minutes) through `cancelIncomplete`, so stock, option stock and edition numbers go back even when no webhook arrives. A session that Stripe says is already complete is left alone. The webhook and the cancel link still release earlier.
+
+## Delivery address: complete street, postal code of the country, own address only
+`CheckoutRequest` (the bag request extends it) asks a street with a house number (`ShippingAddress::isCompleteStreet`, Ireland excepted) and a postal code that fits the country (`PostalCode`). Both checkout forms render `DeliveryFields`, which carries the `name`, `id` and `autocomplete` values browsers fill in. `ShippingAddress::lastUsedBy()` matches on `user_id` only, never on email.
+
+## Tracking lives on the order
+`orders.carrier`, `tracking_number` and `tracking_url` are optional. `App\Support\Carrier` builds the link; `Order::tracking()` is what mails and pages read. A link typed by staff must be https. Tracking can be added or corrected after shipping (`OrderStatusService::updateTracking`), with or without a mail.

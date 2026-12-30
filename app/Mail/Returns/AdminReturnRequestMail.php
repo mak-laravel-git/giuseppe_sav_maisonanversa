@@ -29,7 +29,7 @@ class AdminReturnRequestMail extends Mailable
 
     public function content(): Content
     {
-        $this->orderReturn->loadMissing(['order.product', 'user', 'items.product']);
+        $this->orderReturn->loadMissing(['order.product', 'user', 'items.product', 'items.orderItem', 'items.editionPiece']);
         $locale = config('maison.default_locale', 'nl');
 
         return new Content(

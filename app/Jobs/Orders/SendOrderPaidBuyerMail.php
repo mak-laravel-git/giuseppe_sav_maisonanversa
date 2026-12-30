@@ -5,10 +5,10 @@ namespace App\Jobs\Orders;
 use App\Mail\OrderConfirmation;
 use App\Models\Order;
 use App\Support\MailLocale;
+use App\Support\TransactionalMail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 class SendOrderPaidBuyerMail implements ShouldQueue
@@ -24,7 +24,7 @@ class SendOrderPaidBuyerMail implements ShouldQueue
 
     public function handle(): void
     {
-        Mail::to($this->order->email)
+        TransactionalMail::to($this->order->email)
             ->locale(MailLocale::resolve($this->order->locale))
             ->send(new OrderConfirmation($this->order));
     }

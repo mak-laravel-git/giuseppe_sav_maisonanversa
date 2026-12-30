@@ -13,6 +13,24 @@ final class Money
     }
 
     /**
+     * An amount with its euro sign the way the reader's language writes it:
+     * "€ 450,00" in Dutch and French, "€450.00" in English.
+     */
+    public static function display(string $amount): string
+    {
+        return self::displayCents(self::toCents($amount));
+    }
+
+    public static function displayCents(int $cents): string
+    {
+        if (app()->getLocale() === 'en') {
+            return '€'.number_format($cents / 100, 2, '.', ',');
+        }
+
+        return "€\u{00A0}".number_format($cents / 100, 2, ',', '.');
+    }
+
+    /**
      * Format a stored euro decimal for display (99,99 / 249,00).
      */
     public static function format(string $amount): string

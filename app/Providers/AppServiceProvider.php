@@ -99,7 +99,7 @@ class AppServiceProvider extends ServiceProvider
             return (new VerifyEmailMail(
                 verificationUrl: $url,
                 locale: $notifiable->locale ?? null,
-            ))->to($notifiable->getEmailForVerification());
+            ))->mailer(config('mail.transactional'))->to($notifiable->getEmailForVerification());
         });
     }
 

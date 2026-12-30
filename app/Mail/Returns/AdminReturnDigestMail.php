@@ -26,7 +26,7 @@ class AdminReturnDigestMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'Returns needing attention ('.$this->rows->count().')',
+            subject: __('Returns needing attention').' ('.$this->rows->count().')',
         );
     }
 

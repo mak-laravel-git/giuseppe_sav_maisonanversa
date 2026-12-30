@@ -3,6 +3,7 @@
 use App\Enums\EditionPieceStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Enums\ReturnReason;
 use App\Enums\ReturnStatus;
 use App\Enums\RoleEnum;
 use App\Models\EditionPiece;
@@ -286,6 +287,7 @@ test('a member chooses the lines to return from the order form', function () {
     $this->actingAs($user)
         ->post(route('member.orders.returns.store', ['locale' => 'nl', 'order' => $order->id]), [
             'confirmed' => '1',
+            'reason' => ReturnReason::NotExpected->value,
             'items' => [$accessory->id => 1, $second->id => 1],
         ])
         ->assertRedirect();

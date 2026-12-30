@@ -11,12 +11,15 @@ import {
 import { BagGift } from '@/components/maison/bag/bag-gift';
 import { BagSetItems } from '@/components/maison/bag/bag-set-items';
 import { HoldCountdown } from '@/components/maison/bag/hold-countdown';
+import {
+    DeliveryFields,
+    focusFirstDeliveryError,
+    initialDeliveryDetails,
+} from '@/components/maison/checkout/delivery-fields';
+import type { SavedAddress } from '@/components/maison/checkout/delivery-fields';
 import { MaisonLink } from '@/components/maison/maison-link';
 import { EditionPickerModal } from '@/components/maison/modals/edition-picker-modal';
-import {
-    modalInputClassName,
-    modalNoteClassName,
-} from '@/components/maison/modals/maison-modal';
+import { modalNoteClassName } from '@/components/maison/modals/maison-modal';
 import { ProductCover } from '@/components/maison/product/product-catalog-card';
 import { MaisonSeoHead } from '@/components/maison/seo/maison-seo-head';
 import type { OrderProductContext } from '@/components/maison/shell/shell-actions';
@@ -26,8 +29,6 @@ import { Section, Wrap } from '@/components/maison/ui/section';
 import { useLocale } from '@/hooks/use-locale';
 import { foundingProductUrl, maisonUrl } from '@/lib/maison-navigation';
 import { priceLockLabel } from '@/lib/price-lock';
-import { localizedCountries } from '@/lib/shipping-countries';
-import { cn } from '@/lib/utils';
 import { returns as returnsPage } from '@/routes/maison';
 import type { CartLine, CartPageData } from '@/types/cart';
 
@@ -94,7 +95,10 @@ function CartContents({ cart }: { cart: CartPageData }) {
     const [savingGift, setSavingGift] = useState(false);
     const { auth, checkout, errors } = usePage<{
         auth?: { user?: { name?: string; email?: string } | null };
-        checkout?: { shippingCountries?: Record<string, string> };
+        checkout?: {
+            shippingCountries?: Record<string, string>;
+            savedAddress?: SavedAddress | null;
+        };
         errors: Record<string, string>;
     }>().props;
     const shippingCountries = checkout?.shippingCountries ?? {
@@ -110,14 +114,7 @@ function CartContents({ cart }: { cart: CartPageData }) {
     >({});
 
     const form = useForm({
-        name: auth?.user?.name ?? '',
-        email: auth?.user?.email ?? '',
-        phone: '',
-        shipping_line1: '',
-        shipping_line2: '',
-        shipping_city: '',
-        shipping_postal_code: '',
-        shipping_country: 'BE',
+        ...initialDeliveryDetails(auth?.user, checkout?.savedAddress),
         accept_terms: false,
     });
 
@@ -186,7 +183,11 @@ function CartContents({ cart }: { cart: CartPageData }) {
             preserveState: true,
             only: ['bag'],
             onSuccess: () =>
-                form.post(cartCheckout.url(locale), { preserveScroll: true }),
+                form.post(cartCheckout.url(locale), {
+                    preserveScroll: true,
+                    onError: (found) =>
+                        focusFirstDeliveryError('checkout', found),
+                }),
             onFinish: () => setSavingGift(false),
         });
     }
@@ -247,117 +248,13 @@ function CartContents({ cart }: { cart: CartPageData }) {
                     </p>
                 ) : null}
 
-                <input
-                    type="text"
-                    required
-                    value={form.data.name}
-                    onChange={(event) =>
-                        form.setData('name', event.target.value)
-                    }
-                    placeholder={t('Full name')}
-                    aria-label={t('Full name')}
-                    className={modalInputClassName}
+                <DeliveryFields
+                    idPrefix="checkout"
+                    values={form.data}
+                    errors={form.errors}
+                    countries={shippingCountries}
+                    onChange={(field, value) => form.setData(field, value)}
                 />
-                <FieldError message={form.errors.name} />
-                <input
-                    type="email"
-                    required
-                    value={form.data.email}
-                    onChange={(event) =>
-                        form.setData('email', event.target.value)
-                    }
-                    placeholder={t('Email address')}
-                    aria-label={t('Email address')}
-                    className={modalInputClassName}
-                />
-                <FieldError message={form.errors.email} />
-                <input
-                    type="tel"
-                    value={form.data.phone}
-                    onChange={(event) =>
-                        form.setData('phone', event.target.value)
-                    }
-                    placeholder={t('Phone number (optional)')}
-                    aria-label={t('Phone number (optional)')}
-                    className={modalInputClassName}
-                />
-
-                <p className="mt-1 font-sans text-[10px] tracking-[0.16em] text-choc3 uppercase">
-                    {t('Shipping address')}
-                </p>
-                <input
-                    type="text"
-                    required
-                    value={form.data.shipping_line1}
-                    onChange={(event) =>
-                        form.setData('shipping_line1', event.target.value)
-                    }
-                    placeholder={t('Street and number')}
-                    aria-label={t('Street and number')}
-                    className={modalInputClassName}
-                />
-                <FieldError message={form.errors.shipping_line1} />
-                <input
-                    type="text"
-                    value={form.data.shipping_line2}
-                    onChange={(event) =>
-                        form.setData('shipping_line2', event.target.value)
-                    }
-                    placeholder={t('Address line 2 (optional)')}
-                    aria-label={t('Address line 2 (optional)')}
-                    className={modalInputClassName}
-                />
-                <div className="grid grid-cols-2 gap-3">
-                    <input
-                        type="text"
-                        required
-                        value={form.data.shipping_postal_code}
-                        onChange={(event) =>
-                            form.setData(
-                                'shipping_postal_code',
-                                event.target.value,
-                            )
-                        }
-                        placeholder={t('Postal code')}
-                        aria-label={t('Postal code')}
-                        className={modalInputClassName}
-                    />
-                    <input
-                        type="text"
-                        required
-                        value={form.data.shipping_city}
-                        onChange={(event) =>
-                            form.setData('shipping_city', event.target.value)
-                        }
-                        placeholder={t('City')}
-                        aria-label={t('City')}
-                        className={modalInputClassName}
-                    />
-                </div>
-                <FieldError
-                    message={
-                        form.errors.shipping_postal_code ||
-                        form.errors.shipping_city
-                    }
-                />
-                <select
-                    required
-                    value={form.data.shipping_country}
-                    onChange={(event) =>
-                        form.setData('shipping_country', event.target.value)
-                    }
-                    className={cn(modalInputClassName, 'cursor-pointer')}
-                    aria-label={t('Country')}
-                >
-                    {localizedCountries(shippingCountries, locale).map(
-                        ([code, label]) => (
-                            <option key={code} value={code}>
-                                {label} ({code})
-                            </option>
-                        ),
-                    )}
-                </select>
-                <FieldError message={form.errors.shipping_country} />
 
                 <BagGift gift={savedGift} texts={bagTexts} onChange={setGift} />
 
@@ -460,18 +357,6 @@ function pickerProduct(line: CartLine): OrderProductContext {
         displayAmount: line.display_unit_amount,
         deliveryLabel: null,
     };
-}
-
-function FieldError({ message }: { message?: string }) {
-    if (!message) {
-        return null;
-    }
-
-    return (
-        <p role="alert" className="-mt-2 text-[12px] text-choc3">
-            {message}
-        </p>
-    );
 }
 
 function CartLineRow({

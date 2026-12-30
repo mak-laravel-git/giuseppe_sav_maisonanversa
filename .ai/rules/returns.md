@@ -28,3 +28,9 @@ ReturnService::refundFull() sends a return that covers the whole order through O
 
 ## Order pages show each line with its return history
 OrderPresenter::detail() returns every order line with unit and line price, the edition number and each return made for it (number, status, units, amount, back_in_stock). Member, admin and guest pages render it through OrderItemHistory; the return pages list the items through ReturnLinesList.
+
+## A lower refund needs a reason and shows its sum
+`ReturnService::refundFull()` and `approve()` refuse an amount under the paid one without a `deduction_reason` (the customer reads it). `App\Support\RefundSummary` is the only place that works out paid, deduction and refunded, and the label "Partially refunded – X of Y"; lists, logs, detail pages and the refund mail all read it. A goodwill refund (`refundPartial`) is never called a deduction. Every Stripe refund adds to `payments.refunded_amount`; rows from before that column fall back to the returns. The order status stays Refunded. No refund may exceed `RefundSummary::refundableCents()`. A new attempt after a failure first looks for a refund Stripe already made for this return (metadata `order_return_id`).
+
+## A reason is required, "Prefer not to say" stays
+Member and guest return forms require a reason; the comment is optional. Keep `ReturnReason::PreferNotToSay`: a customer may withdraw within 14 days without explaining.

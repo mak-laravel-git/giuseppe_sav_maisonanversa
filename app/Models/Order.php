@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Contracts\BagOwner;
 use App\Enums\OrderStatus;
+use App\Support\Carrier;
 use App\Support\CatalogSku;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -45,6 +46,9 @@ class Order extends Model
         'stripe_payment_intent_id',
         'processing_at',
         'shipped_at',
+        'carrier',
+        'tracking_number',
+        'tracking_url',
         'delivered_at',
         'delivered_on',
         'return_deadline_at',
@@ -242,6 +246,30 @@ class Order extends Model
             'city' => (string) ($this->shipping_city ?? ''),
             'postal_code' => (string) ($this->shipping_postal_code ?? ''),
             'country' => (string) ($this->shipping_country ?? ''),
+        ];
+    }
+
+    /**
+     * Where the parcel is, for the buyer: null until a tracking number is known.
+     *
+     * @return array{carrier: string, number: string, url: string|null}|null
+     */
+    public function tracking(?string $locale = null): ?array
+    {
+        if (blank($this->tracking_number)) {
+            return null;
+        }
+
+        return [
+            'carrier' => (string) Carrier::label($this->carrier),
+            'number' => (string) $this->tracking_number,
+            'url' => $this->tracking_url ?: Carrier::trackingUrl(
+                $this->carrier,
+                $this->tracking_number,
+                $locale ?? app()->getLocale(),
+                $this->shipping_postal_code,
+                $this->shipping_country,
+            ),
         ];
     }
 

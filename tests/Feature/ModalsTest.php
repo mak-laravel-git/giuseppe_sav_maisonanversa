@@ -38,8 +38,10 @@ test('the order modal requires an edition selection for limited editions before 
 
 test('the order modal prefills contact details from the logged-in user', function () {
     expect(modalSource('order-modal.tsx'))
-        ->toContain("useState(auth?.user?.name ?? '')")
-        ->toContain("useState(auth?.user?.email ?? '')");
+        ->toContain('initialDeliveryDetails(auth?.user, checkout?.savedAddress)')
+        ->and(File::get(resource_path('js/components/maison/checkout/delivery-fields.tsx')))
+        ->toContain("name: user?.name ?? ''")
+        ->toContain("email: user?.email ?? ''");
 });
 
 test('modal components do not use inline onclick handlers', function () {

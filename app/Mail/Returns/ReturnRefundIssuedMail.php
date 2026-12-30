@@ -5,6 +5,7 @@ namespace App\Mail\Returns;
 use App\Models\OrderReturn;
 use App\Support\BrandsMaisonMail;
 use App\Support\MailLocale;
+use App\Support\RefundSummary;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -29,9 +30,14 @@ class ReturnRefundIssuedMail extends Mailable
 
     public function content(): Content
     {
+        $this->orderReturn->loadMissing('order.items', 'user', 'items.product', 'items.orderItem', 'items.editionPiece');
+
         return new Content(
             html: 'emails.returns.r3-refund-issued',
-            with: $this->maisonBrandData($this->orderReturn->order?->locale),
+            with: [
+                ...$this->maisonBrandData($this->orderReturn->order?->locale),
+                'refund' => RefundSummary::forReturn($this->orderReturn),
+            ],
         );
     }
 }

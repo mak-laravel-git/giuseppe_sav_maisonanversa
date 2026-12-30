@@ -16,6 +16,12 @@ class SiteSetting extends Model
         'email_press',
         'instagram_url',
         'return_address',
+        'return_name',
+        'return_street',
+        'return_house_number',
+        'return_postal_code',
+        'return_city',
+        'return_country',
         'withdrawal_days',
         'vat_rate',
     ];

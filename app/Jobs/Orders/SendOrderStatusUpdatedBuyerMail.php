@@ -6,10 +6,10 @@ use App\Mail\Orders\OrderStatusUpdated;
 use App\Models\Order;
 use App\Models\OrderStatusEvent;
 use App\Support\MailLocale;
+use App\Support\TransactionalMail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 class SendOrderStatusUpdatedBuyerMail implements ShouldQueue
@@ -28,7 +28,7 @@ class SendOrderStatusUpdatedBuyerMail implements ShouldQueue
 
     public function handle(): void
     {
-        Mail::to($this->order->email)
+        TransactionalMail::to($this->order->email)
             ->locale(MailLocale::resolve($this->order->locale))
             ->send(new OrderStatusUpdated($this->order, $this->event));
     }

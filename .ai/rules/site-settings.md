@@ -42,3 +42,6 @@ The bag's editable wording (title, empty message and link, gift label/helper/pla
 
 ## The packing slip never shows a price
 Admin order show links to `admin.orders.packing-slip` (ORDERS_MANAGE), a plain Blade page (`resources/views/admin/packing-slip.blade.php`, print stylesheet, nonce-ed print button) listing reference, ship-to address, product, edition number and quantity, plus the gift message when `gift_wrap` is set. It carries no amount, VAT or total anywhere, so the same slip serves gift orders; do not add prices to it. A Set line lists its frozen `bundle_snapshot` children under the product (total units = per-set qty × line qty) so warehouse packs the contents; read composition from `OrderItem::bundleComposition()`, never live `bundleItems`.
+
+## The return address is built from its own fields
+`return_name`, `return_street`, `return_house_number`, `return_postal_code`, `return_city` and `return_country` make the address once all are filled in; until then `return_address` (old free text), then config. Always read it through `ReturnAddress::resolve()`.

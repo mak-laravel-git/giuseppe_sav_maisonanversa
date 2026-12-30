@@ -1,9 +1,17 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowLeft, Printer, ReceiptText } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AdminDatePicker } from '@/components/admin/admin-date-picker';
 import { AdminPageHeader } from '@/components/admin/admin-page-header';
 import { ConfirmDeleteDialog } from '@/components/admin/confirm-delete-dialog';
+import { OrderShipment } from '@/components/admin/order-shipment';
+import type { OrderTracking } from '@/components/admin/order-shipment';
+import { OrderTrackingFields } from '@/components/admin/order-tracking-fields';
+import type {
+    CarrierOption,
+    TrackingDetails,
+} from '@/components/admin/order-tracking-fields';
 import InputError from '@/components/input-error';
 import { OrderItemHistory } from '@/components/maison/returns/order-item-history';
 import { Badge } from '@/components/ui/badge';
@@ -42,6 +50,9 @@ interface Order {
     status_key: string;
     summary: string;
     delivered_on?: string | null;
+    is_shipped: boolean;
+    tracking: OrderTracking | null;
+    tracking_details: TrackingDetails;
     items: OrderItemLine[];
     billing?: { name: string; email: string; phone?: string; address?: string };
     shipping?: {
@@ -60,13 +71,20 @@ interface Order {
         stripe_checkout_session_id: string | null;
         stripe_payment_intent_id: string | null;
         amount: string;
+        refunded: string | null;
     } | null;
     timeline?: TimelineItem[];
     events?: OrderEvent[];
     cancellation: { at: string; amount: string; editions: string[] } | null;
 }
 
-export default function ShowOrder({ order }: { order: Order }) {
+export default function ShowOrder({
+    order,
+    carriers,
+}: {
+    order: Order;
+    carriers: CarrierOption[];
+}) {
     const { t } = useTranslation();
     const form = useForm({
         status: 'processing' as
@@ -76,7 +94,9 @@ export default function ShowOrder({ order }: { order: Order }) {
             | 'refunded'
             | 'canceled',
         message: '',
+        ...order.tracking_details,
     });
+    const [otherCarrier, setOtherCarrier] = useState(false);
     const deliveryForm = useForm({
         delivered_on: order.delivered_on ?? '',
     });
@@ -108,6 +128,13 @@ export default function ShowOrder({ order }: { order: Order }) {
             {
                 status,
                 message: form.data.message,
+                ...(status === 'shipped'
+                    ? {
+                          carrier: form.data.carrier,
+                          tracking_number: form.data.tracking_number,
+                          tracking_url: form.data.tracking_url,
+                      }
+                    : {}),
             },
             {
                 preserveScroll: true,
@@ -122,8 +149,8 @@ export default function ShowOrder({ order }: { order: Order }) {
                     );
                 },
                 onError: (errors) => {
-                    form.setError('message', errors.message ?? '');
-                    form.setError('status', errors.status ?? '');
+                    form.clearErrors();
+                    form.setError(errors);
                 },
             },
         );
@@ -208,6 +235,31 @@ export default function ShowOrder({ order }: { order: Order }) {
                         <InputError message={form.errors.message} />
                         <InputError message={form.errors.status} />
                     </div>
+                    {canShip ? (
+                        <div className="mb-4 space-y-3 rounded-lg border p-4">
+                            <div>
+                                <h3 className="text-sm font-medium">
+                                    {t('Shipment')}
+                                </h3>
+                                <p className="text-xs text-muted-foreground">
+                                    {t(
+                                        'Used when you mark the order as shipped. The customer gets a link to follow the parcel.',
+                                    )}
+                                </p>
+                            </div>
+                            <OrderTrackingFields
+                                idPrefix="ship"
+                                values={form.data}
+                                errors={form.errors}
+                                carriers={carriers}
+                                otherCarrier={otherCarrier}
+                                onOtherCarrierChange={setOtherCarrier}
+                                onChange={(field, value) =>
+                                    form.setData(field, value)
+                                }
+                            />
+                        </div>
+                    ) : null}
                     <div className="flex flex-wrap gap-2">
                         {canProcess && (
                             <Button
@@ -218,7 +270,7 @@ export default function ShowOrder({ order }: { order: Order }) {
                                 {t('Mark as processing')}
                             </Button>
                         )}
-                        {canShip && (
+                        {canShip && form.data.tracking_number.trim() !== '' && (
                             <Button
                                 type="button"
                                 disabled={form.processing}
@@ -226,6 +278,24 @@ export default function ShowOrder({ order }: { order: Order }) {
                             >
                                 {t('Mark as shipped')}
                             </Button>
+                        )}
+                        {canShip && form.data.tracking_number.trim() === '' && (
+                            <ConfirmDeleteDialog
+                                title={t('Ship without a tracking number?')}
+                                description={t(
+                                    'The customer cannot follow the parcel. You can still add the tracking number later.',
+                                )}
+                                confirmLabel={t('Mark as shipped')}
+                                processing={form.processing}
+                                onConfirm={() => submitStatus('shipped')}
+                            >
+                                <Button
+                                    type="button"
+                                    disabled={form.processing}
+                                >
+                                    {t('Mark as shipped')}
+                                </Button>
+                            </ConfirmDeleteDialog>
                         )}
                         {canDeliver && (
                             <Button
@@ -269,6 +339,15 @@ export default function ShowOrder({ order }: { order: Order }) {
                         )}
                     </div>
                 </div>
+
+                {order.is_shipped ? (
+                    <OrderShipment
+                        orderId={Number(order.id)}
+                        tracking={order.tracking}
+                        details={order.tracking_details}
+                        carriers={carriers}
+                    />
+                ) : null}
 
                 <div className="rounded-xl border bg-card p-6 shadow-sm">
                     <h2 className="mb-3 text-sm font-semibold">
@@ -416,6 +495,14 @@ export default function ShowOrder({ order }: { order: Order }) {
                                         </dt>
                                         <dd>{order.payment.amount}</dd>
                                     </div>
+                                    {order.payment.refunded ? (
+                                        <div>
+                                            <dt className="text-muted-foreground">
+                                                {t('Refunded')}
+                                            </dt>
+                                            <dd>{order.payment.refunded}</dd>
+                                        </div>
+                                    ) : null}
                                     <div>
                                         <dt className="text-muted-foreground">
                                             {t('Provider')}

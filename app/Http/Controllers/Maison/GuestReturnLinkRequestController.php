@@ -5,9 +5,9 @@ namespace App\Http\Controllers\Maison;
 use App\Http\Controllers\Controller;
 use App\Mail\Returns\GuestReturnLinkMail;
 use App\Services\Returns\GuestReturnLink;
+use App\Support\TransactionalMail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 
 class GuestReturnLinkRequestController extends Controller
@@ -33,7 +33,7 @@ class GuestReturnLinkRequestController extends Controller
             $url = $guestLinks->createUrl($order, $locale);
 
             if ($url !== null) {
-                Mail::to($order->email)->queue(new GuestReturnLinkMail($order, $url));
+                TransactionalMail::to($order->email)->queue(new GuestReturnLinkMail($order, $url));
             }
         }
 

@@ -35,7 +35,7 @@
 
     <p style="margin:0 0 16px;">
         <strong style="color:#291C18;">{{ __('Amount') }}:</strong>
-        {{ $order->amount }} {{ strtoupper($order->currency) }}
+        {{ \App\Support\Money::display((string) $order->amount) }}
     </p>
 
     @if (filled($order->shipping_line1))
