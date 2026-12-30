@@ -49,6 +49,22 @@ return [
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
+        // Orders, returns and accounts. See 'transactional' below.
+        'transactional' => [
+            'transport' => 'smtp',
+            'scheme' => env('ORDER_MAIL_SCHEME'),
+            'host' => env('ORDER_MAIL_HOST'),
+            'port' => env('ORDER_MAIL_PORT', 465),
+            'username' => env('ORDER_MAIL_USERNAME'),
+            'password' => env('ORDER_MAIL_PASSWORD'),
+            'timeout' => null,
+            'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
+            'from' => [
+                'address' => env('ORDER_MAIL_FROM_ADDRESS') ?: env('ORDER_MAIL_USERNAME') ?: env('MAIL_FROM_ADDRESS', 'hello@example.com'),
+                'name' => env('MAIL_FROM_NAME', env('APP_NAME', 'Laravel')),
+            ],
+        ],
+
         'ses' => [
             'transport' => 'ses',
         ],
@@ -98,6 +114,22 @@ return [
         ],
 
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Mailer for orders, returns and accounts
+    |--------------------------------------------------------------------------
+    |
+    | The newsletter provider adds a List-Unsubscribe header to every message it
+    | sends, which makes mail apps show an order as a mailing list. These messages
+    | go through a mailbox of our own as soon as all its settings are filled in;
+    | until then they use the default mailer.
+    |
+    */
+
+    'transactional' => env('ORDER_MAIL_HOST') && env('ORDER_MAIL_USERNAME') && env('ORDER_MAIL_PASSWORD')
+        ? 'transactional'
+        : null,
 
     /*
     |--------------------------------------------------------------------------

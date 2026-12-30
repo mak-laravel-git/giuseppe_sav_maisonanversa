@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { OrderItemHistory } from '@/components/maison/returns/order-item-history';
+import { TrackingNumber } from '@/components/maison/returns/tracking-number';
 import {
     MemberPageHeader,
     MemberPanel,
@@ -40,6 +41,8 @@ type OrderDetail = {
         postal_code: string;
         country: string;
     };
+    payment: { refunded: string | null } | null;
+    tracking: { carrier: string; number: string; url: string | null } | null;
     timeline: { label: string; at: string; done: boolean }[];
     events?: {
         id: string;
@@ -218,8 +221,55 @@ export default function MemberOrderShow({
                                     {order.amount}
                                 </dd>
                             </div>
+                            {order.payment?.refunded ? (
+                                <div>
+                                    <dt className="font-sans text-[9px] tracking-[0.18em] text-gold uppercase">
+                                        {t('Refunded')}
+                                    </dt>
+                                    <dd className="mt-1 font-serif text-[22px] text-cream">
+                                        {order.payment.refunded}
+                                    </dd>
+                                </div>
+                            ) : null}
                         </dl>
                     </MemberPanel>
+
+                    {order.tracking ? (
+                        <MemberPanel>
+                            <MemberSectionTitle title={t('Your parcel')} />
+                            <dl className="space-y-3 text-[14px]">
+                                <div>
+                                    <dt className="font-sans text-[9px] tracking-[0.18em] text-gold uppercase">
+                                        {t('Carrier')}
+                                    </dt>
+                                    <dd className="mt-1 text-cream">
+                                        {order.tracking.carrier}
+                                    </dd>
+                                </div>
+                                <div>
+                                    <dt className="font-sans text-[9px] tracking-[0.18em] text-gold uppercase">
+                                        {t('Tracking number')}
+                                    </dt>
+                                    <dd className="mt-1 break-all text-cream">
+                                        <TrackingNumber
+                                            number={order.tracking.number}
+                                            url={order.tracking.url}
+                                        />
+                                    </dd>
+                                </div>
+                            </dl>
+                            {order.tracking.url ? (
+                                <a
+                                    href={order.tracking.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="mt-4 inline-flex min-h-11 items-center justify-center border border-cream px-5 font-sans text-[10px] tracking-[0.2em] text-cream uppercase no-underline"
+                                >
+                                    {t('Track your parcel')}
+                                </a>
+                            ) : null}
+                        </MemberPanel>
+                    ) : null}
 
                     {order.shipping && (
                         <MemberPanel>

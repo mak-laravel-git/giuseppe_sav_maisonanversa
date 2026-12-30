@@ -20,6 +20,7 @@ class Payment extends Model
         'order_id',
         'status',
         'amount',
+        'refunded_amount',
         'currency',
         'provider',
         'stripe_checkout_session_id',
@@ -34,6 +35,7 @@ class Payment extends Model
         return [
             'status' => PaymentStatus::class,
             'amount' => 'decimal:2',
+            'refunded_amount' => 'decimal:2',
         ];
     }
 

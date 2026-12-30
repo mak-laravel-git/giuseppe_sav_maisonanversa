@@ -468,6 +468,8 @@ Route::prefix('{locale}')
                     ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
                 Route::patch('orders/{order}', 'updateOrderStatus')->name('orders.update')
                     ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
+                Route::patch('orders/{order}/tracking', 'updateTracking')->name('orders.tracking')
+                    ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
                 Route::patch('orders/{order}/delivered-on', 'updateDeliveredOn')->name('orders.delivered-on')
                     ->middleware('permission:'.PermissionEnum::ORDERS_MANAGE->value);
                 Route::get('returns', [ReturnController::class, 'index'])

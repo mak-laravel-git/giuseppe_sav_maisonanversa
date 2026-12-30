@@ -8,7 +8,9 @@ use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Services\Returns\ReturnEligibility;
 use App\Services\Returns\ReturnService;
+use App\Support\Carrier;
 use App\Support\OrderPresenter;
+use App\Support\RefundSummary;
 use App\Support\ReturnAddress;
 use App\Support\ReturnLines;
 use App\Support\ReturnWindow;
@@ -50,7 +52,7 @@ class OrderReturnController extends Controller
         abort_unless($order->user_id === $request->user()?->id, 403);
 
         $data = $request->validate([
-            'reason' => ['nullable', Rule::enum(ReturnReason::class)],
+            'reason' => ['required', Rule::enum(ReturnReason::class)],
             'comment' => ['nullable', 'string', 'max:2000'],
             'confirmed' => ['accepted'],
             'photos' => ['nullable', 'array', 'max:'.(int) config('maison.returns.max_photos')],
@@ -60,18 +62,14 @@ class OrderReturnController extends Controller
             'bundle_items' => ['nullable', 'array'],
             'bundle_items.*' => ['array'],
             'bundle_items.*.*' => ['integer', 'min:0', 'max:999'],
+        ], [
+            'reason.required' => __('Choose a reason for your return.'),
         ]);
-
-        $reason = $data['reason'] ?? null;
-
-        if (is_string($reason)) {
-            $reason = ReturnReason::from($reason);
-        }
 
         $return = $returns->request(
             $order,
             $request->user(),
-            $reason,
+            ReturnReason::from($data['reason']),
             $data['comment'] ?? null,
             true,
             $request->file('photos', []) ?? [],
@@ -150,14 +148,16 @@ class OrderReturnController extends Controller
             'id' => $return->id,
             'number' => $return->number,
             'status' => $return->status->value,
-            'status_label' => $return->status->label(),
+            'status_label' => RefundSummary::returnStatusLabel($return),
             'reason' => $return->reason?->label(),
             'comment' => $return->comment,
             'lines' => ReturnLines::for($return),
             'maison_pays_return_shipping' => $return->maison_pays_return_shipping,
             'expected_refund_amount' => $return->expected_refund_amount,
-            'refund_amount' => $return->refund_amount,
+            'refund' => RefundSummary::forReturn($return),
             'carrier' => $return->carrier,
+            'carrier_label' => Carrier::label($return->carrier),
+            'tracking_url' => ReturnAddress::trackingUrl($return->carrier, $return->tracking_number),
             'tracking_number' => $return->tracking_number,
             'requested_at' => $return->requested_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
             'resolved_at' => $return->resolved_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),

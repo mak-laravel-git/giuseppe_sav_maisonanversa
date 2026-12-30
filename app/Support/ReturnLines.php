@@ -35,8 +35,8 @@ class ReturnLines
                     return [
                         'name' => $name,
                         'quantity' => $item->quantity,
-                        'unit_price' => Money::format('0.00').__(' €'),
-                        'amount' => Money::format('0.00').__(' €'),
+                        'unit_price' => Money::display('0.00'),
+                        'amount' => Money::display('0.00'),
                         'edition_number' => null,
                         'sku' => null,
                         'bundle_contents' => [],
@@ -71,8 +71,8 @@ class ReturnLines
                 return [
                     'name' => $item->orderItem?->displayName() ?? $item->product?->translated('name') ?? __('Product'),
                     'quantity' => $item->quantity,
-                    'unit_price' => Money::format((string) $item->unit_amount).__(' €'),
-                    'amount' => Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')).__(' €'),
+                    'unit_price' => Money::display((string) $item->unit_amount),
+                    'amount' => Money::display(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')),
                     'edition_number' => $item->editionPiece?->edition_number,
                     'sku' => $item->orderItem?->displaySku(),
                     'bundle_contents' => $composition,

@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { formatMoney } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import type { OrderItemLine } from '@/types/order';
 
@@ -40,6 +41,7 @@ export function fullSelection(items: OrderItemLine[]): {
 export function selectionTotal(
     items: OrderItemLine[],
     selection: ReturnSelection,
+    locale: string,
 ): string {
     const cents = items.reduce(
         (sum, item) =>
@@ -49,10 +51,7 @@ export function selectionTotal(
         0,
     );
 
-    return new Intl.NumberFormat('nl-BE', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    }).format(cents / 100);
+    return formatMoney(cents / 100, locale);
 }
 
 /**
@@ -80,6 +79,7 @@ export function ReturnItemsPicker({
 
     const returnable = items.filter((item) => {
         const children = item.bundle_children ?? [];
+
         if (children.some((child) => child.returnable_quantity > 0)) {
             return true;
         }
@@ -131,11 +131,10 @@ export function ReturnItemsPicker({
                                                             ...(bundleValue[
                                                                 item.id
                                                             ] ?? {}),
-                                                            [child.key]:
-                                                                event.target
-                                                                    .checked
-                                                                    ? child.returnable_quantity
-                                                                    : 0,
+                                                            [child.key]: event
+                                                                .target.checked
+                                                                ? child.returnable_quantity
+                                                                : 0,
                                                         };
                                                         onBundleChange({
                                                             ...bundleValue,

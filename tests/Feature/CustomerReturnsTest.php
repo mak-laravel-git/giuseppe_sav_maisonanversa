@@ -481,7 +481,8 @@ test('member return show hides ship instructions after refund', function () {
             ->component('member/returns/show')
             ->where('return.is_refunded', true)
             ->where('return.show_ship_instructions', false)
-            ->where('return.refund_amount', '249.00')
+            ->where('return.refund.refunded', "€\u{00A0}249,00")
+            ->where('return.refund.kind', 'full')
             ->where('return.return_address', $address));
 });
 
@@ -571,7 +572,7 @@ test('complete refund can override the amount and still restock', function () {
     app(ReturnService::class)->approve($return->fresh(), $admin);
     app(ReturnService::class)->addTracking($return->fresh(), $user, 'Bpost', 'OVERRIDE');
     app(ReturnService::class)->markReceived($return->fresh(), $admin);
-    app(ReturnService::class)->refundFull($return->fresh(), $admin, '200.00');
+    app(ReturnService::class)->refundFull($return->fresh(), $admin, '200.00', 'Scratches on the frame');
 
     expect($return->fresh()->status)->toBe(ReturnStatus::Refunded)
         ->and((string) $return->fresh()->refund_amount)->toBe('200.00')
@@ -593,13 +594,13 @@ test('completing a whole-order return sends Stripe the amount staff chose', func
     $refunds = Mockery::mock(RefundService::class);
     $refunds->shouldReceive('create')
         ->once()
-        ->with(['payment_intent' => 'pi_test_return_47', ...$sentAmount], ['idempotency_key' => 'return-full-'.$return->id])
+        ->with(['payment_intent' => 'pi_test_return_47', ...$sentAmount, 'metadata' => ['order_return_id' => (string) $return->id]], ['idempotency_key' => 'return-full-'.$return->id])
         ->andReturn((object) ['id' => 're_amount']);
     $stripe = Mockery::mock(StripeClient::class);
     $stripe->refunds = $refunds;
     app()->bind(StripeClient::class, fn () => $stripe);
 
-    app(ReturnService::class)->refundFull($return->fresh(), $admin, $override);
+    app(ReturnService::class)->refundFull($return->fresh(), $admin, $override, $override === null ? null : 'Used racket');
 
     expect($order->fresh()->status)->toBe(OrderStatus::Refunded)
         ->and((string) $return->fresh()->refund_amount)->toBe($override ?? '249.00')
@@ -655,7 +656,7 @@ test('cancelling before shipping mails the customer in the order language and th
     $customerMail->assertHasSubject(str_replace(':reference', $reference, $subject));
     $customerMail->assertSeeInHtml($reference);
     $customerMail->assertSeeInHtml('017');
-    $customerMail->assertSeeInHtml('249,00');
+    $customerMail->assertSeeInHtml($locale === 'en' ? '€249.00' : "€\u{00A0}249,00");
 
     Mail::assertQueued(AdminOrderCancelled::class, 1);
     $teamMail = Mail::queued(AdminOrderCancelled::class)->sole();

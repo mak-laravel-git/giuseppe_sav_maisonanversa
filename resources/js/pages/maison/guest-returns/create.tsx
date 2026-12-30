@@ -38,9 +38,7 @@ export default function GuestReturnCreate({
     const [reason, setReason] = useState('');
     const [initial] = useState(() => fullSelection(order.items));
     const [selection, setSelection] = useState(initial.items);
-    const [bundleSelection, setBundleSelection] = useState(
-        initial.bundleItems,
-    );
+    const [bundleSelection, setBundleSelection] = useState(initial.bundleItems);
     const chosenUnits =
         Object.values(selection).reduce((sum, units) => sum + units, 0) +
         Object.values(bundleSelection).reduce(
@@ -95,18 +93,20 @@ export default function GuestReturnCreate({
 
                             <div className="border border-choc/15 bg-white px-6 py-6">
                                 <p className="font-sans text-[10px] tracking-[0.2em] text-[#8A7363] uppercase">
-                                    {t('Reason (optional)')}
+                                    {t('Reason')}
                                 </p>
                                 <select
                                     name="reason"
+                                    aria-label={t('Reason')}
+                                    required
                                     value={reason}
                                     onChange={(event) =>
                                         setReason(event.target.value)
                                     }
                                     className="mt-3 w-full border border-choc/20 bg-cream px-3 py-3 font-sans text-sm text-choc"
                                 >
-                                    <option value="">
-                                        {t('Reason (optional)')}
+                                    <option value="" disabled>
+                                        {t('Choose a reason')}
                                     </option>
                                     {reasons.map((option) => (
                                         <option
@@ -117,6 +117,11 @@ export default function GuestReturnCreate({
                                         </option>
                                     ))}
                                 </select>
+                                {errors.reason ? (
+                                    <p className="mt-2 text-sm text-red-700">
+                                        {errors.reason}
+                                    </p>
+                                ) : null}
                                 <textarea
                                     name="comment"
                                     rows={3}
@@ -158,7 +163,7 @@ export default function GuestReturnCreate({
                                         ? t(
                                               'The refund amount will be set when your return is approved.',
                                           )
-                                        : `${t('Expected refund amount')}: €${selectionTotal(order.items, selection)}`}
+                                        : `${t('Expected refund amount')}: ${selectionTotal(order.items, selection, locale)}`}
                                 </p>
                                 <p className="mt-2 whitespace-pre-line text-[#5C4A3D]">
                                     {returnAddress}
@@ -195,7 +200,11 @@ export default function GuestReturnCreate({
 
                             <button
                                 type="submit"
-                                disabled={processing || chosenUnits === 0}
+                                disabled={
+                                    processing ||
+                                    chosenUnits === 0 ||
+                                    reason === ''
+                                }
                                 className="inline-flex min-h-11 items-center justify-center border border-choc bg-choc px-6 font-sans text-[10px] tracking-[0.2em] text-cream uppercase disabled:opacity-60"
                             >
                                 {t('Confirm return')}

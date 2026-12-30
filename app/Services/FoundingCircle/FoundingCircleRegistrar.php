@@ -13,8 +13,8 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Edition\EditionInventory;
+use App\Support\TransactionalMail;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use Spatie\Permission\Models\Role;
 
@@ -76,7 +76,7 @@ class FoundingCircleRegistrar
         $entry->loadMissing('user', 'order');
 
         if ($entry->user?->email) {
-            Mail::to($entry->user->email)
+            TransactionalMail::to($entry->user->email)
                 ->locale($entry->order?->locale ?? $entry->user->locale)
                 ->queue(new InscriptionMail($entry->fresh(['user', 'order'])));
         }

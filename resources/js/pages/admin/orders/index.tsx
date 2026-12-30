@@ -340,7 +340,10 @@ export default function OrdersIndex({
                                                 {order.amount}
                                             </TableCell>
                                             <TableCell>
-                                                <Badge variant="secondary">
+                                                <Badge
+                                                    variant="secondary"
+                                                    className="max-w-52 text-left whitespace-normal"
+                                                >
                                                     {order.status}
                                                 </Badge>
                                                 {order.cancelled_by_customer ? (
@@ -353,7 +356,10 @@ export default function OrdersIndex({
                                             </TableCell>
                                             <TableCell>
                                                 {order.payment_status ? (
-                                                    <Badge variant="outline">
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="max-w-52 text-left whitespace-normal"
+                                                    >
                                                         {order.payment_status}
                                                     </Badge>
                                                 ) : (

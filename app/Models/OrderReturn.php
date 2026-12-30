@@ -29,6 +29,7 @@ class OrderReturn extends Model
         'expected_refund_amount',
         'refund_amount',
         'refund_reason',
+        'deduction_reason',
         'stripe_refund_id',
         'carrier',
         'tracking_number',

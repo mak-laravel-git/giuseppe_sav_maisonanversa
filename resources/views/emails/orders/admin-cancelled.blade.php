@@ -17,7 +17,7 @@
 
     <p style="margin:0 0 16px;">
         <strong style="color:#291C18;">{{ __('Refunded') }}:</strong>
-        €{{ number_format((float) $order->amount, 2, ',', '') }}
+        {{ \App\Support\Money::display((string) $order->amount) }}
     </p>
     <p style="margin:0;">
         {{ __('The refund was sent through Stripe automatically, and the stock and edition numbers are available again. You do not need to do anything.') }}

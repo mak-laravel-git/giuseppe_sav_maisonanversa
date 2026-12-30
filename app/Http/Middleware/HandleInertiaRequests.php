@@ -17,6 +17,7 @@ use App\Support\AdminTypePermissionBypass;
 use App\Support\CartPresenter;
 use App\Support\Imagery;
 use App\Support\Seo\MaisonSeo;
+use App\Support\ShippingAddress;
 use App\Support\StorefrontGates;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -124,6 +125,7 @@ class HandleInertiaRequests extends Middleware
             'checkout' => fn (): array => [
                 ...Product::checkoutShare(viewer: $request->user()),
                 'shippingCountries' => config('maison.checkout.shipping_countries', []),
+                'savedAddress' => ShippingAddress::lastUsedBy($request->user()),
             ],
             'registration' => fn (): array => [
                 'enabled' => StorefrontGates::registrationEnabled(),

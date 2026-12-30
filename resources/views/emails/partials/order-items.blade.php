@@ -5,7 +5,7 @@
             $bundleContents = $item->bundleComposition();
         @endphp
         <tr>
-            <td style="padding:6px 0;border-bottom:1px solid #E8DFD4;">
+            <td align="left" style="padding:6px 0;border-bottom:1px solid #E8DFD4;text-align:left;">
                 {{ $item->displayName() }}
                 @if ($item->edition_number !== null)
                     <span style="color:#8A7D72;">— {{ __('Nº :number', ['number' => str_pad((string) $item->edition_number, 3, '0', STR_PAD_LEFT)]) }}</span>
@@ -19,12 +19,12 @@
                 @include('emails.partials.order-item-bundle', ['contents' => $bundleContents])
             </td>
             <td align="right" style="padding:6px 0;border-bottom:1px solid #E8DFD4;white-space:nowrap;vertical-align:top;">
-                {{ \App\Support\Money::format(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')) }} €
+                {{ \App\Support\Money::display(number_format((float) $item->unit_amount * $item->quantity, 2, '.', '')) }}
             </td>
         </tr>
     @endforeach
     <tr>
-        <td style="padding:8px 0;"><strong style="color:#291C18;">{{ __('Total') }}</strong></td>
-        <td align="right" style="padding:8px 0;"><strong style="color:#291C18;">{{ \App\Support\Money::format((string) $order->amount) }} €</strong></td>
+        <td align="left" style="padding:8px 0;text-align:left;"><strong style="color:#291C18;">{{ __('Total') }}</strong></td>
+        <td align="right" style="padding:8px 0;"><strong style="color:#291C18;">{{ \App\Support\Money::display((string) $order->amount) }}</strong></td>
     </tr>
 </table>

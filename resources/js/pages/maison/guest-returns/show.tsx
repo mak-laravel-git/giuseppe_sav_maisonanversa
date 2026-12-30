@@ -1,10 +1,11 @@
 import { Form, Head } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-    ReturnLinesList,
-} from '@/components/maison/returns/return-lines-list';
+import { RefundBreakdown } from '@/components/maison/returns/refund-breakdown';
+import type { RefundBreakdownData } from '@/components/maison/returns/refund-breakdown';
+import { ReturnLinesList } from '@/components/maison/returns/return-lines-list';
 import type { ReturnLine } from '@/components/maison/returns/return-lines-list';
+import { TrackingNumber } from '@/components/maison/returns/tracking-number';
 import { PageHero } from '@/components/maison/ui/page-hero';
 
 type Props = {
@@ -14,13 +15,17 @@ type Props = {
         status_label: string;
         ship_by: string | null;
         return_address: string;
+        reason?: string | null;
+        comment?: string | null;
         lines: ReturnLine[];
         can_add_tracking: boolean;
         awaiting_approval?: boolean;
         ship_within_days?: number;
         carrier: string | null;
         tracking_number: string | null;
-        refund_amount?: string | null;
+        refund?: RefundBreakdownData | null;
+        carrier_label?: string | null;
+        tracking_url?: string | null;
         resolved_at?: string | null;
         payment_method?: string | null;
         is_refunded?: boolean;
@@ -63,6 +68,14 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
                         {t('Items')}
                     </p>
                     <ReturnLinesList lines={orderReturn.lines} tone="light" />
+                    {orderReturn.reason ? (
+                        <p className="mt-4 font-sans text-sm text-[#5C4A3D]">
+                            {t('Reason')}: {t(orderReturn.reason)}
+                            {orderReturn.comment
+                                ? ` — ${orderReturn.comment}`
+                                : ''}
+                        </p>
+                    ) : null}
                 </div>
                 <div className="mx-auto grid max-w-4xl gap-8 lg:grid-cols-2">
                     <div className="border border-choc/15 bg-white px-6 py-6">
@@ -84,15 +97,11 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
                                     )}
                                 </p>
                                 <dl className="mt-4 space-y-2 font-sans text-sm">
-                                    {orderReturn.refund_amount ? (
-                                        <div className="flex justify-between gap-4">
-                                            <dt className="text-[#8A7363]">
-                                                {t('Amount')}
-                                            </dt>
-                                            <dd>
-                                                €{orderReturn.refund_amount}
-                                            </dd>
-                                        </div>
+                                    {orderReturn.refund ? (
+                                        <RefundBreakdown
+                                            refund={orderReturn.refund}
+                                            tone="light"
+                                        />
                                     ) : null}
                                     {orderReturn.resolved_at ? (
                                         <div className="flex justify-between gap-4">
@@ -218,14 +227,21 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
                                         <dt className="text-[#8A7363]">
                                             {t('Carrier')}
                                         </dt>
-                                        <dd>{orderReturn.carrier || '—'}</dd>
+                                        <dd>
+                                            {orderReturn.carrier_label || '—'}
+                                        </dd>
                                     </div>
                                     <div className="flex justify-between gap-4">
                                         <dt className="text-[#8A7363]">
                                             {t('Tracking number')}
                                         </dt>
                                         <dd className="break-all">
-                                            {orderReturn.tracking_number}
+                                            <TrackingNumber
+                                                number={
+                                                    orderReturn.tracking_number
+                                                }
+                                                url={orderReturn.tracking_url}
+                                            />
                                         </dd>
                                     </div>
                                 </dl>
@@ -233,9 +249,7 @@ export default function GuestReturnShow({ return: orderReturn }: Props) {
                                     <button
                                         type="button"
                                         className="inline-flex min-h-11 items-center justify-center border border-choc px-5 font-sans text-[10px] tracking-[0.2em] text-choc uppercase"
-                                        onClick={() =>
-                                            setEditingTracking(true)
-                                        }
+                                        onClick={() => setEditingTracking(true)}
                                     >
                                         {t('Edit tracking')}
                                     </button>

@@ -6,6 +6,9 @@ use App\Enums\EditionPieceStatus;
 use App\Models\EditionPiece;
 use App\Models\Product;
 use App\Services\Edition\EditionInventory;
+use App\Support\PostalCode;
+use App\Support\ShippingAddress;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -16,6 +19,32 @@ class CheckoutRequest extends FormRequest
     public function authorize(): bool
     {
         return $this->user()?->isCustomer() ?? false;
+    }
+
+    /**
+     * The postal code is stored the way its country writes it.
+     */
+    protected function prepareForValidation(): void
+    {
+        $code = $this->input('shipping_postal_code');
+        $country = $this->input('shipping_country');
+
+        if (! is_string($country)) {
+            return;
+        }
+
+        $country = strtoupper(trim($country));
+        $this->merge(['shipping_country' => $country]);
+
+        if (! is_string($code)) {
+            return;
+        }
+
+        $normalized = PostalCode::normalize($country, $code);
+
+        if ($normalized !== null) {
+            $this->merge(['shipping_postal_code' => $normalized]);
+        }
     }
 
     /**
@@ -33,10 +62,10 @@ class CheckoutRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255'],
             'phone' => ['nullable', 'string', 'max:40'],
-            'shipping_line1' => ['required', 'string', 'max:255'],
+            'shipping_line1' => ['required', 'string', 'max:255', $this->completeStreet(...)],
             'shipping_line2' => ['nullable', 'string', 'max:255'],
             'shipping_city' => ['required', 'string', 'max:120'],
-            'shipping_postal_code' => ['required', 'string', 'max:32'],
+            'shipping_postal_code' => ['required', 'string', 'max:32', $this->postalCodeOfCountry(...)],
             'shipping_country' => [
                 'required',
                 'string',
@@ -65,6 +94,24 @@ class CheckoutRequest extends FormRequest
             'edition_piece_id.required' => __('Please choose an available edition number.'),
             'accept_terms.accepted' => __('I have read the Terms & Conditions and the Return Policy and agree to them.'),
         ];
+    }
+
+    private function completeStreet(string $attribute, mixed $value, Closure $fail): void
+    {
+        if (! ShippingAddress::isCompleteStreet((string) $value, $this->string('shipping_country')->toString())) {
+            $fail(__('Please enter your street and house number.'));
+        }
+    }
+
+    private function postalCodeOfCountry(string $attribute, mixed $value, Closure $fail): void
+    {
+        $country = $this->string('shipping_country')->toString();
+
+        if (PostalCode::normalize($country, (string) $value) === null) {
+            $fail(__('This postal code is not valid for the chosen country. Example: :example', [
+                'example' => PostalCode::example($country) ?? '',
+            ]));
+        }
     }
 
     public function withValidator(Validator $validator): void
@@ -146,14 +193,5 @@ class CheckoutRequest extends FormRequest
         }
 
         return Product::founding();
-    }
-
-    protected function prepareForValidation(): void
-    {
-        if ($this->has('shipping_country') && is_string($this->input('shipping_country'))) {
-            $this->merge([
-                'shipping_country' => strtoupper(trim($this->input('shipping_country'))),
-            ]);
-        }
     }
 }

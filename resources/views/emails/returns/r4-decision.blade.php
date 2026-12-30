@@ -13,9 +13,9 @@
     </p>
     @if ($isPartial)
         <p style="margin:0 0 16px;">
-            {{ __('That is why we refunded €:amount of €:full.', [
-                'amount' => number_format((float) $orderReturn->refund_amount, 2, ',', ''),
-                'full' => number_format((float) $orderReturn->expected_refund_amount, 2, ',', ''),
+            {{ __('That is why we refunded :amount of :full.', [
+                'amount' => $refund['refunded'] ?? '',
+                'full' => $refund['paid'] ?? '',
             ]) }}
         </p>
     @else

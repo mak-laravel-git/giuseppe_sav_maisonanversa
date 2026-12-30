@@ -6,6 +6,7 @@ use App\Enums\ReturnStatus;
 use App\Models\OrderReturn;
 use App\Support\BrandsMaisonMail;
 use App\Support\MailLocale;
+use App\Support\RefundSummary;
 use Illuminate\Bus\Queueable;
 use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
@@ -34,6 +35,7 @@ class ReturnDecisionMail extends Mailable
             html: 'emails.returns.r4-decision',
             with: [
                 ...$this->maisonBrandData($this->orderReturn->order?->locale),
+                'refund' => RefundSummary::forReturn($this->orderReturn),
                 'isPartial' => $this->orderReturn->status === ReturnStatus::PartiallyRefunded,
             ],
         );

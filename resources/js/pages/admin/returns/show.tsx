@@ -8,12 +8,17 @@ import {
     AdminResourceShell,
 } from '@/components/admin/admin-resource-shell';
 import { ConfirmDeleteDialog } from '@/components/admin/confirm-delete-dialog';
+import InputError from '@/components/input-error';
+import { RefundBreakdown } from '@/components/maison/returns/refund-breakdown';
+import type { RefundBreakdownData } from '@/components/maison/returns/refund-breakdown';
 import { ReturnLinesList } from '@/components/maison/returns/return-lines-list';
 import type { ReturnLine } from '@/components/maison/returns/return-lines-list';
+import { TrackingNumber } from '@/components/maison/returns/tracking-number';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { formatMoney } from '@/lib/money';
 
 type ReturnDetail = {
     id: number;
@@ -26,10 +31,18 @@ type ReturnDetail = {
     reason: string | null;
     comment: string | null;
     expected_refund_amount: string | null;
-    refund_amount: string | null;
+    refund: RefundBreakdownData | null;
+    /** Paid for the returned items; null for loose parts of a set. */
+    paid_amount: string | null;
+    /** What the order can still give back. */
+    refundable_amount: string;
     refund_reason: string | null;
+    deduction_reason: string | null;
     stripe_refund_id: string | null;
     carrier: string | null;
+    carrier_label: string | null;
+    tracking_url: string | null;
+    return_address_complete: boolean;
     tracking_number: string | null;
     maison_pays_return_shipping: boolean;
     payment_method?: string | null;
@@ -58,12 +71,28 @@ export default function AdminReturnShow({
     return: ReturnDetail;
 }) {
     const { t } = useTranslation();
-    const { locale } = usePage().props;
+    const { locale, errors } = usePage().props;
     const expectedAmount = orderReturn.expected_refund_amount ?? '';
     const [partialAmount, setPartialAmount] = useState(expectedAmount || '');
     const [partialReason, setPartialReason] = useState('');
     const [approveAmount, setApproveAmount] = useState(expectedAmount || '');
     const [completeAmount, setCompleteAmount] = useState(expectedAmount || '');
+    const [deductionReason, setDeductionReason] = useState(
+        orderReturn.deduction_reason ?? '',
+    );
+    const refundable = Number.parseFloat(orderReturn.refundable_amount);
+    const dueAmount =
+        orderReturn.paid_amount === null
+            ? null
+            : Math.min(Number.parseFloat(orderReturn.paid_amount), refundable);
+    const isLowered =
+        dueAmount !== null &&
+        completeAmount !== '' &&
+        Number.parseFloat(completeAmount) < dueAmount;
+    const goodwillMaximum = Math.min(
+        refundable,
+        expectedAmount ? Number.parseFloat(expectedAmount) : refundable,
+    );
     const [editingTracking, setEditingTracking] = useState(
         !orderReturn.tracking_number,
     );
@@ -83,6 +112,23 @@ export default function AdminReturnShow({
                     title={orderReturn.number}
                     description={`${orderReturn.order_reference ?? ''} · ${orderReturn.customer ?? ''}`}
                 />
+
+                {!orderReturn.return_address_complete ? (
+                    <p
+                        role="status"
+                        className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-50"
+                    >
+                        {t(
+                            'The return address is not complete. Customers may not know where to send their parcel.',
+                        )}{' '}
+                        <Link
+                            href={`/${locale}/admin/site-settings`}
+                            className="font-medium underline underline-offset-4"
+                        >
+                            {t('Fill in the return address')}
+                        </Link>
+                    </p>
+                ) : null}
 
                 <AdminResourceShell
                     aside={
@@ -176,6 +222,9 @@ export default function AdminReturnShow({
                                                         type="number"
                                                         step="0.01"
                                                         min="0.01"
+                                                        max={
+                                                            orderReturn.refundable_amount
+                                                        }
                                                         value={completeAmount}
                                                         onChange={(event) =>
                                                             setCompleteAmount(
@@ -189,14 +238,63 @@ export default function AdminReturnShow({
                                                             'Restocks the returned items. You can change the amount here.',
                                                         )}
                                                     </p>
+                                                    <InputError
+                                                        message={
+                                                            errors.refund_amount
+                                                        }
+                                                    />
                                                 </div>
+                                                {isLowered ? (
+                                                    <div className="space-y-1.5">
+                                                        <Label htmlFor="deduction_reason">
+                                                            {t(
+                                                                'Reason for the lower amount',
+                                                            )}
+                                                        </Label>
+                                                        <Textarea
+                                                            id="deduction_reason"
+                                                            rows={3}
+                                                            maxLength={2000}
+                                                            required
+                                                            value={
+                                                                deductionReason
+                                                            }
+                                                            onChange={(event) =>
+                                                                setDeductionReason(
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                        />
+                                                        <p className="text-xs text-muted-foreground">
+                                                            {t(
+                                                                'Paid {{paid}}. The customer reads this reason in the refund email and in the account.',
+                                                                {
+                                                                    paid: formatMoney(
+                                                                        orderReturn.paid_amount ??
+                                                                            0,
+                                                                        locale,
+                                                                    ),
+                                                                },
+                                                            )}
+                                                        </p>
+                                                        <InputError
+                                                            message={
+                                                                errors.deduction_reason
+                                                            }
+                                                        />
+                                                    </div>
+                                                ) : null}
                                                 <ConfirmDeleteDialog
                                                     title={t('Confirm refund')}
                                                     description={t(
                                                         'Refund {{amount}} to the customer and restock?',
                                                         {
                                                             amount: completeAmount
-                                                                ? `€${completeAmount}`
+                                                                ? formatMoney(
+                                                                      completeAmount,
+                                                                      locale,
+                                                                  )
                                                                 : '—',
                                                         },
                                                     )}
@@ -213,6 +311,13 @@ export default function AdminReturnShow({
                                                             {
                                                                 refund_amount:
                                                                     completeAmount,
+                                                                deduction_reason:
+                                                                    isLowered
+                                                                        ? deductionReason
+                                                                        : null,
+                                                            },
+                                                            {
+                                                                preserveScroll: true,
                                                             },
                                                         );
                                                     }}
@@ -220,6 +325,11 @@ export default function AdminReturnShow({
                                                     <Button
                                                         type="button"
                                                         className="w-full"
+                                                        disabled={
+                                                            !completeAmount ||
+                                                            (isLowered &&
+                                                                !deductionReason.trim())
+                                                        }
                                                     >
                                                         {t('Complete refund')}
                                                     </Button>
@@ -262,9 +372,7 @@ export default function AdminReturnShow({
                                                 name="refund_amount"
                                                 type="number"
                                                 min="0.01"
-                                                max={
-                                                    expectedAmount || undefined
-                                                }
+                                                max={goodwillMaximum}
                                                 step="0.01"
                                                 required
                                                 value={partialAmount}
@@ -274,12 +382,13 @@ export default function AdminReturnShow({
                                                     )
                                                 }
                                             />
-                                            {expectedAmount ? (
-                                                <p className="text-xs text-muted-foreground">
-                                                    {t('Maximum')}: €
-                                                    {expectedAmount}
-                                                </p>
-                                            ) : null}
+                                            <p className="text-xs text-muted-foreground">
+                                                {t('Maximum')}:{' '}
+                                                {formatMoney(
+                                                    goodwillMaximum,
+                                                    locale,
+                                                )}
+                                            </p>
                                         </div>
                                         <div className="space-y-1.5">
                                             <Label htmlFor="partial_reason">
@@ -304,7 +413,10 @@ export default function AdminReturnShow({
                                                 'Refund {{amount}} to the customer?',
                                                 {
                                                     amount: partialAmount
-                                                        ? `€${partialAmount}`
+                                                        ? formatMoney(
+                                                              partialAmount,
+                                                              locale,
+                                                          )
                                                         : '—',
                                                 },
                                             )}
@@ -379,21 +491,27 @@ export default function AdminReturnShow({
                                     <div className="space-y-3">
                                         <dl className="space-y-2 text-sm">
                                             <div className="flex gap-3">
-                                                <dt className="w-28 shrink-0 text-muted-foreground">
+                                                <dt className="w-36 shrink-0 text-muted-foreground">
                                                     {t('Carrier')}
                                                 </dt>
                                                 <dd className="font-medium">
-                                                    {orderReturn.carrier || '—'}
+                                                    {orderReturn.carrier_label ||
+                                                        '—'}
                                                 </dd>
                                             </div>
                                             <div className="flex gap-3">
-                                                <dt className="w-28 shrink-0 text-muted-foreground">
+                                                <dt className="w-36 shrink-0 text-muted-foreground">
                                                     {t('Tracking number')}
                                                 </dt>
                                                 <dd className="font-medium break-all">
-                                                    {
-                                                        orderReturn.tracking_number
-                                                    }
+                                                    <TrackingNumber
+                                                        number={
+                                                            orderReturn.tracking_number
+                                                        }
+                                                        url={
+                                                            orderReturn.tracking_url
+                                                        }
+                                                    />
                                                 </dd>
                                             </div>
                                         </dl>
@@ -512,7 +630,7 @@ export default function AdminReturnShow({
                         <AdminPanel title={t('Details')}>
                             <dl className="space-y-2.5 text-sm">
                                 <div className="flex gap-3">
-                                    <dt className="w-28 shrink-0 text-muted-foreground">
+                                    <dt className="w-36 shrink-0 text-muted-foreground">
                                         {t('Status')}
                                     </dt>
                                     <dd className="font-medium">
@@ -520,7 +638,7 @@ export default function AdminReturnShow({
                                     </dd>
                                 </div>
                                 <div className="flex gap-3">
-                                    <dt className="w-28 shrink-0 text-muted-foreground">
+                                    <dt className="w-36 shrink-0 text-muted-foreground">
                                         {t('Reason')}
                                     </dt>
                                     <dd className="font-medium">
@@ -530,45 +648,50 @@ export default function AdminReturnShow({
                                     </dd>
                                 </div>
                                 <div className="flex gap-3">
-                                    <dt className="w-28 shrink-0 text-muted-foreground">
+                                    <dt className="w-36 shrink-0 text-muted-foreground">
                                         {t('Carrier')}
                                     </dt>
                                     <dd className="font-medium">
-                                        {orderReturn.carrier || '—'}
+                                        {orderReturn.carrier_label || '—'}
                                     </dd>
                                 </div>
                                 <div className="flex gap-3">
-                                    <dt className="w-28 shrink-0 text-muted-foreground">
+                                    <dt className="w-36 shrink-0 text-muted-foreground">
                                         {t('Tracking number')}
                                     </dt>
                                     <dd className="font-medium break-all">
                                         {orderReturn.tracking_number || '—'}
                                     </dd>
                                 </div>
-                                <div className="flex gap-3">
-                                    <dt className="w-28 shrink-0 text-muted-foreground">
-                                        {t('Expected')}
-                                    </dt>
-                                    <dd className="font-medium">
-                                        {expectedAmount
-                                            ? `€${expectedAmount}`
-                                            : '—'}
-                                    </dd>
-                                </div>
-                                {orderReturn.refund_amount ? (
+                                {!orderReturn.refund ? (
                                     <div className="flex gap-3">
-                                        <dt className="w-28 shrink-0 text-muted-foreground">
-                                            {t('Refunded')}
+                                        <dt className="w-36 shrink-0 text-muted-foreground">
+                                            {t('Expected')}
                                         </dt>
                                         <dd className="font-medium">
-                                            €{orderReturn.refund_amount}
+                                            {expectedAmount
+                                                ? formatMoney(
+                                                      expectedAmount,
+                                                      locale,
+                                                  )
+                                                : '—'}
                                         </dd>
                                     </div>
                                 ) : null}
                             </dl>
 
+                            {orderReturn.refund ? (
+                                <dl className="mt-4 max-w-md space-y-2 border-t pt-4 text-sm">
+                                    <RefundBreakdown
+                                        refund={orderReturn.refund}
+                                        tone="admin"
+                                    />
+                                </dl>
+                            ) : null}
+
                             {orderReturn.comment ? (
                                 <p className="mt-4 text-sm text-muted-foreground">
+                                    {t('Comment from the customer')}:{' '}
                                     {orderReturn.comment}
                                 </p>
                             ) : null}

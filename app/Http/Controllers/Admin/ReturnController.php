@@ -9,7 +9,10 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderReturn;
 use App\Services\Returns\ReturnService;
+use App\Support\Carrier;
 use App\Support\Money;
+use App\Support\RefundSummary;
+use App\Support\ReturnAddress;
 use App\Support\ReturnLines;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -28,7 +31,7 @@ class ReturnController extends Controller
         $urgencyDays = (int) config('maison.returns.urgency_days');
 
         $returns = OrderReturn::query()
-            ->with(['order.product', 'user', 'items.product'])
+            ->with(['order.product', 'order.items', 'user', 'items.product'])
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($inner) use ($search): void {
@@ -71,12 +74,14 @@ class ReturnController extends Controller
     {
         $data = $request->validate([
             'expected_refund_amount' => ['nullable', 'numeric', 'min:0.01'],
+            'deduction_reason' => ['nullable', 'string', 'max:2000'],
         ]);
 
         $returns->approve(
             $orderReturn,
             $request->user(),
             isset($data['expected_refund_amount']) ? (string) $data['expected_refund_amount'] : null,
+            $data['deduction_reason'] ?? null,
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Return approved.')]);
@@ -99,6 +104,7 @@ class ReturnController extends Controller
 
         $data = $request->validate([
             'refund_amount' => ['nullable', 'numeric', 'min:0.01', 'max:'.$maxAmount],
+            'deduction_reason' => ['nullable', 'string', 'max:2000'],
         ]);
 
         try {
@@ -106,12 +112,13 @@ class ReturnController extends Controller
                 $orderReturn,
                 $request->user(),
                 isset($data['refund_amount']) ? (string) $data['refund_amount'] : null,
+                $data['deduction_reason'] ?? null,
             );
         } catch (ApiErrorException $exception) {
             return $this->stripeRefundFailed($exception);
         }
 
-        Inertia::flash('toast', ['type' => 'success', 'message' => __('Full refund completed.')]);
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Refund completed.')]);
 
         return back();
     }
@@ -247,7 +254,7 @@ class ReturnController extends Controller
                             : '');
                     })
                     ->all(),
-                'amount' => Money::format((string) $order->amount).__(' €'),
+                'amount' => Money::display((string) $order->amount),
                 'cancelled_at' => $order->customer_cancelled_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
             ])
             ->all();
@@ -265,7 +272,7 @@ class ReturnController extends Controller
             'id' => $return->id,
             'number' => $return->number,
             'status' => $return->status->value,
-            'status_label' => $return->status->label(),
+            'status_label' => RefundSummary::returnStatusLabel($return),
             'customer' => $return->user?->name ?? $return->order?->name,
             'order_reference' => $return->order?->reference(),
             'items' => $return->items
@@ -288,6 +295,9 @@ class ReturnController extends Controller
     private function detail(OrderReturn $return): array
     {
         $urgencyDays = (int) config('maison.returns.urgency_days');
+        $refund = RefundSummary::forReturn($return);
+        $paid = RefundSummary::paidCents($return);
+        $left = $return->order !== null ? RefundSummary::refundableCents($return->order) : 0;
 
         return [
             ...$this->listRow($return, $urgencyDays),
@@ -295,8 +305,16 @@ class ReturnController extends Controller
             'comment' => $return->comment,
             'lines' => ReturnLines::for($return),
             'expected_refund_amount' => $return->expected_refund_amount,
-            'refund_amount' => $return->refund_amount,
+            'refund' => $refund,
+            // Plain decimals for the forms: what was paid for these items, and what
+            // the order can still give back.
+            'paid_amount' => $paid === null ? null : number_format($paid / 100, 2, '.', ''),
+            'refundable_amount' => number_format($left / 100, 2, '.', ''),
             'refund_reason' => $return->refund_reason,
+            'deduction_reason' => $return->deduction_reason,
+            'tracking_url' => ReturnAddress::trackingUrl($return->carrier, $return->tracking_number),
+            'carrier_label' => Carrier::label($return->carrier),
+            'return_address_complete' => ReturnAddress::isComplete(),
             'stripe_refund_id' => $return->stripe_refund_id,
             'carrier' => $return->carrier,
             'tracking_number' => $return->tracking_number,
@@ -310,8 +328,13 @@ class ReturnController extends Controller
             'events' => $return->events->map(fn ($event): array => [
                 'id' => $event->id,
                 'from' => $event->from_status?->label(),
-                'to' => $event->to_status->label(),
-                'note' => $event->note,
+                'to' => $event->from_status !== $event->to_status && $event->to_status === $return->status && $refund !== null
+                    ? RefundSummary::returnStatusLabel($return)
+                    : $event->to_status->label(),
+                // Returns completed before the reason was kept still say "Full refund".
+                'note' => $event->to_status === ReturnStatus::Refunded && ($refund['kind'] ?? null) === 'deduction' && $event->from_status !== $event->to_status
+                    ? ($refund['reason'] ?? 'Partial refund completed.')
+                    : $event->note,
                 'user' => $event->user?->name,
                 'at' => $event->created_at?->timezone(config('app.timezone'))->format('Y-m-d H:i'),
             ])->values(),

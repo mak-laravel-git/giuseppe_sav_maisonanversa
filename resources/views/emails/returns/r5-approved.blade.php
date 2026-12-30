@@ -12,6 +12,9 @@
             'rma' => $orderReturn->number,
         ]) }}
     </p>
+    @if ($orderReturn->items->isNotEmpty())
+        @include('emails.partials.return-items', ['orderReturn' => $orderReturn])
+    @endif
     <p style="margin:0 0 16px;">
         {{ __('Ship the item within :days days to:', ['days' => $shipWithinDays]) }}
         <br>

@@ -5,10 +5,10 @@ namespace App\Jobs;
 use App\Mail\GuestAccountInvitation;
 use App\Models\Order;
 use App\Services\Checkout\GuestOrderClaims;
+use App\Support\TransactionalMail;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Throwable;
 
 /**
@@ -40,7 +40,7 @@ class SendGuestAccountInvitation implements ShouldQueue
             return;
         }
 
-        Mail::to($order->email)->send(new GuestAccountInvitation($order, $token));
+        TransactionalMail::to($order->email)->send(new GuestAccountInvitation($order, $token));
     }
 
     public function failed(?Throwable $exception): void
